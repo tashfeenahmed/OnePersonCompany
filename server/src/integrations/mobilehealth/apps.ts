@@ -21,6 +21,7 @@
  * each average weighted by its own count. An icon is stored as a small data
  * URL so the board never hotlinks a store CDN on every view.
  */
+import { APPSTORE_RETIRED_APPS } from "../../config.ts";
 import { db } from "../../db.ts";
 import { linkIndex, normaliseEntity } from "../ventures/links.ts";
 import { parsePlayPage } from "../growth/aso.ts";
@@ -137,7 +138,7 @@ export async function refreshListings(force = false): Promise<number> {
          url = COALESCE(excluded.url, url), fetched_at = excluded.fetched_at`,
     );
     let n = 0;
-    for (const a of db.prepare("SELECT DISTINCT app_id FROM appstore_apps").all() as { app_id: string }[]) {
+    for (const a of (db.prepare("SELECT DISTINCT app_id FROM appstore_apps").all() as { app_id: string }[]).filter((a) => !APPSTORE_RETIRED_APPS.has(a.app_id))) {
       if (!stale("appstore", a.app_id)) continue;
       const l = await appleListing(a.app_id);
       upsert.run("appstore", a.app_id, l.name, l.icon, l.rating, l.rating_count, l.url, now());
@@ -155,8 +156,15 @@ export async function refreshListings(force = false): Promise<number> {
   }
 }
 
+/** Every Play package with stats, plus the ones linked to a venture by hand.
+ *  Play writes a new app's first report days after launch; a linked package
+ *  shows on its card as soon as it is linked, with no figures until then. */
 function playPackages(): string[] {
-  return (db.prepare("SELECT DISTINCT package FROM play_stats").all() as { package: string }[]).map((r) => r.package);
+  const seen = (db.prepare("SELECT DISTINCT package FROM play_stats").all() as { package: string }[]).map((r) => r.package);
+  const linked = (db.prepare("SELECT DISTINCT entity FROM venture_links WHERE plugin = 'playstore'").all() as { entity: string }[]).map((r) => r.entity);
+  const out = new Map<string, string>();
+  for (const p of [...seen, ...linked]) if (!out.has(normaliseEntity(p))) out.set(normaliseEntity(p), p);
+  return [...out.values()];
 }
 
 /* ------------------------------------------------------------ the join */
@@ -181,9 +189,10 @@ export function appsDoc(days: number) {
   const listings = new Map(
     (db.prepare("SELECT * FROM mobile_listings").all() as unknown as ListingRow[]).map((r) => [`${r.store}:${r.app}`, r]),
   );
-  const iosApps = db
+  const iosApps = (db
     .prepare("SELECT app_id, bundle_id, name, state, version, on_store FROM appstore_apps")
-    .all() as { app_id: string; bundle_id: string | null; name: string | null; state: string | null; version: string | null; on_store: number | null }[];
+    .all() as { app_id: string; bundle_id: string | null; name: string | null; state: string | null; version: string | null; on_store: number | null }[])
+    .filter((a) => !APPSTORE_RETIRED_APPS.has(a.app_id));
   const packages = playPackages();
   const iosVenture = linkIndex("appstore");
   const playVenture = linkIndex("playstore");
@@ -237,8 +246,19 @@ export function appsDoc(days: number) {
          FROM (SELECT DISTINCT package FROM play_stats) p`,
     ).all() as { package: string; active_devices: number | null; active_at: string | null; rating_total: number | null }[]).map((r) => [r.package, r]),
   );
+  /* One iOS app per venture is the same product as that venture's Play app
+     even when the ids differ (app.hapticasmr on iOS, app.hapticasmr.paid on
+     Play), so the Play side joins it instead of becoming a second card. */
+  const iosOfVenture = new Map<string, string[]>();
+  for (const e of byKey.values())
+    if (e.ventureId) iosOfVenture.set(e.ventureId, [...(iosOfVenture.get(e.ventureId) ?? []), e.key]);
+  const playKey = new Map<string, string>();
   for (const p of packages) {
-    const key = appKey(p);
+    let key = appKey(p);
+    const v = playVenture.get(normaliseEntity(p)) ?? [];
+    const only = v.length === 1 ? iosOfVenture.get(v[0]!) : undefined;
+    if (!byKey.has(key) && only?.length === 1 && !byKey.get(only[0]!)!.play) key = only[0]!;
+    playKey.set(p, key);
     const l = listings.get(`play:${p}`);
     const e = byKey.get(key) ?? blank(key, l?.name ?? p);
     if (!e.appstore && l?.name) e.name = l.name;
@@ -253,7 +273,7 @@ export function appsDoc(days: number) {
     };
     byKey.set(key, e);
   }
-  const entryOf = (store: string, app: string) => byKey.get(store === "appstore" ? (iosKey.get(app) ?? appKey(app)) : appKey(app));
+  const entryOf = (store: string, app: string) => byKey.get(store === "appstore" ? (iosKey.get(app) ?? appKey(app)) : (playKey.get(app) ?? appKey(app)));
 
   /* Ratings: weighted by count where both stores give one; Play's Console
      average (no count) stands alone when it is the only figure. */
