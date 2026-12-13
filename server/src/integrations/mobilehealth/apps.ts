@@ -21,6 +21,7 @@
  * each average weighted by its own count. An icon is stored as a small data
  * URL so the board never hotlinks a store CDN on every view.
  */
+import { APPSTORE_RETIRED_APPS } from "../../config.ts";
 import { db } from "../../db.ts";
 import { linkIndex, normaliseEntity } from "../ventures/links.ts";
 import { parsePlayPage } from "../growth/aso.ts";
@@ -137,7 +138,7 @@ export async function refreshListings(force = false): Promise<number> {
          url = COALESCE(excluded.url, url), fetched_at = excluded.fetched_at`,
     );
     let n = 0;
-    for (const a of db.prepare("SELECT DISTINCT app_id FROM appstore_apps").all() as { app_id: string }[]) {
+    for (const a of (db.prepare("SELECT DISTINCT app_id FROM appstore_apps").all() as { app_id: string }[]).filter((a) => !APPSTORE_RETIRED_APPS.has(a.app_id))) {
       if (!stale("appstore", a.app_id)) continue;
       const l = await appleListing(a.app_id);
       upsert.run("appstore", a.app_id, l.name, l.icon, l.rating, l.rating_count, l.url, now());
@@ -188,9 +189,10 @@ export function appsDoc(days: number) {
   const listings = new Map(
     (db.prepare("SELECT * FROM mobile_listings").all() as unknown as ListingRow[]).map((r) => [`${r.store}:${r.app}`, r]),
   );
-  const iosApps = db
+  const iosApps = (db
     .prepare("SELECT app_id, bundle_id, name, state, version, on_store FROM appstore_apps")
-    .all() as { app_id: string; bundle_id: string | null; name: string | null; state: string | null; version: string | null; on_store: number | null }[];
+    .all() as { app_id: string; bundle_id: string | null; name: string | null; state: string | null; version: string | null; on_store: number | null }[])
+    .filter((a) => !APPSTORE_RETIRED_APPS.has(a.app_id));
   const packages = playPackages();
   const iosVenture = linkIndex("appstore");
   const playVenture = linkIndex("playstore");
