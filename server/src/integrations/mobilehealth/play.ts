@@ -36,6 +36,7 @@
  * app's all-time review count. The skill rules say so in those words.
  */
 import * as accounts from "../../accounts.ts";
+import { PLAY_RETIRED_PACKAGES } from "../../config.ts";
 import {
   accessToken,
   decodeReport,
@@ -774,7 +775,7 @@ export async function collectPlayHealth(): Promise<PlayHealthResult[]> {
       // an owner most wants to see.
       const packages = [
         ...new Set(reports.filter((r) => r.kind === "installs").map((r) => r.package)),
-      ].sort();
+      ].filter((p) => !PLAY_RETIRED_PACKAGES.has(p)).sort();
 
       for (const pkg of packages) {
         await ingestSlices(
