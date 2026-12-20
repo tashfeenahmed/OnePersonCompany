@@ -21,6 +21,8 @@ import { test } from "node:test";
 import { decodePng } from "./shotsqa.ts";
 import { DEFAULT_BROADCAST, macLabel, magicPacket, parseMac, validBroadcast } from "./workstation.ts";
 import { cookieValue } from "./owner.ts";
+import { agentRefusal, browserShaped } from "./gate.ts";
+import { publicAddress } from "../publishing/assets.ts";
 
 /* ------------------------------------------------------------ a real PNG */
 
@@ -142,4 +144,55 @@ test("the session is found among other cookies and nowhere else", () => {
   assert.equal(cookieValue("xopc_session=abc123"), null);
   assert.equal(cookieValue(""), null);
   assert.equal(cookieValue(null), null);
+});
+
+/* ----------------------------------------------------- gate & SSRF guards */
+
+test("empty Origin/Referer headers do not satisfy browserShaped", () => {
+  const ctx = (headers: Record<string, string>) =>
+    ({
+      req: {
+        header: (name: string) => headers[name.toLowerCase()],
+      },
+    }) as Parameters<typeof browserShaped>[0];
+
+  assert.equal(browserShaped(ctx({})), false);
+  assert.equal(browserShaped(ctx({ origin: "" })), false);
+  assert.equal(browserShaped(ctx({ origin: "   " })), false);
+  assert.equal(browserShaped(ctx({ referer: "" })), false);
+  assert.equal(browserShaped(ctx({ origin: "", "sec-fetch-site": "same-origin" })), false);
+  assert.equal(browserShaped(ctx({ origin: "http://localhost:5180", referer: "https://evil.example/x" })), false);
+  assert.equal(browserShaped(ctx({ origin: "http://localhost:5180" })), true);
+  assert.equal(browserShaped(ctx({ "sec-fetch-site": "same-origin" })), true);
+});
+
+test("owner-surface path rules normalize trailing and repeated slashes", () => {
+  assert.ok(agentRefusal("POST", "/api/pipeline/workflow"));
+  assert.ok(agentRefusal("POST", "/api/pipeline/workflow/"));
+  assert.ok(agentRefusal("POST", "/api//security/password/"));
+  assert.ok(agentRefusal("POST", "/api/publishing/items/abc/publish/"));
+});
+
+test("publicAddress blocks IPv6 hex IPv4-mapped, expanded loopback, NAT64 and documentation ranges", () => {
+  for (const ip of [
+    "127.0.0.1",
+    "169.254.169.254",
+    "::1",
+    "0:0:0:0:0:0:0:1",
+    "0:0:0:0:0:0:0:0",
+    "::ffff:127.0.0.1",
+    "::ffff:7f00:1",
+    "::ffff:a9fe:a9fe",
+    "0:0:0:0:0:ffff:10.0.0.1",
+    "::127.0.0.1",
+    "64:ff9b::127.0.0.1",
+    "64:ff9b:1::1",
+    "2001:db8::1",
+    "ff02::1",
+    "not-an-ip",
+  ])
+    assert.equal(publicAddress(ip).ok, false, ip);
+
+  for (const ip of ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946", "::ffff:93.184.216.34"])
+    assert.equal(publicAddress(ip).ok, true, ip);
 });
