@@ -4,7 +4,12 @@ import { isWorkspacePreferences } from "../../../shared/workspace.ts";
 export const workspaceRoutes = new Hono();
 function read() {
   const r = db.prepare("SELECT revision, data FROM workspace_preferences WHERE id = 1").get() as {revision: number; data: string} | undefined;
-  return { revision: r?.revision ?? 0, data: r ? JSON.parse(r.data) : null };
+  if (!r) return { revision: 0, data: null };
+  try {
+    return { revision: r.revision, data: JSON.parse(r.data) };
+  } catch {
+    return { revision: r.revision, data: null };
+  }
 }
 workspaceRoutes.get("/", c => c.json(read()));
 
@@ -19,10 +24,14 @@ export function workspaceOwnerName(): string | null {
 }
 workspaceRoutes.put("/", async c => {
   const raw = await c.req.text();
-  if (raw.length > 2_000_000) return c.json({ error: "Workspace preferences exceed 2 MB." }, 413);
+  if (Buffer.byteLength(raw, "utf8") > 2_000_000) return c.json({ error: "Workspace preferences exceed 2 MB." }, 413);
   let body: { revision?: unknown; data?: unknown };
-  try { body = JSON.parse(raw); } catch { return c.json({ error: "Expected JSON." }, 400); }
-  if (!body || !Number.isInteger(body.revision) || Number(body.revision) < 0 || !isWorkspacePreferences(body.data))
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return c.json({ error: "Expected a JSON object." }, 400);
+    body = parsed as { revision?: unknown; data?: unknown };
+  } catch { return c.json({ error: "Expected JSON." }, 400); }
+  if (!Number.isInteger(body.revision) || Number(body.revision) < 0 || !isWorkspacePreferences(body.data))
     return c.json({ error: "Invalid workspace preferences." }, 400);
   const rev = Number(body.revision), data = JSON.stringify(body.data);
   const result = rev === 0

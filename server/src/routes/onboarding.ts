@@ -49,8 +49,11 @@ onboardingRoutes.use("*", async (c, next) => {
 const pending = new Set<string>();
 async function body(c: { req: { text(): Promise<string> } }) {
   const text = await c.req.text();
-  if (text.length > 250_000) throw new Error("Setup request is too large.");
-  return JSON.parse(text) as Record<string, unknown>;
+  if (Buffer.byteLength(text, "utf8") > 250_000) throw new Error("Setup request is too large.");
+  const parsed: unknown = JSON.parse(text);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("Expected a JSON object.");
+  return parsed as Record<string, unknown>;
 }
 function snapshot() {
   const row = setupRow();

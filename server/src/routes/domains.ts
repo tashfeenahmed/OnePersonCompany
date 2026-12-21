@@ -56,6 +56,16 @@ function tld(name: string): string {
   return parts[parts.length - 1] ?? "";
 }
 
+function parseNameservers(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
 domains.get("/", (c) => {
   const now = new Date();
   // Every current domain widget uses the same active, deduplicated portfolio.
@@ -77,7 +87,7 @@ domains.get("/", (c) => {
     locked: r.locked === null ? null : r.locked === 1,
     status: r.status,
     privacy: r.privacy,
-    nameservers: r.nameservers ? (JSON.parse(r.nameservers) as string[]) : null,
+    nameservers: parseNameservers(r.nameservers),
     seenAt: r.seen_at,
   }));
 

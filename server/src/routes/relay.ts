@@ -121,6 +121,7 @@ relay.post("/v1/chat/completions", async (c) => {
  * "the model is slow" and "the queue is long" are the two candidates.
  */
 async function relayPlain(c: Context, p: ModelProvider, body: Record<string, unknown>, clientGone: AbortSignal) {
+  if (clientGone.aborted) return c.json(oaiError("The caller went away.", "cancelled"), 408);
   const { endpoint, release, queuedMs } = await acquire(p);
   try {
     if (clientGone.aborted) return c.json(oaiError("The caller went away while queued.", "cancelled"), 408);
@@ -187,12 +188,19 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         say("data: [DONE]\n\n");
       };
       const onGone = () => upstreamAbort.abort(new Error("The caller went away."));
+      if (clientGone.aborted) {
+        onGone();
+        stop();
+        try { ctrl.close(); } catch { /* already closed */ }
+        return;
+      }
       clientGone.addEventListener("abort", onGone, { once: true });
 
       /* Alive from the first millisecond: the queue can be long. */
       say(": queued\n\n");
       keepalive = setInterval(() => say(": waiting\n\n"), KEEPALIVE_MS);
 
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       try {
         const slot = await acquire(p);
         release = slot.release;
@@ -200,11 +208,13 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         if (typeof body.model !== "string" || !body.model.trim()) body.model = await modelFor(p, slot.endpoint);
         say(`: slot ${slot.endpoint.label} after ${slot.queuedMs}ms\n\n`);
 
+        const timeoutSignal = p.policy.timeoutMs > 0 ? AbortSignal.timeout(p.policy.timeoutMs) : null;
+        const upstreamSignal = timeoutSignal ? AbortSignal.any([upstreamAbort.signal, timeoutSignal]) : upstreamAbort.signal;
         const res = await fetch(`${slot.endpoint.baseUrl}/chat/completions`, {
           method: "POST",
           headers: upstreamHeaders(p, slot.endpoint.key, "text/event-stream"),
           body: JSON.stringify(body),
-          signal: upstreamAbort.signal,
+          signal: upstreamSignal,
         });
         if (!res.ok || !res.body) {
           const text = await res.text().catch(() => "");
@@ -214,7 +224,7 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         /* The upstream is talking; its own frames are the keepalive now. */
         if (keepalive) clearInterval(keepalive);
         keepalive = null;
-        const reader = res.body.getReader();
+        reader = res.body.getReader();
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
@@ -224,6 +234,9 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         if (!clientGone.aborted) fail(`${p.label} could not be reached — ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         clientGone.removeEventListener("abort", onGone);
+        if (reader) {
+          try { await reader.cancel(); } catch { /* ignore */ }
+        }
         stop();
         try {
           ctrl.close();
