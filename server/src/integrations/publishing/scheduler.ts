@@ -271,9 +271,14 @@ export function calendar(opts: { from: Date; days: number; ventureId?: string | 
           .all()
   ) as unknown as ItemRow[];
 
+  const firstDay = wall(s.timezone, start).day;
+  /* Step calendar days from UTC noon of the starting local day rather than
+     adding 86,400,000 ms to `start`: across a 25-hour fall-back day that
+     duplicates a key, and across a 23-hour spring-forward day it skips one. */
+  const firstNoon = Date.parse(`${firstDay}T12:00:00Z`);
   const buckets = new Map<string, ItemRow[]>();
   for (let i = 0; i < opts.days; i++)
-    buckets.set(wall(s.timezone, new Date(start.getTime() + i * 86_400_000)).day, []);
+    buckets.set(new Date(firstNoon + i * 86_400_000).toISOString().slice(0, 10), []);
   let outside = 0;
   for (const row of rows) {
     const when = row.scheduled_for ?? row.published_at;

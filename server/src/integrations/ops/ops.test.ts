@@ -13,7 +13,7 @@ import * as accounts from "../../accounts.ts";
 import { upsertPlugin } from "../../db.ts";
 import { retentionFor } from "../../shared/retention.ts";
 import { KEY_PLUGINS, keyPath, keysDir, reapKeyFiles, writeKeyFile } from "./fleet.ts";
-import "./backups.ts";
+import { isNightlyDue } from "./backups.ts";
 import "./uptime.ts";
 
 const PEM = "-----BEGIN OPENSSH PRIVATE KEY-----\nnot-a-real-key\n-----END OPENSSH PRIVATE KEY-----";
@@ -69,4 +69,33 @@ test("every table this area writes history into has a declared window", () => {
     assert.ok(entry, `${table} has no retention entry, so nothing prunes it`);
     assert.ok(entry.days > 0 && entry.note, `${table}'s window needs a number and a reason`);
   }
+});
+
+test("isNightlyDue catches up after sleep and runs at most once per local day", () => {
+  const schedule = { nightly: true, hour: 4 };
+  const local = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m - 1, d, h, min, 0);
+
+  assert.equal(isNightlyDue({ nightly: false, hour: 4 }, local(2026, 9, 6, 9, 10), []), false);
+  assert.equal(isNightlyDue(schedule, local(2026, 9, 6, 3, 50), []), false, "before scheduled hour");
+  assert.equal(isNightlyDue(schedule, local(2026, 9, 6, 4, 10), []), true, "at scheduled hour");
+  assert.equal(
+    isNightlyDue(schedule, local(2026, 9, 6, 9, 10), []),
+    true,
+    "laptop slept through 04:00 and woke at 09:10 — catches up instead of skipping the night",
+  );
+  assert.equal(
+    isNightlyDue(schedule, local(2026, 9, 6, 9, 20), [{ kind: "nightly", ts: local(2026, 9, 6, 9, 10).toISOString() }]),
+    false,
+    "does not run twice on the same local day after catching up",
+  );
+  assert.equal(
+    isNightlyDue(schedule, local(2026, 9, 6, 9, 10), [{ kind: "manual", ts: local(2026, 9, 6, 8, 0).toISOString() }]),
+    true,
+    "a manual backup earlier today does not suppress the nightly run",
+  );
+  assert.equal(
+    isNightlyDue(schedule, local(2026, 9, 6, 9, 10), [{ kind: "nightly", ts: local(2026, 9, 5, 4, 5).toISOString() }]),
+    true,
+    "yesterday's nightly run does not suppress today's",
+  );
 });

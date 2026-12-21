@@ -47,7 +47,7 @@ import {
 } from "node:fs";
 import { join, resolve as resolvePath, basename } from "node:path";
 import { DATA_DIR, RETAIN_DAYS } from "../../config.ts";
-import { configValue, db, now, upsertPlugin } from "../../db.ts";
+import { configValue, db, upsertPlugin } from "../../db.ts";
 import { registerRetention } from "../../shared/retention.ts";
 import { keyPath } from "./fleet.ts";
 
@@ -540,6 +540,20 @@ function localDay(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** Whether the nightly backup is due at `at`, given the schedule and recent
+ *  nightly runs. Uses `<` rather than `!==` so a laptop asleep through the
+ *  configured hour catches up on wake instead of skipping the day. */
+export function isNightlyDue(
+  s: Pick<Settings, "nightly" | "hour">,
+  at: Date,
+  recentRuns: Pick<RunRow, "kind" | "ts">[],
+): boolean {
+  if (!s.nightly) return false;
+  if (at.getHours() < s.hour) return false;
+  const today = localDay(at.toISOString());
+  return !recentRuns.some((r) => r.kind === "nightly" && localDay(r.ts) === today);
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /**
@@ -558,11 +572,10 @@ export function startNightly() {
     void (async () => {
       try {
         const s = settings();
-        if (!s.nightly) return;
-        if (new Date().getHours() !== s.hour) return;
-        const today = localDay(now());
-        const already = runs(10).some((r) => r.kind === "nightly" && localDay(r.ts) === today);
-        if (already) return;
+        const recentNightly = db
+          .prepare("SELECT kind, ts FROM backup_runs WHERE kind = 'nightly' ORDER BY ts DESC LIMIT 5")
+          .all() as unknown as Pick<RunRow, "kind" | "ts">[];
+        if (!isNightlyDue(s, new Date(), recentNightly)) return;
         const result = await runBackup("nightly");
         console.log(
           `[backups] nightly ${result.ok ? `wrote ${result.name} (${result.bytes} bytes)` : `failed — ${result.error}`}` +
