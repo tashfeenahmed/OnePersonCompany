@@ -40,6 +40,7 @@
  */
 import * as accounts from "../accounts.ts";
 import type { Account } from "../accounts.ts";
+import { PLAY_RETIRED_PACKAGES } from "../config.ts";
 import { createPrivateKey, sign } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 
@@ -768,7 +769,9 @@ export async function collectAccount(
   const ratingObjects = await listObjects(token, bucket, "stats/ratings/");
   const installs = indexOverviews(installObjects);
   const ratings = indexOverviews(ratingObjects);
-  const packages = [...new Set(installs.map((f) => f.package))].sort();
+  const packages = [...new Set(installs.map((f) => f.package))]
+    .filter((p) => !PLAY_RETIRED_PACKAGES.has(p))
+    .sort();
 
   /*
     The newest STATS_MONTHS of each package's overview file, re-read every run

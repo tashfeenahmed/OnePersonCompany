@@ -57,6 +57,12 @@ export function parseBrowserOrigins(value: string): ReadonlySet<string> {
     return url.origin;
   }));
 }
+/** Play packages the owner has retired. Play keeps their old monthly reports
+ *  in the bucket, and packages are discovered from those reports, so without
+ *  this list a shut-down app comes back on the Apps page every collect. */
+export const PLAY_RETIRED_PACKAGES: ReadonlySet<string> = new Set(
+  env("OPC_PLAY_RETIRED_PACKAGES", "").split(",").map((v) => v.trim()).filter(Boolean),
+);
 export const EXTRA_BROWSER_ORIGINS = parseBrowserOrigins(env("OPC_ALLOWED_ORIGINS", ""));
 
 export function allowedBrowserOrigin(origin: string): boolean {
