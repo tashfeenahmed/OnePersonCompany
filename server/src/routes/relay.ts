@@ -121,6 +121,7 @@ relay.post("/v1/chat/completions", async (c) => {
  * "the model is slow" and "the queue is long" are the two candidates.
  */
 async function relayPlain(c: Context, p: ModelProvider, body: Record<string, unknown>, clientGone: AbortSignal) {
+  if (clientGone.aborted) return c.json(oaiError("The caller went away.", "cancelled"), 408);
   const { endpoint, release, queuedMs } = await acquire(p);
   try {
     if (clientGone.aborted) return c.json(oaiError("The caller went away while queued.", "cancelled"), 408);
@@ -187,12 +188,19 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         say("data: [DONE]\n\n");
       };
       const onGone = () => upstreamAbort.abort(new Error("The caller went away."));
+      if (clientGone.aborted) {
+        onGone();
+        stop();
+        try { ctrl.close(); } catch { /* already closed */ }
+        return;
+      }
       clientGone.addEventListener("abort", onGone, { once: true });
 
       /* Alive from the first millisecond: the queue can be long. */
       say(": queued\n\n");
       keepalive = setInterval(() => say(": waiting\n\n"), KEEPALIVE_MS);
 
+      let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       try {
         const slot = await acquire(p);
         release = slot.release;
@@ -214,17 +222,30 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         /* The upstream is talking; its own frames are the keepalive now. */
         if (keepalive) clearInterval(keepalive);
         keepalive = null;
-        const reader = res.body.getReader();
+        reader = res.body.getReader();
+        /* THE LIMIT IS ON SILENCE, NOT ON LENGTH, for the reason chat/wire.ts
+           gives: an answer still being written is not a stalled one, and a
+           long agent turn runs well past `timeoutMs`. It starts with the first
+           bytes, because a local model may read a long prompt for minutes
+           before it says anything; until then fetch's own five-minute limits
+           apply. */
+        let silence: ReturnType<typeof setTimeout> | undefined;
         for (;;) {
-          const { value, done } = await reader.read();
+          const { value, done } = await reader.read().finally(() => clearTimeout(silence));
           if (done) break;
           if (value) push(value);
+          silence = setTimeout(
+            () => upstreamAbort.abort(new Error(`it sent nothing for ${Math.round(p.policy.timeoutMs / 1000)} seconds`)),
+            p.policy.timeoutMs,
+          );
         }
       } catch (err) {
         if (!clientGone.aborted) fail(`${p.label} could not be reached — ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         clientGone.removeEventListener("abort", onGone);
+        /* The slot first: it must not wait on an upstream that is not answering. */
         stop();
+        void reader?.cancel().catch(() => {});
         try {
           ctrl.close();
         } catch {

@@ -153,7 +153,11 @@ telegramRoutes.get("/", (c) => {
  * again, and the previous chat's conversation is forgotten with it.
  */
 telegramRoutes.delete("/lock/:accountId", (c) => {
-  const account = accounts.get(Number(c.req.param("accountId")));
+  const rawId = c.req.param("accountId");
+  const id = Number(rawId);
+  if (!/^\d+$/.test(rawId) || !Number.isSafeInteger(id) || id <= 0)
+    return c.json({ error: "Invalid Telegram account ID." }, 400);
+  const account = accounts.get(id);
   if (!account || account.pluginId !== PLUGIN)
     return c.json({ error: "No such Telegram bot." }, 404);
   const { was, forgot } = unlockChat(account.id);
