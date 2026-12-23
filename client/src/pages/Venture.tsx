@@ -24,6 +24,7 @@ import { teamAddress } from "@/components/org/roleLook";
 import { Audit } from "@/components/ventures/Audit";
 import { Connections } from "@/components/ventures/Connections";
 import { Site } from "@/components/ventures/Site";
+import { ContextTab } from "@/areas/knowledge/ContextTab";
 import { KnowledgeTab } from "@/areas/knowledge/KnowledgeTab";
 import { useApi } from "@/hooks/useApi";
 import { api, VENTURE_STAGES, type Venture as VentureDoc } from "@/lib/api";
@@ -59,7 +60,7 @@ import { useDashboardAlerts } from "@/hooks/useDashboardAlerts";
  */
 /** The tabs that are not dashboards. Named once, because the strip builds them
  *  and the reorder handler has to be able to throw them away again. */
-const FIXED_TABS = new Set(["overview", "connections", "site", "audit", "knowledge"]);
+const FIXED_TABS = new Set(["overview", "context", "connections", "site", "audit", "knowledge"]);
 
 /**
  * What the board says it was narrowed to.
@@ -216,6 +217,7 @@ export function Venture() {
         <TabStrip
           tabs={[
             { key: "overview", to: `/ventures/${venture.slug}`, label: "Overview" },
+            { key: "context", to: `/ventures/${venture.slug}/context`, label: "Context" },
             {
               key: "connections",
               to: `/ventures/${venture.slug}/connections`,
@@ -238,7 +240,7 @@ export function Venture() {
             })),
           ]}
           activeKey={board ? board.id : boardSlug ? null : tab || "overview"}
-          /* The four fixed tabs are not boards and cannot be dragged out of
+          /* The fixed tabs are not boards and cannot be dragged out of
              the front: their keys are dropped before the order reaches the
              store, which only ever knew about dashboards. */
           onReorder={(keys) =>
@@ -297,6 +299,8 @@ export function Venture() {
           }
         />
       )}
+
+      {tab === "context" && slug && <ContextTab key={slug} slug={slug} />}
 
       {tab === "site" && <Site venture={venture} />}
 

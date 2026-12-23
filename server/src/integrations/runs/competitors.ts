@@ -58,6 +58,7 @@ import { CARD_CONTRACT } from "./card-gate.ts";
 import { db, now, type VentureRow } from "../../db.ts";
 import type { ChatTurn } from "../../chat/backend.ts";
 import { auditBlock, backlinksBlock, historyBlock, presenceBlock, renderBlocks, ventureBlock, type Block } from "./context.ts";
+import { contextForPrompt } from "../knowledge/context.ts";
 import { knowledgeBlock } from "../knowledge/store.ts";
 import { ventureContext } from "../../routes/ventures.ts";
 import { kindDef, systemBrief } from "./kinds.ts";
@@ -651,6 +652,7 @@ export async function competitorsRun(opts: {
   const previous = knownRivals(venture.id);
   const open = openFocus(venture.id);
   const stage = ventureContext(venture.id)?.stageMeans ?? "";
+  const context = contextForPrompt(venture.id);
   const blocks: Block[] = [
     {
       source: "The clock on this box",
@@ -665,6 +667,7 @@ export async function competitorsRun(opts: {
        tiers, which is what a comparison table's OUR ROW has to come from.
        Research has had it since it was written; see runs/context.ts. */
     knowledgeBlock(venture),
+    ...(context ? [{ source: "Project context (private)", text: context }] : []),
     registryBlock(previous.slice(0, REGISTRY_IN_BRIEF)),
     focusBrief(open),
     await presenceBlock(venture),

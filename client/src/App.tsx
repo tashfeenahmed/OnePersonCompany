@@ -192,6 +192,7 @@ function WorkspaceApplication() {
                       path="/ventures/:slug/connections"
                       element={<Venture />}
                     />
+                    <Route path="/ventures/:slug/context" element={<Venture />} />
                     <Route path="/ventures/:slug/site" element={<Venture />} />
                     <Route path="/ventures/:slug/audit" element={<Venture />} />
                     <Route path="/ventures/:slug/knowledge" element={<Venture />} />

@@ -126,7 +126,31 @@ export type RefreshResult = {
 
 const body = (v: unknown) => ({ method: "POST", body: JSON.stringify(v) });
 
+export type ContextDoc = {
+  venture: { id: string; name: string };
+  /** Markdown. Empty when nobody has written one. */
+  body: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** How many earlier versions Undo can still step back through. */
+  versions: number;
+  limits: { maxContext: number; maxLine: number };
+};
+
 export const knowledgeApi = {
+  context: (venture: string) =>
+    call<ContextDoc>(`/knowledge/context?venture=${encodeURIComponent(venture)}`),
+  /* `expected` is the `updatedAt` the editor opened with. The server answers
+     409 when the page changed since. */
+  saveContext: (venture: string, text: string, expected: string | null) =>
+    call<{ ok: true }>("/knowledge/context", {
+      method: "PUT",
+      body: JSON.stringify({ venture, body: text, expected }),
+    }),
+  addContext: (venture: string, line: string) =>
+    call<{ ok: true }>("/knowledge/context/lines", body({ venture, line, by: "owner" })),
+  undoContext: (venture: string) =>
+    call<{ ok: true }>("/knowledge/context/undo", body({ venture })),
   facts: (venture: string, q: { kind?: string; tier?: string } = {}) => {
     const p = new URLSearchParams({ venture });
     if (q.kind) p.set("kind", q.kind);
