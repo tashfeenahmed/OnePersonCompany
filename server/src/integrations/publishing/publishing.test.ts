@@ -29,11 +29,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { DATA_DIR } from "../../config.ts";
-import { db, now, upsertPlugin } from "../../db.ts";
+import { db, now, setConfig, upsertPlugin } from "../../db.ts";
 import * as accounts from "../../accounts.ts";
 import { checkLimits, countHashtags, LIMITS } from "./limits.ts";
 import { inBlackout, parseAutoSchedule, parseBlackout, normaliseBase, STUCK_MINUTES } from "./settings.ts";
-import { dueItems, reclaim, tick } from "./scheduler.ts";
+import { calendar, dueItems, reclaim, tick } from "./scheduler.ts";
 import { backoffMs, publishItem } from "./publish.ts";
 import { approve, createItem, ITEM_STATUSES, itemRow, sniff, type ItemRow } from "./items.ts";
 import { outboxStatus } from "../mailflow/outbound.ts";
@@ -952,4 +952,24 @@ test("the past check compares instants, not wall-clock strings, whatever zone th
   const minus12 = new Date(futureMs - 12 * 3_600_000).toISOString().slice(0, 19) + "-12:00";
   assert.equal((await post(minus12)).status, 200);
   assert.equal(itemRow(id)!.scheduled_for, new Date(futureMs).toISOString());
+});
+
+test("calendar produces every local day in order across DST spring-forward and fall-back transitions", () => {
+  upsertPlugin("publishing", true, null);
+  setConfig("publishing", "timezone", "America/New_York");
+  try {
+    /* Spring-forward: 2026-03-08 is a 23-hour day in America/New_York.
+       Starting at 2026-03-07 23:30 EST (2026-03-08T04:30:00Z), adding 24h
+       would jump straight to 2026-03-09 00:30 EDT and drop 2026-03-08. */
+    const spring = calendar({ from: new Date("2026-03-08T04:30:00Z"), days: 3 });
+    assert.deepEqual([...spring.buckets.keys()], ["2026-03-07", "2026-03-08", "2026-03-09"]);
+
+    /* Fall-back: 2026-11-01 is a 25-hour day in America/New_York.
+       Starting at 2026-11-01 00:15 EDT (2026-11-01T04:15:00Z), adding 24h
+       lands on 2026-11-01 23:15 EST, duplicating the first key. */
+    const fall = calendar({ from: new Date("2026-11-01T04:15:00Z"), days: 3 });
+    assert.deepEqual([...fall.buckets.keys()], ["2026-11-01", "2026-11-02", "2026-11-03"]);
+  } finally {
+    setConfig("publishing", "timezone", "");
+  }
 });

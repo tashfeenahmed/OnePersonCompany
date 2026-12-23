@@ -170,7 +170,16 @@ function shape(s: Skill) {
  * as the four characters `:key` produces an honest 404 that says so — where an
  * empty segment would produce a request for something else entirely.
  */
-function fillPath(path: string, values: Map<string, string>): string {
+/** A value substituted into a `:name` URL segment must stay inside that single
+ *  segment. `encodeURIComponent` leaves `.` and `..` intact, so WHATWG URL
+ *  normalization inside `fetch()` would otherwise collapse dot segments and
+ *  route the request to a different endpoint; an empty value similarly drops
+ *  the segment. */
+export function validPathSegment(v: string): boolean {
+  return v.length > 0 && v !== "." && v !== "..";
+}
+
+export function fillPath(path: string, values: Map<string, string>): string {
   return path.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (whole, name: string) => {
     const v = values.get(name);
     return v === undefined ? whole : encodeURIComponent(v);
@@ -313,8 +322,17 @@ skillRoutes.get("/:id", async (c) => {
         },
         400,
       );
-    if (p.in === "path") inPath.set(k, val);
-    else sent.set(k, val);
+    if (p.in === "path") {
+      if (!validPathSegment(val))
+        return c.json(
+          {
+            error: `"${k}" is a path segment and cannot be empty, "." or "..".`,
+            params: v.params.map((x) => ({ name: x.name, about: x.about })),
+          },
+          400,
+        );
+      inPath.set(k, val);
+    } else sent.set(k, val);
   }
   const missing = v.params.filter(
     (p) => p.required && !sent.has(p.name) && !inPath.has(p.name),
@@ -337,10 +355,12 @@ skillRoutes.get("/:id", async (c) => {
   try {
     const res = await fetch(url, {
       method: "GET",
-      /* THE SERVICE KEY, because this proxy is this process calling itself:
-         with a password set, a loopback request carries no cookie and the gate
-         would 401 the agent at its own front door. See auth.ts. */
-      headers: serviceHeaders(),
+      /* THE SERVICE KEY PLUS PROVENANCE: with a password set, a loopback
+         request carries no cookie and the gate would 401 the agent at its own
+         front door (see auth.ts). Marking `x-opc-via: skills` on GETs too
+         ensures the proxy can never launder an agent's read into an owner-
+         privileged call on routes that enforce `methods: "all"` or `isAgentCall`. */
+      headers: serviceHeaders({ "x-opc-via": "skills" }),
       /* The caller's own signal. An agent that gave up, or a closed tab behind
          it, ends the inner request too rather than leaving this process waiting
          on itself for an answer nobody will read. */
@@ -485,7 +505,16 @@ skillRoutes.post("/:id/:action", async (c) => {
           },
           400,
         );
-      inPath.set(k, String(val));
+      const segment = String(val);
+      if (!validPathSegment(segment))
+        return c.json(
+          {
+            error: `"${k}" is a path segment and cannot be empty, "." or "..".`,
+            params: a.params.map((x) => ({ name: x.name, about: x.about })),
+          },
+          400,
+        );
+      inPath.set(k, segment);
     } else forward[k] = val;
   }
 

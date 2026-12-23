@@ -11,7 +11,7 @@
  * from it without somebody writing the column by hand.
  */
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 import { DATA_DIR } from "../../config.ts";
 import { db, now, ventureRowById } from "../../db.ts";
 import { readSceneSpec, specSeconds, type SceneSpec, type SpecLimits } from "./scenespec.ts";
@@ -30,6 +30,7 @@ import { readSceneSpec, specSeconds, type SceneSpec, type SpecLimits } from "./s
  * the old ones are swept below rather than left to accumulate.
  */
 export const PREVIEW_DIR = resolve(DATA_DIR, "video", "_motion-preview");
+const SAFE_SPEC_ID = /^[A-Za-z0-9_-]{1,80}$/;
 export const previewRoot = (specId: string) => resolve(PREVIEW_DIR, specId);
 export const previewDir = (specId: string, token: string) => resolve(previewRoot(specId), token);
 
@@ -58,13 +59,16 @@ export function makePreviewDir(specId: string, token: string): string {
   return dir;
 }
 
-/** The frame for one scene of one preview call, or null. Takes an INDEX and a
- *  TOKEN rather than a path, so nothing a caller sends can name a file: both
- *  are pattern-checked by the route before they reach here. */
+/** The frame for one scene of one preview call, or null. Takes an ID, TOKEN,
+ *  and INDEX rather than a path, and validates all three before touching the
+ *  filesystem so nothing a caller sends can escape `PREVIEW_DIR`. */
 export function previewFrame(specId: string, token: string, index: number): string | null {
+  if (!SAFE_SPEC_ID.test(specId)) return null;
   if (!/^[a-z0-9-]{1,40}$/.test(token)) return null;
+  if (!Number.isInteger(index) || index < 1) return null;
   const name = `p-${String(index - 1).padStart(3, "0")}.png`;
   const path = resolve(previewDir(specId, token), name);
+  if (!path.startsWith(`${PREVIEW_DIR}${sep}`)) return null;
   return existsSync(path) ? path : null;
 }
 
@@ -155,6 +159,7 @@ export function saveSpec(opts: {
  *  else was ever going to come looking for them. */
 export function forgetSpec(id: string) {
   db.prepare("DELETE FROM motion_specs WHERE id = ?").run(id);
+  if (!SAFE_SPEC_ID.test(id)) return;
   try {
     rmSync(previewRoot(id), { recursive: true, force: true });
   } catch {

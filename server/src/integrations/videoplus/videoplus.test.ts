@@ -16,6 +16,10 @@ import { chooseMoments, parseSceneCuts, parseWhisperJson, snapToCut, tidyWindows
 import { cropXExpr, drift, motionCentroids, SAMPLE_H, SAMPLE_W, smoothPath, thin, visionModel } from "./track.ts";
 import { readDialogue, estimateSeconds, readUrls, refusedHost } from "./reel.ts";
 import { readModelJson } from "./json.ts";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { PREVIEW_DIR, previewFrame } from "./store.ts";
+import { motionRoutes } from "./routes.ts";
 
 /* ------------------------------------------------------------- scene spec */
 
@@ -392,4 +396,28 @@ test("a fenced block and a bare array are both accepted", () => {
 test("nothing is repaired — a truncated object is null, not a guess", () => {
   assert.equal(readModelJson('{"lines":[{"role":"host",', "lines"), null);
   assert.equal(readModelJson("I could not do that", "lines"), null);
+});
+
+/* --------------------------------------------------- preview path safety */
+
+test("previewFrame and the preview image route reject path traversal in specId", async () => {
+  const outside = resolve(PREVIEW_DIR, "..", "escaped-preview-test");
+  const token = "tok-1";
+  const file = resolve(outside, token, "p-000.png");
+  mkdirSync(resolve(outside, token), { recursive: true });
+  writeFileSync(file, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+  try {
+    assert.equal(existsSync(file), true);
+    assert.equal(previewFrame("../escaped-preview-test", token, 1), null);
+    assert.equal(previewFrame(outside, token, 1), null);
+    assert.equal(previewFrame("ms-valid", token, 0), null);
+
+    const rel = await motionRoutes.request(`/${encodeURIComponent("../escaped-preview-test")}/preview/${token}/1/image`);
+    assert.equal(rel.status, 404);
+    const abs = await motionRoutes.request(`/${encodeURIComponent(outside)}/preview/${token}/1/image`);
+    assert.equal(abs.status, 404);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
