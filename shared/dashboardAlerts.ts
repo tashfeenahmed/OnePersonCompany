@@ -79,8 +79,8 @@ export function currentDashboardAlerts(input:{fleet?:FleetAlertInput;domains?:Do
   const r=input.revenue;
   if(r) {
     const sum=(rows:{currency:string;amount:number}[])=>{const by=new Map<string,number>();for(const x of rows)by.set(x.currency,(by.get(x.currency)??0)+x.amount);return [...by.entries()].map(([currency,amount])=>`${currency} ${amount.toFixed(2)}`).join(', ');};
-    if(r.atRisk.subscriptions>0)alerts.push({id:'revenue:at-risk',severity:'warning',title:`${r.atRisk.subscriptions} subscription${r.atRisk.subscriptions===1?'':'s'} failing to pay`,detail:`At-risk MRR: ${sum(r.atRisk.mrr)||'not reported'}. Still contracted, currently declining to collect — Stripe retries on its own schedule; recovery outreach belongs to this group only.`,sources:['stripe'],href:'/alerts'});
-    if(r.endingSoon.count>0)alerts.push({id:'revenue:ending-soon',severity:'warning',title:`${r.endingSoon.count} subscription${r.endingSoon.count===1?'':'s'} end soon`,detail:`Switched off auto-renew and paid to the end of the period: ${sum(r.endingSoon.mrr)||'not reported'} of MRR stops without a save. Decided customers, not failed cards — an offer or a conversation is the only move.`,sources:['stripe'],href:'/alerts'});
+    if(r.atRisk.subscriptions>0)alerts.push({id:'revenue:at-risk',severity:'warning',title:`${r.atRisk.subscriptions} subscription${r.atRisk.subscriptions===1?'':'s'} failing to pay`,detail:`Monthly revenue at risk: ${sum(r.atRisk.mrr)||'not reported'}. The last card payment failed. Stripe retries on its own schedule.`,sources:['stripe'],href:'/alerts'});
+    if(r.endingSoon.count>0)alerts.push({id:'revenue:ending-soon',severity:'warning',title:`${r.endingSoon.count} subscription${r.endingSoon.count===1?' ends':'s end'} soon`,detail:`Monthly revenue that stops: ${sum(r.endingSoon.mrr)||'not reported'}. Auto-renew is off and the time already paid for is running out.`,sources:['stripe'],href:'/alerts'});
   }
   return uniqueDashboardAlerts(alerts);
 }

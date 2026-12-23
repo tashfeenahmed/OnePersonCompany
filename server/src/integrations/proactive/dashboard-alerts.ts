@@ -19,8 +19,8 @@ export async function dashboardAlerts():Promise<DashboardAlertsDoc> {
       failures.push({id:`source:${key}`,severity:"warning",title:`${key}: alert status unavailable`,detail:"The latest health report could not be read. Try refreshing.",sources:[key],href:"/ops"});
     }
   };
-  await Promise.all([read("fleet",()=>fleetRoutes.request("/?hours=1")),read("domains",()=>domains.request("/")),read("uptime",()=>uptimeRoutes.request("/?hours=1")),]);
-try {
+  await Promise.all([read("fleet",()=>fleetRoutes.request("/?hours=1")),read("domains",()=>domains.request("/")),read("uptime",()=>uptimeRoutes.request("/?hours=1"))]);
+  try {
     const response=await stripeRoutes.request("/?days=30");
     if(!response.ok)throw new Error(`HTTP ${response.status}`);
     const body=await response.json() as {connected:boolean;atRisk:{subscriptions:number;mrr:{currency:string;amount:number}[]};subscriptions:{pendingCancellation:{endingSoon:{count:number;mrr:{currency:string;amount:number}[]}}}};

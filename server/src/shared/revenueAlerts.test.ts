@@ -33,7 +33,7 @@ test("one past-due subscription reads as one, not '1 subscriptions'", () => {
     revenue: { atRisk: { subscriptions: 1, mrr: [mrr("USD", 9.99)] }, endingSoon: { count: 1, mrr: [] } },
   });
   assert.ok(alerts.some((x) => x.title === "1 subscription failing to pay"));
-  assert.ok(alerts.some((x) => x.title === "1 subscription end soon"));
+  assert.ok(alerts.some((x) => x.title === "1 subscription ends soon"));
 });
 
 test("subscriptions ending soon raise their own, separate alert", () => {
