@@ -220,22 +220,31 @@ const OWNER_SURFACE: SurfaceRule[] = [
   { prefix: "/api/runtime", methods: "write", level: "proof", why: "one of these spends a completion and the other puts a message on the owner's phone" },
 ];
 
+/** Collapse repeated slashes and strip trailing slashes (except "/") so
+ *  `/api/pipeline/workflow/` or `/api//security/password` match the same
+ *  rules as their canonical path. */
+function normalizePath(path: string): string {
+  const collapsed = path.replace(/\/{2,}/g, "/");
+  return collapsed.length > 1 && collapsed.endsWith("/") ? collapsed.slice(0, -1) : collapsed;
+}
+
 /** `:name` matches exactly one segment; everything else is literal. */
 function pathMatches(pattern: string, path: string): boolean {
   const want = pattern.split("/");
-  const got = path.split("/");
+  const got = normalizePath(path).split("/");
   if (want.length !== got.length) return false;
   return want.every((seg, i) => (seg.startsWith(":") ? (got[i] ?? "").length > 0 : seg === got[i]));
 }
 
 /** Which rule, if any, covers this method and path. First match wins. */
 function surfaceRule(method: string, path: string): SurfaceRule | null {
+  const normalized = normalizePath(path);
   const write = !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
   for (const rule of OWNER_SURFACE) {
     if (rule.methods === "write" && !write) continue;
     const covered = rule.paths
-      ? rule.paths.some((p) => pathMatches(p, path))
-      : path === rule.prefix || path.startsWith(`${rule.prefix}/`);
+      ? rule.paths.some((p) => pathMatches(p, normalized))
+      : normalized === rule.prefix || normalized.startsWith(`${rule.prefix}/`);
     if (covered) return rule;
   }
   return null;
@@ -304,14 +313,16 @@ export function browserShaped(c: Context): boolean {
 
   // HTTP LAN pages do not receive Sec-Fetch-* headers. Their same-origin
   // GETs still carry Referer, including reads of owner-only settings.
-  return c.req.header("origin") !== undefined || c.req.header("referer") !== undefined;
+  const origin = (c.req.header("origin") ?? "").trim();
+  const referer = (c.req.header("referer") ?? "").trim();
+  return origin.length > 0 || referer.length > 0;
 }
 
 /**
  * AN `Origin` HEADER NAMING SOMEBODY ELSE'S SITE. Absent is not foreign — see
- * `browserShaped` for why a browser GET sends none — and an origin this file
- * cannot parse is treated as foreign, because a refusal is the safe direction
- * and there is no legitimate caller sending an unparseable one.
+ * `browserShaped` for why a browser GET sends none — and an empty or
+ * unparseable origin/referer is treated as foreign, because a refusal is the
+ * safe direction and there is no legitimate caller sending one.
  *
  * SEPARATE FROM `browserShaped` BECAUSE THE TWO ARE DIFFERENT QUESTIONS. "Is
  * this the owner's browser" needs a positive signal; "is this somebody else's
@@ -319,15 +330,22 @@ export function browserShaped(c: Context): boolean {
  */
 function foreignOrigin(c: Context): boolean {
   const origin = c.req.header("origin");
-  if (origin) return !allowedBrowserOrigin(origin);
-  const referer = c.req.header("referer");
-  if (!referer) return false;
-  try {
-    const url = new URL(referer);
-    return Boolean(url.username || url.password) || !allowedBrowserOrigin(url.origin);
-  } catch {
-    return true;
+  if (origin !== undefined) {
+    const trimmed = origin.trim();
+    if (!trimmed || !allowedBrowserOrigin(trimmed)) return true;
   }
+  const referer = c.req.header("referer");
+  if (referer !== undefined) {
+    const trimmed = referer.trim();
+    if (!trimmed) return true;
+    try {
+      const url = new URL(trimmed);
+      if (Boolean(url.username || url.password) || !allowedBrowserOrigin(url.origin)) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** A live session, without letting an unreadable session table turn a check
@@ -508,7 +526,7 @@ export async function ownerGate(c: Context, next: Next) {
   }
   if (!locked) return next();
 
-  if (OPEN.has(`${c.req.method} ${c.req.path}`)) return next();
+  if (OPEN.has(`${c.req.method} ${normalizePath(c.req.path)}`)) return next();
 
   /* Either key opens the lock; what the AGENT one may then reach was already
      decided at the top of this function. */

@@ -39,6 +39,7 @@ import { isOpenRouterImageModel } from "../../providers/openrouter-images.ts";
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { resolve } from "node:path";
 import { db, now, ventureRowById } from "../../db.ts";
 import { REPLICATE_API, tokenAccounts } from "../../providers/replicate.ts";
@@ -263,11 +264,40 @@ const PRIVATE_V4 = [
   { net: "192.168.", why: "a private range" },
 ];
 
+function parseIPv6(ip: string): [number, number, number, number, number, number, number, number] | null {
+  const s = ip.toLowerCase().split("%")[0]!;
+  let normalized = s;
+  const lastColon = s.lastIndexOf(":");
+  if (lastColon !== -1 && s.slice(lastColon + 1).includes(".")) {
+    const v4 = s.slice(lastColon + 1);
+    if (isIP(v4) !== 4) return null;
+    const octets = v4.split(".").map(Number) as [number, number, number, number];
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${s.slice(0, lastColon)}:${hi}:${lo}`;
+  }
+  const halves = normalized.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - (left.length + right.length);
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...left, ...Array(missing).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+  const out: number[] = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    out.push(parseInt(g, 16));
+  }
+  return out as [number, number, number, number, number, number, number, number];
+}
+
 export function publicAddress(ip: string): { ok: boolean; why: string } {
-  const v4 = ip.replace(/^::ffff:/i, "");
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(v4)) {
-    for (const p of PRIVATE_V4) if (v4.startsWith(p.net)) return { ok: false, why: p.why };
-    const [a, b] = v4.split(".").map(Number) as [number, number];
+  const bare = ip.split("%")[0]!;
+  const family = isIP(bare);
+  if (family === 4) {
+    for (const p of PRIVATE_V4) if (bare.startsWith(p.net)) return { ok: false, why: p.why };
+    const [a, b] = bare.split(".").map(Number) as [number, number];
     /* 172.16.0.0/12 and the carrier-grade NAT range 100.64.0.0/10 need the
        second octet, so they are not prefix strings. */
     if (a === 172 && b >= 16 && b <= 31) return { ok: false, why: "a private range" };
@@ -275,11 +305,32 @@ export function publicAddress(ip: string): { ok: boolean; why: string } {
     if (a >= 224) return { ok: false, why: "a multicast or reserved range" };
     return { ok: true, why: "" };
   }
-  const v6 = ip.toLowerCase().split("%")[0]!;
-  if (v6 === "::1" || v6 === "::") return { ok: false, why: "this machine" };
-  if (/^f[cd]/.test(v6)) return { ok: false, why: "a unique-local address" };
-  if (/^fe[89ab]/.test(v6)) return { ok: false, why: "link-local" };
-  return { ok: true, why: "" };
+  if (family === 6) {
+    const g = parseIPv6(bare);
+    if (!g) return { ok: false, why: "an unparseable IPv6 address" };
+    const zeroPrefix = (n: number) => g.slice(0, n).every((x) => x === 0);
+    // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96)
+    if (zeroPrefix(6)) {
+      const isLoopbackOrUnspecified = g[6] === 0 && (g[7] === 0 || g[7] === 1);
+      return { ok: false, why: isLoopbackOrUnspecified ? "this machine" : "a non-public IPv6 range" };
+    }
+    // IPv4-mapped (::ffff:0:0/96) and NAT64 well-known prefix (64:ff9b::/96)
+    const isV4Mapped = zeroPrefix(5) && g[5] === 0xffff;
+    const isNat64 = g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0;
+    if (isV4Mapped || isNat64) {
+      const embedded = `${(g[6] >> 8) & 0xff}.${g[6] & 0xff}.${(g[7] >> 8) & 0xff}.${g[7] & 0xff}`;
+      return publicAddress(embedded);
+    }
+    if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0x0001) return { ok: false, why: "a local NAT64 range" };
+    if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return { ok: false, why: "a discard-only range" };
+    if (g[0] === 0x2001 && g[1] === 0x0db8) return { ok: false, why: "a documentation range" };
+    if ((g[0] & 0xfe00) === 0xfc00) return { ok: false, why: "a unique-local address" };
+    if ((g[0] & 0xffc0) === 0xfe80) return { ok: false, why: "link-local" };
+    if ((g[0] & 0xffc0) === 0xfec0) return { ok: false, why: "site-local" };
+    if ((g[0] & 0xff00) === 0xff00) return { ok: false, why: "a multicast range" };
+    return { ok: true, why: "" };
+  }
+  return { ok: false, why: "not a valid IP address" };
 }
 
 /** Every address this host resolves to must be public. One private answer is
@@ -350,28 +401,67 @@ export async function addAssetFromUrl(input: {
     }
     if (res.status >= 300 && res.status < 400) {
       const next = res.headers.get("location");
+      await res.body?.cancel().catch(() => {});
       if (!next) return { ok: false, error: `That URL answered HTTP ${res.status} with no location.` };
-      url = new URL(next, url).toString();
+      try {
+        url = new URL(next, url).toString();
+      } catch {
+        return { ok: false, error: "That URL redirected to an unreadable location." };
+      }
       res = null;
       continue;
     }
     break;
   }
   if (!res) return { ok: false, error: `That URL redirected more than ${MAX_HOPS} times.` };
-  if (!res.ok) return { ok: false, error: `That URL answered HTTP ${res.status}.` };
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
+    return { ok: false, error: `That URL answered HTTP ${res.status}.` };
+  }
 
-  /* THE DECLARED LENGTH IS CHECKED BEFORE THE BODY IS READ, so a hostile URL
-     cannot make this allocate a gigabyte to be told afterwards that it was too
-     big. A server that declares nothing is still bounded by the cap below,
-     which is checked against what actually arrived. */
+  /* THE DECLARED LENGTH IS CHECKED BEFORE THE BODY IS READ, and the stream
+     itself is capped chunk by chunk so a chunked or misdeclared response
+     cannot allocate unbounded memory before addAsset inspects its length. */
   const declared = Number(res.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > UPLOAD_CAP)
+  if (Number.isFinite(declared) && declared > UPLOAD_CAP) {
+    await res.body?.cancel().catch(() => {});
     return {
       ok: false,
       error: `That URL declares ${Math.round(declared / 1024 / 1024)} MB; the cap is ${UPLOAD_CAP / 1024 / 1024} MB.`,
     };
+  }
 
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  let bytes: Uint8Array;
+  if (res.body) {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > UPLOAD_CAP) {
+          await reader.cancel().catch(() => {});
+          return {
+            ok: false,
+            error: `That download exceeded the ${UPLOAD_CAP / 1024 / 1024} MB cap.`,
+          };
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    bytes = new Uint8Array(await res.arrayBuffer());
+  }
   return addAsset({
     ...input,
     bytes,
