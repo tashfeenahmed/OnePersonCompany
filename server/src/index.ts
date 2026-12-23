@@ -28,6 +28,7 @@ import { certificate } from "./tls.ts";
 import { ventureRows } from "./db.ts";
 /* The collector schedule and the health checks, both owned by the deploy area
    — see integrations/deploy/manifest.ts for why they are one area. */
+import { startRecentStripeCharges } from "./providers/stripe-recent.ts";
 import { startCollectors } from "./integrations/deploy/scheduler.ts";
 import { healthFor } from "./integrations/deploy/health.ts";
 import { authenticatedRequest } from "./integrations/security/gate.ts";
@@ -385,6 +386,7 @@ app.onError((err, c) => {
  * collected and how often.
  */
 startCollectors(COLLECTORS, COLLECT_MINUTES, { readings: RETAIN_DAYS, load: LOAD_RETAIN_DAYS });
+startRecentStripeCharges(COLLECT_MINUTES);
 
 /* ------------------------------------------------------------- telegram */
 

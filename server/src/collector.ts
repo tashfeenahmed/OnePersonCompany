@@ -1419,6 +1419,7 @@ const EMPTY_STRIPE = {
  */
 export async function collectStripe(): Promise<StripeSummary> {
   const runId = startRun("stripe");
+  const observedAt = new Date().toISOString();
   try {
     const result = await stripe.collect(stripeState(), stripePaidCents());
     if (result.accountsTried === 0) {
@@ -1452,7 +1453,7 @@ export async function collectStripe(): Promise<StripeSummary> {
       it would never reach this table; pruning to the same ninety days the
       walk covers is what keeps every row here one the next run can correct.
     */
-    writeStripeCharges(result.charges);
+    writeStripeCharges(result.charges, observedAt);
     pruneStripeCharges(new Date(Date.now() - stripe.WALK_DAYS * 86_400_000).toISOString());
     writeStripeLedgerDays(result.ledgerDays);
     writeStripeSubscriptions(result.subscriptions);
