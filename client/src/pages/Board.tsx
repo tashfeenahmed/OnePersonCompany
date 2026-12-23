@@ -318,10 +318,15 @@ export function Board() {
   async function restore(id: number) {
     setRestoring(id);
     setArchiveError("");
-    /* `mutate` answers null for a refused write rather than throwing, so the
-       row leaves the list only when the server really restored the card. */
-    const saved = await mutate(() => api.boardUnarchiveCard(id));
-    if (saved) setArchivedCards((rows) => (rows ?? []).filter((r) => r.id !== id));
+    /* `mutate` answers null for a refused write AND for one a newer write
+       overtook, so the call itself says whether the server restored the card. */
+    let restored = false;
+    await mutate(async () => {
+      const doc = await api.boardUnarchiveCard(id);
+      restored = true;
+      return doc;
+    });
+    if (restored) setArchivedCards((rows) => (rows ?? []).filter((r) => r.id !== id));
     else setArchiveError("That card could not be restored. Try again.");
     setRestoring(null);
   }
