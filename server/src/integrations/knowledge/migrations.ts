@@ -167,4 +167,29 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
          );
     `,
   },
+  {
+    /*
+      THE OPEN CONTEXT: one free Markdown document per venture, and the
+      versions it replaced. See context.ts for why it is a document beside the
+      fact store and not another kind of fact.
+    */
+    name: "234_venture_context",
+    sql: `
+      CREATE TABLE IF NOT EXISTS venture_context (
+        venture_id TEXT PRIMARY KEY,
+        body       TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS venture_context_versions (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        venture_id TEXT NOT NULL,
+        body       TEXT NOT NULL,
+        saved_at   TEXT NOT NULL,
+        saved_by   TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS venture_context_versions_venture
+        ON venture_context_versions(venture_id, id);
+    `,
+  },
 ];

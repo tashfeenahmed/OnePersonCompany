@@ -107,6 +107,7 @@ import { geoRun } from "./geo.ts";
 import { saveRunEvidence } from "./artifacts.ts";
 import { growthRun } from "../growth/runs.ts";
 import { dossierRun } from "../people/dossier.ts";
+import { contextForPrompt } from "../knowledge/context.ts";
 import { knowledgeBlock } from "../knowledge/store.ts";
 import { videoRun } from "../video/execute.ts";
 import { campaignRun } from "../publishing/campaigns.ts";
@@ -986,6 +987,11 @@ async function shotsqaRun(row: RunRow, s: Session) {
 async function blocksFor(def: KindDef, v: VentureRow, ventureId: string | null): Promise<Block[]> {
   const stage = ventureContext(v.id)?.stageMeans ?? "";
   const base = [ventureBlock(v, stage)];
+  /* The open context goes to the three reports the owner reads himself. The
+     other kinds include papers written to be published, and it is private. */
+  const context = contextForPrompt(v.id);
+  if (context && ["research", "seo", "demand"].includes(def.kind))
+    base.push({ source: "Project context (private)", text: context });
   switch (def.kind) {
     case "research":
       return [

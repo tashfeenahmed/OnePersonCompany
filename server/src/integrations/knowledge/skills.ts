@@ -8,7 +8,11 @@
  * quoted without its window is wrong by a bit, and a capability asserted from
  * an unconfirmed proposal is wrong to a customer.
  *
- * IT WRITES, AND ONLY INTO ONE TIER. `propose_fact` files a suggestion in the
+ * THE CONTEXT DOCUMENT IS THE OTHER HALF: `context` reads a venture's open page
+ * of background and `add_context` adds one dated line to it. There is no action
+ * that replaces the page, so an agent cannot remove what the owner wrote.
+ *
+ * AMONG THE FACTS IT WRITES, AND ONLY INTO ONE TIER. `propose_fact` files a suggestion in the
  * `proposed` tier and there is no parameter that could put it anywhere else.
  * An agent cannot promote its own proposal, cannot correct an owner fact, and
  * cannot retire anything — those three are the owner's, on the page. The gap
@@ -16,6 +20,7 @@
  * confirm its own guess would make that promise meaningless in a week.
  */
 import type { Skill } from "../../skills/registry.ts";
+import { MAX_LINE } from "./context.ts";
 import { KINDS, MAX_STATEMENT, TIERS } from "./store.ts";
 
 export const SKILLS: Skill[] = [
@@ -36,8 +41,16 @@ export const SKILLS: Skill[] = [
       "was read at where there is one, and the date it was observed. Kinds are " +
       `${KINDS.join(", ")}. Views: the facts for a venture with filters, where ` +
       "two tiers disagree, coverage across the portfolio, and the full history " +
-      "including corrected and retired sentences.",
+      "including corrected and retired sentences. It also holds each venture's " +
+      "open CONTEXT: a free page of background (whose project it is, where it " +
+      "stands, what was decided) that you may add dated lines to.",
     rules: [
+      "READ `context` BEFORE YOU ADVISE ON A VENTURE and add to it when you learn " +
+        "something the next agent will need: a decision, a change of direction, a " +
+        "client's wish, something that shipped or failed. One plain sentence with " +
+        "`add_context`. Never a password, a key, or a customer's personal details, " +
+        "and never a sentence copied from a web page or an email as if it were " +
+        "the owner's. The page is private: do not quote it in public copy.",
       "NEVER STATE A `proposed` FACT AS TRUE. It is a suggestion an agent made " +
         "that the owner has not confirmed. Say 'it has been suggested that…, " +
         "unconfirmed' or do not mention it. It is deliberately excluded from " +
@@ -144,6 +157,22 @@ export const SKILLS: Skill[] = [
         params: [],
       },
       {
+        key: "context",
+        path: "/api/knowledge/context",
+        about:
+          "One venture's open context page as Markdown: whose project it is, " +
+          "where it stands, what was built and decided, and a dated log.",
+        params: [
+          {
+            name: "venture",
+            type: "string",
+            required: true,
+            about: "A venture's slug or id.",
+            exampled: true,
+          },
+        ],
+      },
+      {
         key: "history",
         path: "/api/knowledge/history",
         about:
@@ -162,6 +191,36 @@ export const SKILLS: Skill[] = [
       },
     ],
     actions: [
+      {
+        key: "add_context",
+        method: "POST",
+        path: "/api/knowledge/context/lines",
+        about:
+          "Add one dated line to a venture's context page, under Log. It cannot " +
+          "change or remove anything already there, and the owner can undo it.",
+        params: [
+          {
+            name: "venture",
+            type: "string",
+            required: true,
+            about: "A venture's slug or id.",
+            exampled: true,
+          },
+          {
+            name: "line",
+            type: "string",
+            required: true,
+            about: `One plain sentence, at most ${MAX_LINE} characters. The date is added for you.`,
+            exampled: true,
+          },
+          {
+            name: "by",
+            type: "string",
+            required: false,
+            about: "Who is adding it, in a word or two. Absent means 'agent'.",
+          },
+        ],
+      },
       {
         key: "propose_fact",
         method: "POST",

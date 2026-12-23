@@ -139,7 +139,8 @@ export function KnowledgeTab({ slug }: { slug: string }) {
   const unresolved = clashes.data?.contradictions.filter((c) => !c.resolved) ?? [];
 
   return (
-    <div className="flex flex-col gap-5 p-4.5">
+    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="flex flex-col gap-5 p-4.5 pb-16">
       <p className="text-muted-foreground max-w-3xl text-[13.5px]">
         What this product IS, as opposed to what it measures. Every line carries
         the tier it came from and the date it was observed. For what the product
@@ -459,6 +460,7 @@ export function KnowledgeTab({ slug }: { slug: string }) {
         </div>
       </div>
 
+    </div>
     </div>
   );
 }

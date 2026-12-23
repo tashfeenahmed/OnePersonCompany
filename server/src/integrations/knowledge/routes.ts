@@ -21,6 +21,15 @@
  */
 import { Hono } from "hono";
 import { ventureRow } from "../../db.ts";
+import {
+  MAX_CONTEXT,
+  MAX_LINE,
+  appendContext,
+  byLabel,
+  readContext,
+  undoContext,
+  writeContext,
+} from "./context.ts";
 import { deriveVenture } from "./derive.ts";
 import { RefreshBusyError, checkLocalRepo, refreshRepo, resolveRepo } from "./extract.ts";
 import {
@@ -187,6 +196,66 @@ knowledgeRoutes.get("/coverage", (c) =>
       "suggestions waiting for the owner.",
   }),
 );
+
+/* ------------------------------------------------------------- the context */
+
+/** The venture's open context document. See context.ts. */
+knowledgeRoutes.get("/context", (c) => {
+  const r = resolve(c.req.query("venture"));
+  if ("error" in r) return c.json({ error: r.error }, 404);
+  return c.json({
+    venture: { id: r.venture.id, name: r.venture.name },
+    ...readContext(r.venture.id),
+    limits: { maxContext: MAX_CONTEXT, maxLine: MAX_LINE },
+  });
+});
+
+/** Replace the whole document. The page's Save. `expected` is the `updatedAt`
+ *  the editor opened with; a document that moved since is a 409. */
+knowledgeRoutes.put("/context", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    venture?: unknown;
+    body?: unknown;
+    expected?: unknown;
+  };
+  const r = resolve(typeof body.venture === "string" ? body.venture : undefined);
+  if ("error" in r) return c.json({ error: r.error }, 404);
+  if (typeof body.body !== "string") return c.json({ error: "A body is text." }, 400);
+  if (body.expected !== undefined && body.expected !== null && typeof body.expected !== "string")
+    return c.json({ error: "`expected` is the updatedAt you were shown, or null for none." }, 400);
+  const out = writeContext({
+    ventureId: r.venture.id,
+    body: body.body,
+    by: "owner",
+    expected: body.expected,
+  });
+  return out.ok ? c.json(out) : c.json({ error: out.error }, out.status);
+});
+
+/** Add one dated line to the log. The only write an agent has here. */
+knowledgeRoutes.post("/context/lines", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    venture?: unknown;
+    line?: unknown;
+    by?: unknown;
+  };
+  const r = resolve(typeof body.venture === "string" ? body.venture : undefined);
+  if ("error" in r) return c.json({ error: r.error }, 404);
+  const out = appendContext({
+    ventureId: r.venture.id,
+    line: typeof body.line === "string" ? body.line : "",
+    by: byLabel(body.by, "agent"),
+  });
+  return out.ok ? c.json(out) : c.json({ error: out.error }, out.status);
+});
+
+knowledgeRoutes.post("/context/undo", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { venture?: unknown };
+  const r = resolve(typeof body.venture === "string" ? body.venture : undefined);
+  if ("error" in r) return c.json({ error: r.error }, 404);
+  const out = undoContext(r.venture.id);
+  return out.ok ? c.json(out) : c.json({ error: out.error }, out.status);
+});
 
 /* ------------------------------------------------------------------- writes */
 

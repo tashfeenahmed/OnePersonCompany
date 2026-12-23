@@ -147,6 +147,7 @@ import { delegationLines } from "../integrations/subagents/delegation.ts";
 import { goalLines } from "../integrations/chief/goals.ts";
 import { ROUNDS_SESSION } from "../integrations/chief/rounds.ts";
 import { memoryLines } from "../integrations/chief/memory.ts";
+import { contextForPrompt } from "../integrations/knowledge/context.ts";
 import { knowledgeLines } from "../integrations/knowledge/store.ts";
 
 export const chat = new Hono();
@@ -452,6 +453,10 @@ function withGoals(turns: ChatTurn[], ventureId: string | null): ChatTurn[] {
      proposals; see integrations/knowledge/store.ts. */
   const known = knowledgeLines(ventureId);
   if (known.length) lines.push(...(lines.length ? [``] : []), ...known);
+  /* AND THE OPEN CONTEXT, whole. It is the one document here a person wrote
+     to be read before the question, so it is not trimmed to fit. */
+  const context = ventureId ? contextForPrompt(ventureId) : null;
+  if (context) lines.push(...(lines.length ? [``] : []), context);
   if (!lines.length) return turns;
   return [{ role: "system", content: lines.join("\n") }, ...turns];
 }
