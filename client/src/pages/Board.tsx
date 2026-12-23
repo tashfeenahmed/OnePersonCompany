@@ -155,6 +155,7 @@ export function Board() {
     { id: number; title: string; archivedAt: string | null }[] | null
   >(null);
   const [restoring, setRestoring] = useState<number | null>(null);
+  const [archiveError, setArchiveError] = useState("");
   const { data, error, loading, reload, mutate: writeBoard } = useBoard(drag !== null || colDrag !== null || opened !== null);
 
   useEffect(() => {
@@ -304,22 +305,25 @@ export function Board() {
   async function openArchive() {
     setArchiveOpen(true);
     setArchivedCards(null);
+    setArchiveError("");
     try {
       const doc = await api.boardArchive();
       setArchivedCards(doc.cards);
-    } catch {
-      setArchivedCards([]);
+    } catch (e) {
+      /* Not an empty list: "Nothing archived" would be a false statement. */
+      setArchiveError(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function restore(id: number) {
     setRestoring(id);
-    try {
-      await mutate(() => api.boardUnarchiveCard(id));
-      setArchivedCards((rows) => (rows ?? []).filter((r) => r.id !== id));
-    } finally {
-      setRestoring(null);
-    }
+    setArchiveError("");
+    /* `mutate` answers null for a refused write rather than throwing, so the
+       row leaves the list only when the server really restored the card. */
+    const saved = await mutate(() => api.boardUnarchiveCard(id));
+    if (saved) setArchivedCards((rows) => (rows ?? []).filter((r) => r.id !== id));
+    else setArchiveError("That card could not be restored. Try again.");
+    setRestoring(null);
   }
 
   /* ---- the three states this page actually has, before any board is drawn */
@@ -529,14 +533,15 @@ export function Board() {
               Out of the way, not gone. Restoring puts a card back in the column it was archived from.
             </DialogDescription>
           </DialogHeader>
+          {archiveError && <p role="alert" className="text-destructive text-sm">{archiveError}</p>}
           {archivedCards === null ? (
-            <p role="status" className="text-sm text-muted-foreground">Reading the archive…</p>
+            !archiveError && <p role="status" className="text-sm text-muted-foreground">Reading the archive…</p>
           ) : archivedCards.length === 0 ? (
             <p role="status" className="text-sm text-muted-foreground">Nothing archived.</p>
           ) : (
             <ul className="max-h-[45vh] space-y-2 overflow-y-auto">
               {archivedCards.map((row) => (
-                <li key={row.id} className="flex items-center gap-3 rounded-lg border px-3 py-2">
+                <li key={row.id} className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
                   <span className="min-w-0 flex-1 truncate text-sm" title={row.title}>{row.title}</span>
                   {row.archivedAt && <span className="shrink-0 text-xs text-muted-foreground">{day(row.archivedAt)}</span>}
                   <Button variant="outline" size="sm" disabled={restoring === row.id} onClick={() => void restore(row.id)}>
