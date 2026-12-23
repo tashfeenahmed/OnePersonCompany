@@ -17,6 +17,22 @@ import { db } from "../../db.ts";
 const now = () => new Date().toISOString();
 export const today = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * One transaction per batch. Without it every row is its own commit and its
+ * own fsync: a Play device slice of 12,514 rows held the event loop on the
+ * Pi's SD card for minutes on 2026-10-08, and no page answered meanwhile.
+ */
+function inTx(write: () => void) {
+  db.exec("BEGIN");
+  try {
+    write();
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
 /* ---------------------------------------------------------- dimensions */
 
 export type DimensionWrite = {
@@ -40,20 +56,22 @@ export function writeDimensions(rows: DimensionWrite[]) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(
-      r.store,
-      r.accountId,
-      r.app,
-      r.day,
-      r.dimension,
-      r.value,
-      r.metric,
-      r.amount,
-      r.unit,
-      r.report,
-      ts,
-    );
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(
+        r.store,
+        r.accountId,
+        r.app,
+        r.day,
+        r.dimension,
+        r.value,
+        r.metric,
+        r.amount,
+        r.unit,
+        r.report,
+        ts,
+      );
+  });
   return rows.length;
 }
 
@@ -196,19 +214,21 @@ export function writePerformance(rows: PerformanceWrite[]) {
      VALUES (?,?,?,?,?,?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(
-      r.accountId,
-      r.app,
-      r.day,
-      r.dimension,
-      r.value,
-      r.visitors,
-      r.acquisitions,
-      r.rate,
-      r.report,
-      ts,
-    );
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(
+        r.accountId,
+        r.app,
+        r.day,
+        r.dimension,
+        r.value,
+        r.visitors,
+        r.acquisitions,
+        r.rate,
+        r.report,
+        ts,
+      );
+  });
   return rows.length;
 }
 
@@ -254,8 +274,10 @@ export function writeRetention(rows: RetentionWrite[]) {
      VALUES (?,?,?,?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(r.accountId, r.app, r.day, r.offsetDays, r.retained, r.installers, r.report, ts);
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(r.accountId, r.app, r.day, r.offsetDays, r.retained, r.installers, r.report, ts);
+  });
   return rows.length;
 }
 
@@ -391,20 +413,22 @@ export function writeStability(rows: StabilityWrite[]) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(
-      r.store,
-      r.accountId,
-      r.app,
-      r.day,
-      r.source,
-      r.metric,
-      r.dimension,
-      r.value,
-      r.amount,
-      r.unit,
-      ts,
-    );
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(
+        r.store,
+        r.accountId,
+        r.app,
+        r.day,
+        r.source,
+        r.metric,
+        r.dimension,
+        r.value,
+        r.amount,
+        r.unit,
+        ts,
+      );
+  });
   return rows.length;
 }
 
@@ -487,27 +511,29 @@ export function writeReviews(rows: ReviewWrite[]) {
        seen_at = excluded.seen_at`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(
-      r.store,
-      r.accountId,
-      r.app,
-      r.id,
-      r.rating,
-      r.title,
-      r.body,
-      r.author,
-      r.language,
-      r.territory,
-      r.appVersion,
-      r.device,
-      r.created,
-      r.updated,
-      r.reply,
-      r.repliedAt,
-      ts,
-      ts,
-    );
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(
+        r.store,
+        r.accountId,
+        r.app,
+        r.id,
+        r.rating,
+        r.title,
+        r.body,
+        r.author,
+        r.language,
+        r.territory,
+        r.appVersion,
+        r.device,
+        r.created,
+        r.updated,
+        r.reply,
+        r.repliedAt,
+        ts,
+        ts,
+      );
+  });
   return rows.length;
 }
 
@@ -594,7 +620,9 @@ export function fileReviews(
      VALUES (?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows) stmt.run(r.store, r.app, r.reviewId, cardId, ts);
+  inTx(() => {
+    for (const r of rows) stmt.run(r.store, r.app, r.reviewId, cardId, ts);
+  });
 }
 
 /* --------------------------------------------------------------- versions */
@@ -620,20 +648,22 @@ export function writeVersions(rows: VersionWrite[]) {
      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const ts = now();
-  for (const r of rows)
-    stmt.run(
-      r.store,
-      r.accountId,
-      r.app,
-      r.version,
-      r.observedOn,
-      r.platform,
-      r.state,
-      r.storeState,
-      r.phase,
-      r.created,
-      ts,
-    );
+  inTx(() => {
+    for (const r of rows)
+      stmt.run(
+        r.store,
+        r.accountId,
+        r.app,
+        r.version,
+        r.observedOn,
+        r.platform,
+        r.state,
+        r.storeState,
+        r.phase,
+        r.created,
+        ts,
+      );
+  });
   return rows.length;
 }
 

@@ -1543,6 +1543,7 @@ type StripeCharge = {
   currency?: string;
   status?: string;
   paid?: boolean;
+  captured?: boolean;
   refunded?: boolean;
   outcome?: { type?: string } | null;
   description?: string | null;
@@ -1554,6 +1555,49 @@ type StripeCharge = {
   failure_code?: string | null;
   failure_message?: string | null;
 };
+
+function chargeRow(c: StripeCharge, accountId: number, attribution: AttributionSources = {}): ChargeRow {
+  const currency = c.currency ?? "usd";
+  const intent =
+    typeof c.payment_intent === "string" ? c.payment_intent : (c.payment_intent?.id ?? null);
+  const bought = pickAttribution(c.id, intent, attribution);
+  return {
+    id: c.id,
+    accountId,
+    amount: money(c.amount ?? 0),
+    currency,
+    status: c.status ?? "unknown",
+    paid: Boolean(c.paid),
+    refunded: Boolean(c.refunded) || (c.amount_refunded ?? 0) > 0,
+    createdAt: iso(c.created) ?? new Date(0).toISOString(),
+    description: c.description ?? null,
+    emailMasked: maskEmail(c.billing_details?.email ?? c.receipt_email),
+    failureCode: c.failure_code ?? null,
+    failureMessage: c.failure_message ?? null,
+    outcomeType: c.outcome?.type ?? null,
+    product: bought?.product ?? null,
+    priceId: bought?.priceId ?? null,
+    /* The figure, not the flag beside it: a partly refunded charge is
+       worth what stayed, and the flag alone cannot say how much that is. */
+    amountRefunded: money(c.amount_refunded ?? 0),
+  };
+}
+
+/** A short, independent pass for the Payments list. Product attribution comes
+ * from the full collector's invoice and Checkout Session walks. */
+export async function recentPaidCharges(key: string, accountId: number, observedAt: string): Promise<ChargeRow[]> {
+  const end = Math.floor(Date.parse(observedAt) / 1000);
+  const range = { "created[gte]": end - 60 * 60, "created[lte]": end };
+  const rows: ChargeRow[] = [];
+  const truncated = new Set<string>();
+  for await (const charge of page<StripeCharge>("charges", key, range, truncated, 500)) {
+    if (charge.paid && charge.captured === true && charge.status === "succeeded" && (charge.amount ?? 0) > 0) {
+      rows.push(chargeRow(charge, accountId));
+    }
+  }
+  // The newest 500 are still valid. The regular collection covers the rest.
+  return rows;
+}
 
 async function walkCharges(
   key: string,
@@ -1570,31 +1614,7 @@ async function walkCharges(
     const k = `${utcDay(c.created)}|${currency}`;
     const row = acc.get(k) ?? emptyDay();
     const ok = Boolean(c.paid) && c.status === "succeeded";
-    if (rows) {
-      const intent =
-        typeof c.payment_intent === "string" ? c.payment_intent : (c.payment_intent?.id ?? null);
-      const bought = pickAttribution(c.id, intent, rows.attribution ?? {});
-      rows.keep.push({
-        id: c.id,
-        accountId: rows.accountId,
-        amount: money(c.amount ?? 0),
-        currency,
-        status: c.status ?? "unknown",
-        paid: Boolean(c.paid),
-        refunded: Boolean(c.refunded) || (c.amount_refunded ?? 0) > 0,
-        createdAt: iso(c.created) ?? new Date(0).toISOString(),
-        description: c.description ?? null,
-        emailMasked: maskEmail(c.billing_details?.email ?? c.receipt_email),
-        failureCode: c.failure_code ?? null,
-        failureMessage: c.failure_message ?? null,
-        outcomeType: c.outcome?.type ?? null,
-        product: bought?.product ?? null,
-        priceId: bought?.priceId ?? null,
-        /* The figure, not the flag beside it: a partly refunded charge is
-           worth what stayed, and the flag alone cannot say how much that is. */
-        amountRefunded: money(c.amount_refunded ?? 0),
-      });
-    }
+    if (rows) rows.keep.push(chargeRow(c, rows.accountId, rows.attribution));
     if (ok) {
       row.gross += c.amount ?? 0;
       row.succeeded += 1;

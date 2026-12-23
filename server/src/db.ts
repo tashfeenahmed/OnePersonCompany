@@ -4244,14 +4244,8 @@ export type StripeChargeRecord = {
 };
 
 /**
- * The charges one walk saw, replaced by id.
- *
- * INSERT OR REPLACE for the reason the day table gives: the ninety-day walk
- * is authoritative over every charge it covers, and a refund that lands today
- * flips `refunded` on a row written weeks ago. The address arrives ALREADY
- * MASKED — see providers/stripe.ts `maskEmail` — and this function has no way
- * to tell a masked address from a full one, which is why the masking is not
- * its job.
+ * Upsert charge observations by Stripe ID. Both readers mask the address
+ * before passing it here. Only the full reader looks up products and prices.
  */
 export function writeStripeCharges(
   rows: {
@@ -4272,24 +4266,41 @@ export function writeStripeCharges(
     priceId?: string | null;
     amountRefunded?: number | null;
   }[],
+  observedAt = now(),
+  source: "full" | "recent" = "full",
 ) {
   if (!rows.length) return 0;
-  const seen = now();
+  // The full walk can finish after a newer charge poll. Keep the later
+  // payment status, but let the full walk supply invoice/product attribution.
+  const full = source === "full";
   const stmt = db.prepare(
-    `INSERT OR REPLACE INTO stripe_charges
+    `INSERT INTO stripe_charges
        (id, account_id, amount, currency, status, paid, refunded, created_at,
         description, email_masked, failure_code, failure_message, outcome_type,
         product, price_id, amount_refunded, seen_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET
+       account_id=excluded.account_id, amount=excluded.amount, currency=excluded.currency,
+       status=excluded.status, paid=excluded.paid, refunded=excluded.refunded,
+       created_at=excluded.created_at, description=excluded.description, email_masked=excluded.email_masked,
+       failure_code=excluded.failure_code, failure_message=excluded.failure_message, outcome_type=excluded.outcome_type,
+       amount_refunded=excluded.amount_refunded, seen_at=excluded.seen_at
+       ${full ? ", product=excluded.product, price_id=excluded.price_id" : ""}
+     WHERE excluded.seen_at >= stripe_charges.seen_at`,
   );
+  const enrich = full ? db.prepare(
+    "UPDATE stripe_charges SET product=COALESCE(product, ?), price_id=COALESCE(price_id, ?) WHERE id=?",
+  ) : null;
   db.exec("BEGIN");
   try {
-    for (const r of rows)
-      stmt.run(
+    for (const r of rows) {
+      const result = stmt.run(
         r.id, r.accountId, r.amount, r.currency, r.status, r.paid ? 1 : 0, r.refunded ? 1 : 0,
         r.createdAt, r.description, r.emailMasked, r.failureCode, r.failureMessage,
-        r.outcomeType, r.product ?? null, r.priceId ?? null, r.amountRefunded ?? null, seen,
+        r.outcomeType, r.product ?? null, r.priceId ?? null, r.amountRefunded ?? null, observedAt,
       );
+      if (!result.changes && enrich) enrich.run(r.product ?? null, r.priceId ?? null, r.id);
+    }
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");
