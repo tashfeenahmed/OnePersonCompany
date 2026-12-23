@@ -82,4 +82,9 @@ export function allowedBrowserOrigin(origin: string): boolean {
     );
   } catch { return false; }
 }
+/** App Store app ids the owner will not launch. Apple keeps listing an app
+ *  that was never submitted, so without this list it stays on the Apps page. */
+export const APPSTORE_RETIRED_APPS: ReadonlySet<string> = new Set(
+  env("OPC_APPSTORE_RETIRED_APPS", "").split(",").map((v) => v.trim()).filter(Boolean),
+);
 mkdirSync(DATA_DIR, { recursive: true });
