@@ -17,8 +17,21 @@ before(async () => {
       res.end(JSON.stringify({ object: "list", data: [{ id: "hang-model" }] }));
       return;
     }
-    // Intentionally never responds so we verify relayStream enforces policy.timeoutMs and releases the slot.
-    req.resume();
+    // Says one thing and then nothing; or, for "steady", keeps talking for longer than policy.timeoutMs.
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      res.setHeader("content-type", "text/event-stream");
+      res.write("data: {\"n\":0}\n\n");
+      if (!raw.includes("steady")) return;
+      let n = 0;
+      const t = setInterval(() => {
+        res.write(`data: {"n":${++n}}\n\n`);
+        if (n < 10) return;
+        clearInterval(t);
+        res.end("data: [DONE]\n\n");
+      }, 40);
+    });
   });
   await new Promise<void>((r) => hangServer.listen(0, "127.0.0.1", r));
   const addr = hangServer.address();
@@ -31,7 +44,7 @@ after(() => {
   hangServer.close();
 });
 
-test("P0: relayStream enforces policy.timeoutMs on hung upstreams and releases the exclusive series slot", async () => {
+test("P0: relayStream ends an upstream that goes silent for policy.timeoutMs and releases the exclusive series slot", async () => {
   const hangingProvider: ModelProvider = {
     id: "local",
     label: "Hung local",
@@ -63,6 +76,17 @@ test("P0: relayStream enforces policy.timeoutMs on hung upstreams and releases t
   });
   await res2.text();
   assert.ok(Date.now() - start2 < 2000, "released series slot must allow subsequent requests");
+});
+
+test("P0: a stream that keeps talking is never cut, however far past policy.timeoutMs it runs", async () => {
+  const res = await relay.request("/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", Authorization: `Bearer ${agentKey()}` },
+    body: JSON.stringify({ model: "hang-model", stream: true, messages: [{ role: "user", content: "steady" }] }),
+  });
+  const body = await res.text();
+  assert.doesNotMatch(body, /upstream_error/);
+  assert.match(body, /data: \{"n":10\}/, "400 ms of steady frames pass a 120 ms limit on silence");
 });
 
 test("P1: DELETE /lock/:accountId rejects non-numeric IDs with 400", async () => {

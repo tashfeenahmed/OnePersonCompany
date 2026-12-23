@@ -208,13 +208,11 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         if (typeof body.model !== "string" || !body.model.trim()) body.model = await modelFor(p, slot.endpoint);
         say(`: slot ${slot.endpoint.label} after ${slot.queuedMs}ms\n\n`);
 
-        const timeoutSignal = p.policy.timeoutMs > 0 ? AbortSignal.timeout(p.policy.timeoutMs) : null;
-        const upstreamSignal = timeoutSignal ? AbortSignal.any([upstreamAbort.signal, timeoutSignal]) : upstreamAbort.signal;
         const res = await fetch(`${slot.endpoint.baseUrl}/chat/completions`, {
           method: "POST",
           headers: upstreamHeaders(p, slot.endpoint.key, "text/event-stream"),
           body: JSON.stringify(body),
-          signal: upstreamSignal,
+          signal: upstreamAbort.signal,
         });
         if (!res.ok || !res.body) {
           const text = await res.text().catch(() => "");
@@ -225,19 +223,29 @@ function relayStream(p: ModelProvider, body: Record<string, unknown>, clientGone
         if (keepalive) clearInterval(keepalive);
         keepalive = null;
         reader = res.body.getReader();
+        /* THE LIMIT IS ON SILENCE, NOT ON LENGTH, for the reason chat/wire.ts
+           gives: an answer still being written is not a stalled one, and a
+           long agent turn runs well past `timeoutMs`. It starts with the first
+           bytes, because a local model may read a long prompt for minutes
+           before it says anything; until then fetch's own five-minute limits
+           apply. */
+        let silence: ReturnType<typeof setTimeout> | undefined;
         for (;;) {
-          const { value, done } = await reader.read();
+          const { value, done } = await reader.read().finally(() => clearTimeout(silence));
           if (done) break;
           if (value) push(value);
+          silence = setTimeout(
+            () => upstreamAbort.abort(new Error(`it sent nothing for ${Math.round(p.policy.timeoutMs / 1000)} seconds`)),
+            p.policy.timeoutMs,
+          );
         }
       } catch (err) {
         if (!clientGone.aborted) fail(`${p.label} could not be reached — ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         clientGone.removeEventListener("abort", onGone);
-        if (reader) {
-          try { await reader.cancel(); } catch { /* ignore */ }
-        }
+        /* The slot first: it must not wait on an upstream that is not answering. */
         stop();
+        void reader?.cancel().catch(() => {});
         try {
           ctrl.close();
         } catch {
