@@ -878,7 +878,7 @@ export function WidgetCard({
         {!empty && def.kind === "table" &&
           (def.table?.length ? (
             <>
-              <Figures headers={def.headers ?? []} rows={def.table} marks={def.marks} tones={def.rowTones} hosts={def.rowHosts} />
+              <Figures headers={def.headers ?? []} rows={def.table} marks={def.marks} tones={def.rowTones} hosts={def.rowHosts} lines={def.rowLines} />
               {def.caption && (
                 <p className="text-muted-foreground mt-2 text-[12px] leading-snug">{def.caption}</p>
               )}

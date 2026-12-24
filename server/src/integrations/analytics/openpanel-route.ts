@@ -32,6 +32,8 @@ export type OpenPanelSite = TrafficSite & {
   measuredFrom: string | null;
   /** Why this project's last read failed, wholly or in part. */
   error: string | null;
+  /** Why it has no window, or a null in it, although it is installed. */
+  missing: string | null;
 };
 
 const keyOf = (r: { account_id: number; entity: string }) => `${r.account_id}:${r.entity}`;
@@ -90,6 +92,7 @@ export function openPanelSites(days: number): OpenPanelSite[] {
       kind: p.kind,
       measuredFrom: p.first_day,
       error: p.error,
+      missing: p.missing,
       window,
       previous,
       deltas: window &&
@@ -100,7 +103,7 @@ export function openPanelSites(days: number): OpenPanelSite[] {
           bounceRate: delta(window.bounceRate, previous.bounceRate),
           avgVisitSeconds: delta(window.avgVisitSeconds, previous.avgVisitSeconds),
         },
-      days: (daysBy.get(k) ?? []).map((d) => ({ day: d.day, pageviews: d.pageviews ?? 0, sessions: d.sessions ?? 0 })),
+      days: (daysBy.get(k) ?? []).map((d) => ({ day: d.day, pageviews: d.pageviews, sessions: d.sessions ?? 0 })),
       top: {
         pages: ranking(k, "url"),
         referrers: referrers.map((r) => ({ name: r.value, count: r.count })),
@@ -129,7 +132,8 @@ const NOTES = {
   visitors: "Visitors are de-duplicated per project over the window and never added across projects or days.",
   bounce: "The bounce rate and the average visit are OpenPanel's own. Its average leaves out sessions with no length.",
   referrers: "Referrers, countries and devices count sessions. Pages count page views.",
-  missing: "`window: null` means not measured: no visit has reached that project yet, or it has not been read yet.",
+  missing: "`window: null` means not measured: no visit has reached that project yet, or it has not been read yet. " +
+    "`missing` says why an installed project has no window (its events carry no session) or no views (it never sends screen_view).",
 };
 
 openPanelRoutes.get("/", (c) => {

@@ -963,7 +963,7 @@ function scopeUmami(
   for (const w of websites)
     for (const d of w.days) {
       const held = perDay.get(d.day) ?? { pageviews: 0, sessions: 0 };
-      held.pageviews += d.pageviews;
+      held.pageviews += d.pageviews ?? 0;
       held.sessions += d.sessions;
       perDay.set(d.day, held);
     }

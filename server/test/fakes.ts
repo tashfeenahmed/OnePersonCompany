@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export type Seen = { method: string; path: string; auth: string };
@@ -43,6 +44,15 @@ export type FakeProject = {
   /** Visits a day. Nothing at all before `sinceDays` ago; 0 is a silent project. */
   daily: number;
   sinceDays?: number;
+  /** The last visit was this many days ago. */
+  untilDays?: number;
+  /** Its events carry no session, so /overview knows nothing of them; a number
+   *  is how many days ago they began to. */
+  sessionless?: boolean | number;
+  /** It never sends screen_view. */
+  noScreens?: boolean;
+  /** Its events cannot be read. */
+  eventsBroken?: boolean;
   /** Every Insights question about it answers 500. */
   broken?: boolean;
 };
@@ -51,11 +61,20 @@ export type FakeClient = { id: string; secret: string; type: "root" | "read" | "
 /** The API sits under `/api`, as a self-hosted one does. */
 export async function fakeOpenPanel(o: { projects: FakeProject[]; clients: FakeClient[]; port?: number }) {
   const start = (p: FakeProject) => isoDay(Date.now() - (p.sinceDays ?? 400) * DAY);
+  const liveOn = (p: FakeProject, d: string) => p.daily > 0 && d >= start(p) && d <= isoDay(Date.now() - (p.untilDays ?? 0) * DAY);
+  const names = (p: FakeProject) =>
+    !p.daily ? [] : p.sessionless === true ? ["job_done"] : [...(p.noScreens ? [] : ["screen_view"]), "session_start", "signup", "purchase"];
+  const daysIn = (from: string, to: string) => {
+    const days: string[] = [];
+    for (let at = Date.parse(from); at <= Date.parse(to); at += DAY) days.push(isoDay(at));
+    return days;
+  };
   const figures = (p: FakeProject, days: number) => ({
     unique_visitors: Math.round(p.daily * days * 0.8),
     total_sessions: p.daily * days,
-    total_screen_views: p.daily * days * 3,
-    bounce_rate: days && p.daily ? 40 : 0,
+    total_screen_views: p.noScreens ? 0 : p.daily * days * 3,
+    /* A session is a bounce until its second screen. */
+    bounce_rate: days && p.daily ? (p.noScreens ? 100 : 40) : 0,
     avg_session_duration: days && p.daily ? 95.4 : 0,
   });
   const fake = await serve((req, url, res) => {
@@ -89,21 +108,23 @@ export async function fakeOpenPanel(o: { projects: FakeProject[]; clients: FakeC
     if (path === "/export/events")
       return say(res, 200, { meta: { count: 1 }, data: p.daily ? [{ id: "e1", name: "screen_view", projectId: p.id }] : [] });
     if (path === "/export/charts") {
+      if (p.eventsBroken) return say(res, 500, { error: "Internal Server Error", message: "Query timed out" });
+      const fired = daysIn(url.searchParams.get("startDate")!.slice(0, 10), url.searchParams.get("endDate")!.slice(0, 10)).some((d) => liveOn(p, d));
       const series = JSON.parse(url.searchParams.get("series") ?? "[]") as { name: string }[];
       return say(res, 200, {
-        series: series.map((s, i) => ({ id: s.name, names: [s.name], event: { name: s.name }, metrics: { sum: p.daily * 5 * (i + 1) }, data: [] })),
+        series: series.map((s, i) => ({ id: s.name, names: [s.name], event: { name: s.name }, metrics: { sum: fired && names(p).includes(s.name) ? p.daily * 5 * (i + 1) : 0 }, data: [] })),
       });
     }
     if (p.broken) return say(res, 500, { error: "Internal Server Error", message: "Query timed out" });
 
     const from = String(url.searchParams.get("startDate")).slice(0, 10);
     const to = String(url.searchParams.get("endDate")).slice(0, 10);
-    const days: string[] = [];
-    for (let at = Date.parse(from); at <= Date.parse(to); at += DAY) days.push(isoDay(at));
-    const live = (d: string) => p.daily > 0 && d >= start(p);
+    const days = daysIn(from, to);
+    const live = (d: string) => liveOn(p, d) && (!p.sessionless || (p.sessionless !== true && d >= isoDay(Date.now() - p.sessionless * DAY)));
     const n = days.filter(live).length * p.daily;
     const rows = (names: [string, number][]) => (n ? names.map(([name, share]) => ({ name, sessions: Math.round(n * share), pageviews: Math.round(n * share * 3) })) : []);
     const what = path.split("/").slice(3).join("/");
+    if (p.eventsBroken && what === "events/names") return say(res, 500, { error: "Internal Server Error", message: "Query timed out" });
     const answer: Record<string, () => unknown> = {
       overview: () => ({
         summary: figures(p, days.filter(live).length),
@@ -118,7 +139,7 @@ export async function fakeOpenPanel(o: { projects: FakeProject[]; clients: FakeC
       os: () => rows([["Windows", 0.6], ["iOS", 0.4]]),
       referrer_name: () => rows([["", 0.6], ["Google", 0.3], ["Example News", 0.1]]),
       utm_campaign: () => rows([["", 0.9], ["Launch", 0.1]]),
-      "events/names": () => (p.daily ? ["screen_view", "session_start", "signup", "purchase"] : []),
+      "events/names": () => names(p),
       user_flow: () => ({
         nodes: [
           { id: "a", label: "session_start", step: 1, value: n, percentage: 100 },
@@ -143,6 +164,21 @@ export async function fakeOpenPanel(o: { projects: FakeProject[]; clients: FakeC
 
 export type FakeIssue = { id: number; project: string; title: string; level?: string; count?: number; firstDaysAgo: number; lastDaysAgo?: number };
 export type FakeErrorProject = { id: string; slug: string; name: string; platform?: string; perDay: number; todayTimes?: number; sinceDays?: number; broken?: boolean };
+
+/** What really happened: the events of one project on one UTC day. */
+export function errorsOn(p: FakeErrorProject, day: string): number {
+  const at = Date.parse(day);
+  if (!p.perDay || day < isoDay(Date.now() - (p.sinceDays ?? 300) * DAY) || at > Date.now()) return 0;
+  return Math.round(p.perDay * (1 + ((at / DAY) % 5) * 0.05) * (day === isoDay(Date.now() - DAY) ? (p.todayTimes ?? 1) : 1));
+}
+/** The same events, spread over the day, so that most hours have none. */
+function errorsInHour(p: FakeErrorProject, at: number): number {
+  const hour = (at % DAY) / HOUR;
+  const total = errorsOn(p, isoDay(at));
+  let n = 0;
+  for (let k = 0; k < total; k++) if ((k * 7 + Number(p.id)) % 24 === hour) n++;
+  return n;
+}
 
 export async function fakeGlitchTip(o: {
   org: string;
@@ -204,15 +240,23 @@ export async function fakeGlitchTip(o: {
       if (deny("org:read")) return;
       const p = o.projects.find((x) => x.id === url.searchParams.get("project"));
       if (!p || p.broken) return say(res, 500, { detail: "Server Error" });
+      const from = Math.floor(Date.parse(url.searchParams.get("start")!) / HOUR) * HOUR;
+      const asked = Date.parse(url.searchParams.get("end")!);
+      const step = url.searchParams.get("interval") === "1d" ? DAY : HOUR;
+      if (Math.floor((asked - Date.parse(url.searchParams.get("start")!)) / DAY) * (DAY / step) > 1000)
+        return say(res, 422, { detail: [{ end: "Too many intervals" }] });
+      /* As apps/stats/api.py does it in 7.0, faults included: `end` is an hour
+         later than asked and is itself a bucket; a bucket is its FIRST HOUR
+         whatever the interval; and one where only other projects had events is
+         missing, where nobody did it is null. */
       const intervals: string[] = [];
-      for (let at = Date.parse(url.searchParams.get("start")!); at <= Date.parse(url.searchParams.get("end")!); at += DAY)
-        intervals.push(new Date(at).toISOString());
-      const since = Date.now() - (p.sinceDays ?? 300) * DAY;
-      const values = intervals.map((d, i) => {
-        if (Date.parse(d) + DAY < since || !p.perDay) return null;
-        const yesterday = i === intervals.length - 2;
-        return Math.round(p.perDay * (1 + (i % 5) * 0.05) * (yesterday ? (p.todayTimes ?? 1) : 1));
-      });
+      const values: (number | null)[] = [];
+      for (let at = from; at <= Math.floor((asked + HOUR) / HOUR) * HOUR; at += step) {
+        const mine = errorsInHour(p, at);
+        if (!mine && o.projects.some((x) => errorsInHour(x, at))) continue;
+        intervals.push(new Date(at).toISOString().replace("Z", "+00:00"));
+        values.push(mine || null);
+      }
       return say(res, 200, { intervals, groups: [{ series: { "sum(quantity)": values }, totals: {} }] });
     }
     return say(res, 404, { detail: "Not Found" });

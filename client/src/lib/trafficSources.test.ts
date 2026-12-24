@@ -53,6 +53,9 @@ test("apps have a card of their own that says they are not website traffic", () 
   assert.equal(p.table!.length, 1);
   assert.match(p.caption!, /Not website traffic.*1 not measured yet/);
   assert.equal(build("traffic.apps", { umami: doc([]) }), null);
+  assert.equal(p.rowLines![0], "app, 10 visitors, 100 screens");
+  const silent = build("traffic.apps", { umami: doc([], [{ ...app, window: { ...app.window, pageviews: null } }]) })!;
+  assert.deepEqual([silent.table![0]![4], silent.table![0]![5], silent.rowLines![0]], ["—", "—", "app, 10 visitors, screens not measured"]);
 });
 
 test("errors: null is no card, none open is a nought, and a capped count says so", () => {
@@ -62,5 +65,8 @@ test("errors: null is no card, none open is a nought, and a capped count says so
   const p = build("glitchtip.open", { errors: { summary, projects: [] } })!;
   assert.equal(p.value, "12+");
   assert.equal(p.tone, "warn");
+  const issue = { title: "TypeError", projectName: "Acme Web", level: "error", events: 1, firstSeen: new Date().toISOString() };
+  const table = build("glitchtip.issues", { errors: { summary: { ...summary, issues: [issue] }, projects: [] } })!;
+  assert.match(table.rowLines![0]!, /^Acme Web, error, 1 event, first /, "a narrow card still says which project, how bad and how often");
   assert.equal(build("glitchtip.issues", { errors: { summary: { ...summary, open: 0 }, projects: [] } })!.caption, "No open errors");
 });

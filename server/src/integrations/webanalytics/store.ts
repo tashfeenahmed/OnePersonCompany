@@ -296,6 +296,13 @@ export function writeSiteWindow(row: Omit<SiteWindowRow, "seen_at" | "source">) 
   );
 }
 
+/** A window that turned out not to be measured. */
+export function forgetSiteWindow(accountId: number, websiteId: string, windowDays: number, offsetDays: number) {
+  db.prepare("DELETE FROM web_site_windows WHERE account_id = ? AND website_id = ? AND window_days = ? AND offset_days = ?").run(
+    accountId, websiteId, windowDays, offsetDays,
+  );
+}
+
 /**
  * ONE WEBSITE'S WINDOW FIGURES, FROM WHICHEVER TABLE HOLDS THEM.
  *

@@ -262,44 +262,63 @@ export async function openCount(session: Session, org: string, projectId: string
   return { count, capped: count >= (num(headers.get("x-max-hits")) ?? Infinity) };
 }
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/** Days asked for at once. The endpoint refuses more than 1000 intervals
+ *  (apps/stats/schema.py), which is 41 days of hours. */
+export const CHUNK_DAYS = 30;
+
 /**
- * Error events per UTC day for one project, for `days` days up to today.
+ * Error events per UTC day for one project, from `fromDay` up to today. Ask
+ * from its first event at the earliest: every day asked for is answered, and
+ * one with nothing in it is a nought.
  *
- * The bucket starts where `start` does, so midnight UTC gives UTC days. The
- * answer is a sum over every project asked for, which is why it is one request
- * per project. A null bucket is GlitchTip's "no events that hour or any other
- * in it", which is a real nought once the project has had its first event.
+ * ASKED BY THE HOUR AND ADDED UP HERE, because `interval=1d` is wrong. In
+ * GlitchTip 7.0 the SQL in apps/stats/api.py joins every bucket to
+ * `date < gs.ts + interval '1 hour'` whatever interval was asked for, so a day
+ * holds its first hour alone. The same query also drops a bucket in which only
+ * OTHER projects had events, so a missing hour means none.
  */
 export async function dailyErrors(
   session: Session,
   org: string,
   projectId: string,
-  days: number,
+  fromDay: string,
   now = new Date(),
 ): Promise<{ day: string; errors: number }[]> {
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - days + 1));
-  const { doc } = await get(
-    session,
-    `/organizations/${org}/stats_v2/?category=error&interval=1d&field=${encodeURIComponent("sum(quantity)")}` +
-      `&project=${encodeURIComponent(projectId)}&start=${start.toISOString()}&end=${now.toISOString()}`,
-  );
-  return parseDaily(doc);
+  const first = Date.parse(`${fromDay}T00:00:00Z`);
+  const end = Math.floor(now.getTime() / DAY) * DAY + DAY;
+  const days = new Map<string, number>();
+  for (let at = first; at < end; at += DAY) days.set(new Date(at).toISOString().slice(0, 10), 0);
+  for (let from = first; from < end; from += CHUNK_DAYS * DAY) {
+    const to = Math.min(from + CHUNK_DAYS * DAY, end);
+    /* The server adds an hour to `end` and includes the bucket that starts
+       there, so the last hour wanted, `to` less one, is asked for one earlier. */
+    const { doc } = await get(
+      session,
+      `/organizations/${org}/stats_v2/?category=error&interval=1h&field=${encodeURIComponent("sum(quantity)")}` +
+        `&project=${encodeURIComponent(projectId)}&start=${new Date(from).toISOString()}&end=${new Date(to - 2 * HOUR).toISOString()}`,
+    );
+    for (const { at, errors } of parseHours(doc)) {
+      /* An hour outside this request belongs to the next one. */
+      if (at < from || at >= to) continue;
+      const day = new Date(at).toISOString().slice(0, 10);
+      days.set(day, days.get(day)! + errors);
+    }
+  }
+  return [...days].map(([day, errors]) => ({ day, errors }));
 }
 
-export function parseDaily(doc: unknown): { day: string; errors: number }[] {
+export function parseHours(doc: unknown): { at: number; errors: number }[] {
   const d = doc as { intervals?: unknown; groups?: { series?: Record<string, unknown> }[] } | null;
   const values = d?.groups?.[0]?.series?.["sum(quantity)"];
   if (!Array.isArray(d?.intervals) || !Array.isArray(values))
-    throw new GlitchTipError(200, "GlitchTip answered its daily counts in a shape this does not know.");
-  const out = new Map<string, number>();
-  d.intervals.forEach((at, i) => {
-    const ms = Date.parse(String(at));
-    if (!Number.isFinite(ms)) return;
+    throw new GlitchTipError(200, "GlitchTip answered its error counts in a shape this does not know.");
+  return d.intervals.flatMap((raw, i) => {
     /* Intervals come back in the server's own offset; the instant is what counts. */
-    const day = new Date(ms).toISOString().slice(0, 10);
-    out.set(day, (out.get(day) ?? 0) + (num(values[i]) ?? 0));
+    const at = Date.parse(String(raw));
+    return Number.isFinite(at) ? [{ at, errors: num(values[i]) ?? 0 }] : [];
   });
-  return [...out].map(([day, errors]) => ({ day, errors })).sort((a, b) => a.day.localeCompare(b.day));
 }
 
 /** Null when this set works, or the sentence for the settings page. Each part

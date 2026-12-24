@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { fakeOpenPanel } from "../../../test/fakes.ts";
 import { create, writeCredentials } from "../../accounts.ts";
 import { db, now, upsertPlugin } from "../../db.ts";
+import { trafficSeries } from "../insights/providers.ts";
 import { breaker } from "../../shared/pool.ts";
 import { packetFor } from "../pipeline/evidence.ts";
 import { segmentsFor } from "../webanalytics/segments.ts";
@@ -13,6 +14,7 @@ import { openPanelProjects } from "./openpanel-store.ts";
 import { openPanelRoutes, openPanelSites } from "./openpanel-route.ts";
 import { chosenSites, linkedSites, trafficDocument, trafficRoutes } from "./traffic.ts";
 import { portfolioOf } from "./umami-route.ts";
+import { markClock } from "./store.ts";
 import { isoDay, dayStart } from "./umami.ts";
 
 const ROOT = "00000000-0000-4000-8000-000000000001";
@@ -282,4 +284,84 @@ test("the evidence names the source, keeps the app apart, and says what to link 
   assert.deepEqual(traffic.measured!.sites.map((s) => [s.source, s.pageviews]), [["openpanel", 9000]]);
   assert.deepEqual(traffic.measured!.apps.map((a) => [a.name, a.kind, a.views]), [["Acme Mobile", "app", 4500]]);
   assert.match((await packetFor("v-new"))!.traffic.why!, /no OpenPanel project or Umami website is linked/);
+});
+
+/* ------------------------------------------------- a zero that is not one */
+
+test("a zero is checked against the events, before the detail pass has run", async (t) => {
+  const other = await fakeOpenPanel({
+    projects: [
+      { id: "z-server", name: "Zed Server", types: ["backend"], daily: 200, sessionless: true },
+      { id: "z-web", name: "Zed Web", domain: "https://zed.example", types: ["website"], daily: 20, sessionless: true },
+      { id: "z-mobile", name: "Zed Mobile", types: ["app"], daily: 5, noScreens: true },
+      { id: "z-quiet", name: "Quiet Web", domain: "https://quiet.example", types: ["website"], daily: 5, untilDays: 45 },
+      { id: "z-unsure", name: "Unsure Mobile", types: ["app"], daily: 5, noScreens: true, eventsBroken: true },
+      { id: "z-fixed", name: "Fixed Mobile", types: ["app"], daily: 5, sessionless: 10 },
+      { id: "z-unread", name: "Unread Server", types: ["backend"], daily: 5, sessionless: true, eventsBroken: true },
+    ],
+    clients: [{ id: ROOT, secret: "s-root", type: "root" }],
+  });
+  t.after(() => other.close());
+  db.exec("DELETE FROM plugin_accounts WHERE plugin_id = 'openpanel'; DELETE FROM analytics_clocks; DELETE FROM venture_links;");
+  const account = create("openpanel", "Zeros");
+  writeCredentials(account, "openpanel", ["url", "client-id", "client-secret", "project-id"], { ...root, url: other.api });
+  const ids = ["z-server", "z-web", "z-mobile", "z-quiet", "z-unsure", "z-fixed", "z-unread"];
+  for (const id of ids) markClock("openpanel-detail", `${account.id}:${id}`);
+  /* A clock is forgotten with its project, so the projects are listed first. */
+  await collectOpenPanel();
+  assert.ok(!other.seen.some((s) => s.path.includes("user_flow")), "the headline pass alone");
+
+  const check = () => {
+    const by = new Map(openPanelSites(90).map((s) => [s.entity, s]));
+    for (const id of ["z-server", "z-web"]) {
+      assert.equal(by.get(id)!.window, null, "events came, so 0 visitors is not measured");
+      assert.equal(by.get(id)!.missing, op.NO_SESSIONS);
+      assert.deepEqual(by.get(id)!.days, []);
+    }
+    const app = by.get("z-mobile")!;
+    assert.deepEqual([app.window!.visitors, app.window!.visits, app.window!.pageviews, app.window!.bounceRate], [120, 150, null, null]);
+    assert.equal(app.previous!.pageviews, null);
+    assert.equal(app.missing, op.NO_SCREENS);
+    assert.ok(app.days.length > 80 && app.days.every((d) => d.pageviews === null && d.sessions === 5));
+    const quiet = by.get("z-quiet")!;
+    assert.deepEqual([quiet.window!.visitors, quiet.window!.visits, quiet.window!.pageviews], [0, 0, 0], "nobody came, and that was measured");
+    assert.equal(quiet.missing, null);
+    assert.ok(quiet.previous!.pageviews! > 0);
+    assert.equal(quiet.deltas!.pageviews, -100);
+    assert.equal(by.get("z-unsure")!.window!.pageviews, null, "not known is not 0");
+    assert.equal(by.get("z-unsure")!.window!.visitors, 120, "and what was measured stays");
+    const fixed = by.get("z-fixed")!;
+    assert.equal(fixed.window!.visits, 50);
+    assert.equal(fixed.previous, null, "events without sessions, so there is nothing to compare with");
+    assert.equal(fixed.days.length, 10, "and the days before the first session are left out, not noughts");
+    assert.equal(by.get("z-unread")!.window, null);
+    assert.match(by.get("z-unread")!.missing!, /could not be read/);
+  };
+  check();
+  db.exec("DELETE FROM analytics_clocks WHERE plugin = 'openpanel-detail'");
+  await collectOpenPanel();
+  check();
+
+  const event = (id: string) => db.prepare("SELECT occurrences, participants, participants_error FROM web_events WHERE website_id = ?").all(id) as { occurrences: number; participants: number | null; participants_error: string }[];
+  assert.deepEqual(event("z-server").map((e) => [e.occurrences > 0, e.participants]), [[true, null]], "the events are counted, and no session is claimed");
+  assert.equal(event("z-server")[0]!.participants_error, op.NO_SESSIONS);
+});
+
+test("what is not measured is in no total, no alert series and no proposal, and is said by name", async (t) => {
+  ventures();
+  db.exec("UPDATE ventures SET host = NULL");
+  link("v-acme", "openpanel", "z-web");
+  link("v-acme", "openpanel", "z-server");
+  const doc = trafficDocument(30);
+  assert.ok(!doc.websites.some((w) => w.entity === "z-web"), "so Umami would still stand for it");
+  assert.deepEqual(doc.unmeasured.map((u) => [u.entity, u.why]), [["z-web", op.NO_SESSIONS]]);
+  const lines = (await trafficSeries()).filter((s) => s.source === "openpanel").map((s) => s.label);
+  assert.deepEqual(lines.sort(), ["Fixed Mobile · screens", "Quiet Web · pageviews"]);
+
+  const page = (await (await trafficRoutes.request("/ventures/acme")).json()) as { why: null; unmeasured: unknown[]; apps: { missing: string }[] };
+  assert.equal(page.why, null);
+  assert.equal(page.unmeasured.length, 1);
+  assert.equal(page.apps[0]!.missing, op.NO_SESSIONS);
+  t.mock.method(globalThis, "fetch", async () => Response.json(doc));
+  assert.match((await packetFor("v-acme"))!.traffic.why!, /not measured yet\. Zed Server: Its events arrive without sessions.*Zed Web/);
 });

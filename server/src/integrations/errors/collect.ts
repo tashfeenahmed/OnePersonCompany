@@ -4,16 +4,19 @@
  * THE ISSUES ARE ONE LIST PER ORGANISATION, so many projects cost only what
  * their open issues do: a request per hundred. That is cheap enough for every
  * pass, which is what makes "a new error" news rather than history. The daily
- * counts are one request per project and are read every three hours, three at
- * a time, inside a time limit; what was not reached is first next time.
+ * counts are read per project every three hours, three at a time, inside a time
+ * limit; what was not reached is first next time. The first read takes two
+ * requests for the whole history, and every later one takes one for the last
+ * few days.
  *
  * ONE PROJECT'S FAILURE IS ITS OWN, and so is one missing scope: a token with
  * no org:read has no daily counts and still has its issues, and one with no
  * event:read has the counts and no issues.
  */
-import { finishRun, startRun, syncPlugin } from "../../db.ts";
+import { finishRun, now, startRun, syncPlugin } from "../../db.ts";
 import * as accounts from "../../accounts.ts";
 import { breaker, pool } from "../../shared/pool.ts";
+import { shiftDay } from "../../../../shared/workJournal.ts";
 import { clockAt, due, markClock, pruneClocks } from "../analytics/store.ts";
 import type { CollectResult } from "../manifest.ts";
 import * as gt from "./glitchtip.ts";
@@ -32,6 +35,8 @@ import {
 export const DAILY_EVERY_HOURS = 3;
 /** Two baselines' worth, so a spike has something to be a spike against. */
 export const DAILY_HISTORY = 60;
+/** Days read again before the last one, for events that were counted late. */
+const AGAIN_DAYS = 2;
 const WIDTH = 3;
 const PASS_MS = 3 * 60_000;
 
@@ -109,9 +114,12 @@ async function readDays(session: gt.Session, accountId: number, org: string, dea
       if (noScope || stop.stopped || Date.now() > deadline) return false;
       try {
         /* Before its first event a project was not reporting, so those days
-           are left out and are not noughts. */
-        const days = p.first_day ? await gt.dailyErrors(session, org, p.project_id, DAILY_HISTORY) : [];
-        writeErrorDays(accountId, p.entity, days.filter((d) => d.day >= p.first_day!));
+           are not asked for and are not noughts. */
+        if (p.first_day) {
+          const oldest = shiftDay(now().slice(0, 10), 1 - DAILY_HISTORY);
+          const from = [oldest, p.first_day, p.days_to ? shiftDay(p.days_to, -AGAIN_DAYS) : oldest].sort().at(-1)!;
+          writeErrorDays(accountId, p.entity, await gt.dailyErrors(session, org, p.project_id, from));
+        }
         stop.ok();
       } catch (err) {
         noScope ||= forbidden(err);

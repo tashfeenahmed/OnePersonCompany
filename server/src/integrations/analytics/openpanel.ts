@@ -48,6 +48,8 @@ export const TOP_LIMIT = 20;
 export const DIMENSION_LIMIT = 200;
 /** Events counted per project. They travel in one query string. */
 export const EVENT_LIMIT = 25;
+/** The API names the 50 commonest events (event/src/sql.ts) and no more. */
+export const NAMES_LIMIT = 50;
 
 /**
  * The documented limits are 100 requests in 10 seconds for Insights and
@@ -350,6 +352,59 @@ function figures(raw: unknown): Figures {
        with a length answers 0, which is "not measured" and not "instant". */
     bounceRate: sessions ? num(r.bounce_rate) : null,
     avgSeconds: sessions && avg ? Math.round(avg) : null,
+  };
+}
+
+/* ---------------------------------------------- what a zero is made of */
+
+export const NO_SESSIONS = "Its events arrive without sessions, so visitors, sessions and views are not measured.";
+export const NO_SCREENS = "It never sends screen_view, so its views and bounce rate are not measured.";
+
+export type Settled = {
+  /** Null when nothing in this window was measured. */
+  figures: Figures | null;
+  missing: string | null;
+};
+
+/**
+ * Is a zero from /overview a zero? A function that answers it for one project.
+ *
+ * THE OVERVIEW READS THE `sessions` TABLE AND NOTHING ELSE
+ * (`sessionMetricsQuery`, overview/src/overview.sql.ts), and answers 0 where it
+ * finds no row. So a project whose events carry no session, as a server's
+ * often do, answers 0 visitors however many events arrive. And
+ * `screen_view_count` rises only on an event called `screen_view`, while
+ * `is_bounce` starts true and falls on the second one (session-buffer.ts), so
+ * an app that never sends it answers 0 views and a bounce rate of 100%.
+ *
+ * The events settle it. They are asked about only when there is a zero to
+ * explain, and when they cannot be read the answer is "not known" and not 0.
+ */
+export function zeroReader(s: Session, project: string) {
+  let asked: Promise<string[]> | null = null;
+  const names = () => (asked ??= eventNames(s, project));
+  const fired = async (some: string[], startDay: string, endDay: string) => {
+    for (let i = 0; i < some.length; i += EVENT_LIMIT)
+      if ((await eventCounts(s, project, some.slice(i, i + EVENT_LIMIT), startDay, endDay)).some((e) => e.count > 0)) return true;
+    return false;
+  };
+  return async (f: Figures, startDay: string, endDay: string): Promise<Settled> => {
+    if (f.pageviews) return { figures: f, missing: null };
+    const visited = !!(f.visitors || f.sessions);
+    const noScreens = (missing: string): Settled => ({ figures: { ...f, pageviews: null, bounceRate: null }, missing });
+    try {
+      const all = await names();
+      if (!visited)
+        return (await fired(all, startDay, endDay)) ? { figures: null, missing: NO_SESSIONS } : { figures: f, missing: null };
+      /* Not among the 50 commonest is not the same as never sent. */
+      const sends =
+        all.includes("screen_view") || (all.length >= NAMES_LIMIT && (await fired(["screen_view"], startDay, endDay)));
+      return sends ? { figures: f, missing: null } : noScreens(NO_SCREENS);
+    } catch (err) {
+      if (instanceIsDown(err)) throw err;
+      const why = `OpenPanel answered zero, and its events could not be read to check that: ${err instanceof Error ? err.message : String(err)}`;
+      return visited ? noScreens(why) : { figures: null, missing: why };
+    }
   };
 }
 

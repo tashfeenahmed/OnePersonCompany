@@ -27,8 +27,8 @@ export async function trafficSeries(): Promise<MetricSeries[]> {
     completeThrough: s.window?.end ?? "", unavailable: accounts.get(s.accountId)?.last_error || null,
     points: s.days.map(p => ({ day: p.day, value: p.pageviews })) });
   return [
-    ...doc.websites.filter(s => accounts.has(s.accountId)).map(s => line(s, "pageviews", "views", "pageviews")),
-    ...doc.apps.filter(s => s.kind === "app" && s.window && accounts.has(s.accountId)).map(s => line(s, "custom", "screens", "screens")),
+    ...doc.websites.filter(s => accounts.has(s.accountId) && !(s.window && s.window.pageviews === null)).map(s => line(s, "pageviews", "views", "pageviews")),
+    ...doc.apps.filter(s => s.kind === "app" && s.window?.pageviews != null && accounts.has(s.accountId)).map(s => line(s, "custom", "screens", "screens")),
   ];
 }
 export async function userSeries(): Promise<MetricSeries[]> {

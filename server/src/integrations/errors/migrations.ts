@@ -60,4 +60,16 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       CREATE INDEX glitchtip_days_day ON glitchtip_days(day);
     `,
   },
+  {
+    name: "503_glitchtip_hourly",
+    sql: `
+      -- The UTC day on which the daily counts were last read. That day was not
+      -- over yet, so the counts are complete up to the day before. NULL means
+      -- the whole history is still to be read.
+      ALTER TABLE glitchtip_projects ADD COLUMN days_to TEXT;
+      -- Counts read with interval=1d held the first hour of each day only.
+      DELETE FROM glitchtip_days;
+      DELETE FROM analytics_clocks WHERE plugin = 'glitchtip';
+    `,
+  },
 ];

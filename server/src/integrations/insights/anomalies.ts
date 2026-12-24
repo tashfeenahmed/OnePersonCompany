@@ -39,6 +39,7 @@ export function evaluateSeriesAnomalies(series: MetricSeries[]) {
       continue;
     }
     if (state?.checked_day && result.day <= state.checked_day) continue;
+    if (s.alertFrom && result.day < s.alertFrom) continue;
     if (result.state === "anomaly") {
       if (!hasActiveIncident(rule.id, "trip")) {
         const event = insertEvent({ ruleId: rule.id, kind: "trip", observed: result.value, previous: result.baseline.center,

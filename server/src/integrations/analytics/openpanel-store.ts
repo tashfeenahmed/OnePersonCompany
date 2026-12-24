@@ -17,6 +17,8 @@ export type OpenPanelProjectRow = {
   first_day: string | null;
   error: string | null;
   seen_at: string;
+  /** Why figures of it are not measured although it is installed, or null. */
+  missing: string | null;
 };
 
 /** Run a set of writes as one. */
@@ -76,15 +78,15 @@ export function replaceOpenPanelProjects(
     db.prepare("DELETE FROM openpanel_projects WHERE account_id = ?").run(accountId);
     const insert = db.prepare(
       `INSERT INTO openpanel_projects
-         (account_id, entity, project_id, base_url, name, domain, kind, first_day, error, seen_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (account_id, entity, project_id, base_url, name, domain, kind, first_day, error, seen_at, missing)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const p of projects) {
       const was = held.get(p.entity);
       insert.run(
         accountId, p.entity, p.id, baseUrl, p.name,
         p.domain ?? was?.domain ?? null, p.kind ?? was?.kind ?? null,
-        was?.first_day ?? p.firstEventDay, was?.error ?? null, seen,
+        was?.first_day ?? p.firstEventDay, was?.error ?? null, seen, was?.missing ?? null,
       );
     }
   });
@@ -93,17 +95,28 @@ export function replaceOpenPanelProjects(
 export function noteOpenPanelProject(
   accountId: number,
   entity: string,
-  patch: { firstDay?: string; error?: string | null; domain?: string; kind?: ProjectKind },
+  patch: { firstDay?: string; error?: string | null; missing?: string | null; domain?: string; kind?: ProjectKind },
 ) {
   db.prepare(
     `UPDATE openpanel_projects SET
        first_day = COALESCE(first_day, ?), domain = COALESCE(domain, ?), kind = COALESCE(kind, ?),
-       error = CASE WHEN ? THEN ? ELSE error END
+       error = CASE WHEN ? THEN ? ELSE error END,
+       missing = CASE WHEN ? THEN ? ELSE missing END
      WHERE account_id = ? AND entity = ?`,
   ).run(
     patch.firstDay ?? null, patch.domain ?? null, patch.kind ?? null,
-    patch.error === undefined ? 0 : 1, patch.error ?? null, accountId, entity,
+    patch.error === undefined ? 0 : 1, patch.error ?? null,
+    patch.missing === undefined ? 0 : 1, patch.missing ?? null, accountId, entity,
   );
+}
+
+/** Take away the figures of a project that turned out not to be measured. With
+ *  no window it is "not measured" everywhere, and claims no website. */
+export function forgetOpenPanelFigures(accountId: number, entity: string) {
+  together(() => {
+    for (const table of ["openpanel_windows", "openpanel_days"])
+      db.prepare(`DELETE FROM ${table} WHERE account_id = ? AND entity = ?`).run(accountId, entity);
+  });
 }
 
 export type OpenPanelDayRow = {

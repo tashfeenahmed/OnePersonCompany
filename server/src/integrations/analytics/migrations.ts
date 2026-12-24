@@ -653,4 +653,16 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: "502_openpanel_missing",
+    sql: `
+      -- Why some or all of a project's figures are not measured although it is
+      -- installed: its events carry no session, or it never sends screens.
+      ALTER TABLE openpanel_projects ADD COLUMN missing TEXT;
+      -- Figures read before this could hold a zero that meant "not measured".
+      DELETE FROM openpanel_windows;
+      DELETE FROM openpanel_days;
+      DELETE FROM analytics_clocks WHERE plugin IN ('openpanel', 'openpanel-detail');
+    `,
+  },
 ];

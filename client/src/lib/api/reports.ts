@@ -62,6 +62,8 @@ export type UmamiWebsite = {
   source?: TrafficSource;
   /** The first day it measured, where the source says. */
   measuredFrom?: string | null;
+  /** Why some of its figures are not measured, where the source can say. */
+  missing?: string | null;
   accountId: number;
   account: string;
   /** The key `venture_links` points at — the Umami website id. */
@@ -81,7 +83,7 @@ export type UmamiWebsite = {
   } | null;
   /** Days in the INSTANCE's timezone, which this browser does not know. Never
    *  joined to a UTC day from another integration. */
-  days: { day: string; pageviews: number; sessions: number }[];
+  days: { day: string; pageviews: number | null; sessions: number }[];
   top: {
     pages: UmamiTopRow[];
     referrers: UmamiTopRow[];
@@ -129,7 +131,12 @@ export type UmamiReport = {
 /* -------------------------------------------------------------- openpanel */
 
 export type OpenPanelKind = "web" | "app" | "server";
-export type TrafficApp = UmamiWebsite & { kind: OpenPanelKind | null; error: string | null };
+export type TrafficApp = UmamiWebsite & {
+  kind: OpenPanelKind | null;
+  error: string | null;
+  /** Why it has no window, or a null in it, although it is installed. */
+  missing: string | null;
+};
 export type OpenPanelReport = {
   projects: (TrafficApp & { ventures: { id: string; slug: string; name: string }[] })[];
   portfolio: UmamiPortfolio;
@@ -140,6 +147,8 @@ export type VentureTraffic = {
   venture: { id: string; slug: string; name: string };
   websites: UmamiWebsite[];
   apps: TrafficApp[];
+  /** Linked web projects with nothing to count yet, and why. */
+  unmeasured: { entity: string; name: string; domain: string | null; why: string }[];
   replaced: NonNullable<UmamiReport["replaced"]>;
   why: string | null;
 };

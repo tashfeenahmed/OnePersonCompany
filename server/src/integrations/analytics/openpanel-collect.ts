@@ -3,7 +3,8 @@
  * the instance or holding up the other collectors.
  *
  * TWO READS AT TWO COSTS. The headline (this window, the one before it and
- * ninety days of days) is three requests and is what every figure on the
+ * ninety days of days) is three requests, and up to a few more for a project
+ * that answers zeros (see `zeroReader`), and is what every figure on the
  * dashboard comes from, so it is read for every project that is due. The
  * detail (audience, pages, events, journeys) is about thirty, so a pass reads
  * it for a dozen projects, the longest-unread first. An organisation with many
@@ -22,16 +23,19 @@ import { finishRun, startRun, syncPlugin, ventureRows } from "../../db.ts";
 import * as accounts from "../../accounts.ts";
 import { hostOf } from "../../shared/host.ts";
 import { breaker, pool } from "../../shared/pool.ts";
+import { shiftDay } from "../../../../shared/workJournal.ts";
 import type { CollectResult } from "../manifest.ts";
 import { linkIndex, normaliseEntity } from "../ventures/links.ts";
 import { conversionEvents } from "../webanalytics/settings.ts";
-import { forgetEvents, replaceDimensions, replaceUtm, writeEvent, writeSiteWindow } from "../webanalytics/store.ts";
+import { forgetEvents, forgetSiteWindow, replaceDimensions, replaceUtm, writeEvent, writeSiteWindow } from "../webanalytics/store.ts";
 import * as op from "./openpanel.ts";
 import {
   entityFor,
   forgetJourney,
+  forgetOpenPanelFigures,
   noteOpenPanelProject,
   openPanelProjects,
+  openPanelWindows,
   replaceOpenPanelProjects,
   replaceOpenPanelTop,
   writeJourney,
@@ -73,6 +77,10 @@ const span = (days: number, offset = 0): Span => ({
   endDay: isoDay(dayStart(1 + offset)),
 });
 
+/** The windows only the detail pass reads. */
+const weeks = () => [span(7), span(7, 7)];
+const NOTHING: op.Figures = { pageviews: 0, visitors: 0, sessions: 0, bounceRate: null, avgSeconds: null };
+
 /** The conversion events the owner named for the ventures this project belongs to. */
 function namedEvents(entity: string): string[] {
   const owners = linkIndex("openpanel").get(normaliseEntity(entity)) ?? [];
@@ -89,25 +97,43 @@ function namedEvents(entity: string): string[] {
 async function readHeadline(s: op.Session, p: OpenPanelProjectRow) {
   const month = span(WINDOW_DAYS);
   const before = span(WINDOW_DAYS, WINDOW_DAYS);
-  const history = await op.overview(s, p.project_id, span(DAYS_HISTORY).startDay, month.endDay);
-  const firstDay = p.first_day ?? history.days.find((d) => (d.sessions ?? 0) > 0 || (d.pageviews ?? 0) > 0)?.day;
-  if (!firstDay) {
+  const settle = op.zeroReader(s, p.project_id);
+  const read = async (w: Span) =>
+    settle((await op.overview(s, p.project_id, w.startDay, w.endDay)).window, w.startDay, w.endDay);
+
+  const start = span(DAYS_HISTORY).startDay;
+  const history = await op.overview(s, p.project_id, start, month.endDay);
+  const visited = history.days.find((d) => (d.sessions ?? 0) > 0 || (d.pageviews ?? 0) > 0)?.day;
+  const now = await read(month);
+  const firstDay = p.first_day ?? visited;
+  if (!now.figures || !firstDay) {
     /* The API fills an empty project with zeros. Until there has been one
        visit nothing is being measured, and a zero here would read as a site
        that lost all its traffic. */
-    noteOpenPanelProject(p.account_id, p.entity, { error: null });
+    forgetOpenPanelFigures(p.account_id, p.entity);
+    for (const w of [month, ...weeks()]) forgetSiteWindow(p.account_id, p.entity, w.days, w.offset);
+    noteOpenPanelProject(p.account_id, p.entity, { firstDay, missing: now.missing, error: null });
     return;
   }
-  const now = await op.overview(s, p.project_id, month.startDay, month.endDay);
   /* A window that starts before the first visit is part unknown, and the
      change against it would be a rise nobody had. */
-  const previous =
-    firstDay <= before.startDay ? (await op.overview(s, p.project_id, before.startDay, before.endDay)).window : null;
+  const previous = firstDay <= before.startDay ? (await read(before)).figures : null;
 
-  writeOpenPanelDays(p.account_id, p.entity, history.days.filter((d) => d.day >= firstDay));
-  writeOpenPanelWindow(p.account_id, p.entity, month, now.window, previous);
-  writeWindow(p, month, now.window);
-  noteOpenPanelProject(p.account_id, p.entity, { firstDay, error: null });
+  /* Days before the first visit held here can be quiet days, or days on which
+     events came without a session. */
+  let from = firstDay > start ? firstDay : start;
+  if (visited && from < visited) {
+    const quiet = await settle(NOTHING, from, shiftDay(visited, -1));
+    if (!quiet.figures) from = visited;
+  }
+  const screens = now.figures.pageviews !== null;
+  writeOpenPanelDays(
+    p.account_id, p.entity,
+    history.days.filter((d) => d.day >= from).map((d) => (screens ? d : { ...d, pageviews: null, bounceRate: null })),
+  );
+  writeOpenPanelWindow(p.account_id, p.entity, month, now.figures, previous);
+  writeWindow(p, month, now.figures);
+  noteOpenPanelProject(p.account_id, p.entity, { firstDay, missing: now.missing, error: null });
 }
 
 const writeWindow = (p: OpenPanelProjectRow, w: Span, f: op.Figures) =>
@@ -142,7 +168,9 @@ async function readDetail(s: op.Session, p: OpenPanelProjectRow) {
 
   /* A project with no visits (a server, or one that is not live yet) has no
      audience to ask about. It can still have events. */
-  if (p.first_day) {
+  const measured = openPanelWindows().some((w) => w.account_id === p.account_id && w.entity === p.entity);
+  if (p.first_day && measured) {
+    const settle = op.zeroReader(s, p.project_id);
     await part("pages", async () => {
       const rows = await op.pages(s, p.project_id, month.startDay, month.endDay);
       const origins = new Set(rows.map((r) => r.origin));
@@ -162,13 +190,15 @@ async function readDetail(s: op.Session, p: OpenPanelProjectRow) {
       if (kind) noteOpenPanelProject(p.account_id, p.entity, { kind, domain: kind === "web" ? (origin ?? undefined) : undefined });
     });
 
-    for (const w of [month, span(7), span(7, 7)]) {
+    for (const w of [month, ...weeks()]) {
       /* The week before last is not "no visitors" if nothing was counting. */
       if (w.offset && p.first_day > w.startDay) continue;
       if (w.days === 7)
-        await part(`${w.days}-day window`, async () =>
-          writeWindow(p, w, (await op.overview(s, p.project_id, w.startDay, w.endDay)).window),
-        );
+        await part(`${w.days}-day window`, async () => {
+          const { figures } = await settle((await op.overview(s, p.project_id, w.startDay, w.endDay)).window, w.startDay, w.endDay);
+          if (figures) writeWindow(p, w, figures);
+          else forgetSiteWindow(p.account_id, p.entity, w.days, w.offset);
+        });
       for (const [column, stored] of DIMENSIONS)
         await part(column, async () => {
           const rows = await op.dimension(s, p.project_id, column, w.startDay, w.endDay);
@@ -207,7 +237,8 @@ async function readDetail(s: op.Session, p: OpenPanelProjectRow) {
     for (const e of counts) {
       let participants: number | null = null;
       let why: string | null = `Only the first ${PARTICIPANT_LIMIT} events of a project have their sessions counted.`;
-      if (counted.includes(e.name)) {
+      if (!measured) why = p.missing ?? "No session has been read for this project.";
+      else if (counted.includes(e.name)) {
         try {
           /* A funnel from the start of a session to the event is the number
              of sessions that fired it, which no other route publishes for a
@@ -215,6 +246,11 @@ async function readDetail(s: op.Session, p: OpenPanelProjectRow) {
           const f = await op.funnel(s, p.project_id, ["session_start", e.name], month.startDay, month.endDay);
           participants = f.steps[1]?.sessions ?? null;
           why = participants === null ? "OpenPanel answered no second step." : null;
+          /* It fired, so somebody or something fired it. */
+          if (participants === 0 && e.count > 0) {
+            participants = null;
+            why = "This event arrives without a session.";
+          }
         } catch (err) {
           if (op.instanceIsDown(err)) throw err;
           why = message(err);
@@ -231,7 +267,7 @@ async function readDetail(s: op.Session, p: OpenPanelProjectRow) {
     forgetEvents(p.account_id, p.entity, month.days);
     for (const r of rows) writeEvent(r);
 
-    if (named.length > 1)
+    if (measured && named.length > 1)
       writeJourney(
         p.account_id, p.entity, "funnel", month,
         await op.funnel(s, p.project_id, named.slice(0, 10), month.startDay, month.endDay),

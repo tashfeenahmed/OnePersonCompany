@@ -16,6 +16,8 @@ export type ProjectRow = {
   open_capped: number;
   error: string | null;
   seen_at: string;
+  /** The day the daily counts were last read; complete up to the day before. */
+  days_to: string | null;
 };
 
 export type IssueRow = {
@@ -82,12 +84,13 @@ export function replaceProjects(
   const seen = now();
   together(() => {
     db.prepare("DELETE FROM glitchtip_projects WHERE account_id = ? AND org = ?").run(accountId, org);
-    const put = db.prepare("INSERT INTO glitchtip_projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const put = db.prepare("INSERT INTO glitchtip_projects VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     for (const p of projects) {
       const was = held.get(p.entity);
       put.run(
         accountId, p.entity, baseUrl, org, p.id, p.slug, p.name, p.platform,
         p.firstEventDay ?? was?.first_day ?? null, was?.open_count ?? null, was?.open_capped ?? 0, was?.error ?? null, seen,
+        was?.days_to ?? null,
       );
     }
     /* A project deleted there takes its open issues with it. */
@@ -138,6 +141,7 @@ export function noteProjectError(accountId: number, entity: string, error: strin
   db.prepare("UPDATE glitchtip_projects SET error = ? WHERE account_id = ? AND entity = ?").run(error, accountId, entity);
 }
 
+/** The days just read, and the day they were read on. */
 export function writeErrorDays(accountId: number, entity: string, days: { day: string; errors: number }[]) {
   const put = db.prepare(
     `INSERT INTO glitchtip_days VALUES (?, ?, ?, ?)
@@ -145,6 +149,7 @@ export function writeErrorDays(accountId: number, entity: string, days: { day: s
   );
   together(() => {
     for (const d of days) put.run(accountId, entity, d.day, d.errors);
+    db.prepare("UPDATE glitchtip_projects SET days_to = ? WHERE account_id = ? AND entity = ?").run(days.at(-1)?.day ?? null, accountId, entity);
   });
 }
 

@@ -113,7 +113,7 @@ export const sourceOfSite = (websiteId: string): TrafficSource =>
 
 /* ------------------------------------------------------------- document */
 
-export type SourcedSite = TrafficSite & { source: TrafficSource; measuredFrom: string | null };
+export type SourcedSite = TrafficSite & { source: TrafficSource; measuredFrom: string | null; missing?: string | null };
 
 export function trafficDocument(days: number) {
   const { sites, replaced } = chosenSites();
@@ -138,6 +138,11 @@ export function trafficDocument(days: number) {
     apps: projects
       .filter((p): p is OpenPanelSite => p.kind !== "web")
       .map((p) => ({ ...p, source: "openpanel" as const })),
+    /* Installed, and with nothing to count yet: named, so that it is not taken
+       for a site with no visitors or for one that is not linked. */
+    unmeasured: projects
+      .filter((p) => p.kind === "web" && !p.window)
+      .map((p) => ({ entity: p.entity, name: p.name, domain: p.domain, why: p.missing ?? "No visit has been read for it yet." })),
     replaced: replaced.map((r) => ({
       source: r.source, accountId: r.account_id, entity: r.website_id, name: r.name, domain: r.domain, why: r.why,
     })),
@@ -166,13 +171,15 @@ trafficRoutes.get("/ventures/:ventureKey", (c) => {
   const panels = new Set(linkedEntities(v.id, "openpanel").map(normaliseEntity));
   const websites = doc.websites.filter((w) => mine.has(`${w.source}:${w.entity}`));
   const apps = doc.apps.filter((a) => panels.has(normaliseEntity(a.entity)));
+  const unmeasured = doc.unmeasured.filter((p) => panels.has(normaliseEntity(p.entity)));
   return c.json({
     venture: { id: v.id, slug: v.slug, name: v.name },
     websites,
     apps,
+    unmeasured,
     replaced: doc.replaced.filter((r) => linkedEntities(v.id, r.source).some((e) => normaliseEntity(e) === normaliseEntity(r.entity))),
     why:
-      websites.length || apps.length
+      websites.length || apps.length || unmeasured.length
         ? null
         : `No OpenPanel project or Umami website is linked to ${v.name} or on its host, so its traffic is not measured.`,
     notes: doc.notes,

@@ -2053,6 +2053,7 @@ export function Figures({
   marks,
   tones,
   hosts,
+  lines,
 }: {
   headers: string[];
   rows: string[][];
@@ -2063,6 +2064,9 @@ export function Figures({
   tones?: (StatusTone | null)[];
   /** A hostname per row, for its venture's favicon before the first cell. */
   hosts?: (string | null)[];
+  /** The rest of each row in words. In a card too narrow for the columns it is
+   *  drawn under the first cell instead of them. */
+  lines?: string[];
 }) {
   /* TEN ROWS, THEN A CONTROL. A sixty-model table is a page of its own; the
      first ten are the ones read, and the rest are one press away. */
@@ -2070,8 +2074,21 @@ export function Figures({
   const LIMIT = 10;
   const shown = all ? rows : rows.slice(0, LIMIT);
   return (
-    <div className="-mx-1 mt-1 overflow-x-auto px-1">
-      <table className="w-full min-w-[420px] border-collapse text-[12.5px]">
+    <div className={cn("-mx-1 mt-1 px-1", lines ? "@container" : "overflow-x-auto")}>
+      {lines && (
+        <ul className="flex flex-col gap-2.5 @lg:hidden">
+          {shown.map((r, ri) => (
+            <li key={`${r[0]}-${ri}`}>
+              <div className="flex items-center gap-1.5 text-[13px] leading-snug">
+                {hosts?.[ri] && <HostMark host={hosts[ri]} size={13} fallback />}
+                <span className="line-clamp-2 min-w-0 wrap-anywhere">{r[0]}</span>
+              </div>
+              <div className="text-muted-foreground mt-0.5 text-[12px] leading-snug tabular-nums">{lines[ri]}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <table className={cn("w-full min-w-[420px] border-collapse text-[12.5px]", lines && "hidden @lg:table")}>
         <thead>
           <tr className="text-muted-foreground">
             {headers.map((h, i) => (

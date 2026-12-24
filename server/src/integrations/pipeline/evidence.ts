@@ -284,7 +284,7 @@ async function traffic(v: VentureRow, signal?: AbortSignal): Promise<EvidencePac
       "no OpenPanel project or Umami website is linked to this venture. Link one on the connections page and this becomes a measured figure.",
     );
 
-  let doc: { websites?: unknown; apps?: unknown };
+  let doc: { websites?: unknown; apps?: unknown; unmeasured?: unknown };
   try {
     const res = await fetch(`${apiBase()}/api/traffic`, { headers: serviceHeaders(), signal });
     if (!res.ok) return missing(`the traffic document answered HTTP ${res.status}.`);
@@ -296,6 +296,7 @@ async function traffic(v: VentureRow, signal?: AbortSignal): Promise<EvidencePac
 
   type Row = {
     source: string; entity: string; name: string | null; domain: string | null; kind?: string | null;
+    missing?: string | null; why?: string;
     window: { pageviews?: number | null; visitors?: number | null } | null;
     previous: { pageviews?: number | null } | null;
     deltas: { pageviews?: number | null } | null;
@@ -320,8 +321,13 @@ async function traffic(v: VentureRow, signal?: AbortSignal): Promise<EvidencePac
       previousViews: w.previous?.pageviews ?? null,
       visitors: w.window?.visitors ?? null,
     }));
-  if (!sites.length && !apps.length)
-    return missing("its linked analytics are not measured yet: no visit has been collected for any of them.");
+  if (!sites.length && !apps.length) {
+    const why = [
+      ...mine(doc.apps),
+      ...((Array.isArray(doc.unmeasured) ? doc.unmeasured : []) as Row[]).filter((w) => wanted.has(`openpanel ${normaliseEntity(w.entity)}`)),
+    ].flatMap((w) => (w.missing ?? w.why ? `${w.name ?? w.entity}: ${w.missing ?? w.why}` : []));
+    return missing(`its linked analytics are not measured yet${why.length ? `. ${why.join(" ")}` : ": no visit has been collected for any of them."}`);
+  }
 
   return {
     measured: {

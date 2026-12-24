@@ -796,6 +796,9 @@ export type Widget = {
   /** table — headers and rows, scrolled sideways rather than wrapped. */
   headers?: string[];
   table?: string[][];
+  /** table — what each row says under its first cell where the card is too
+   *  narrow for the columns. Without it a narrow table scrolls sideways. */
+  rowLines?: string[];
   /** donut — parts of one whole, with the whole written in the hole and the
    *  legend carrying the figures. Four slices at most; past that the form is
    *  unreadable and `ranked` is the answer. */

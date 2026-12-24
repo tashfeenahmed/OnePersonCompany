@@ -123,7 +123,8 @@ export function umamiSites(days: number) {
   const windowBy = new Map<string, UmamiWindowRow>();
   for (const w of windows) windowBy.set(key(w.account_id, w.website_id), w);
 
-  const daysBy = new Map<string, { day: string; pageviews: number; sessions: number }[]>();
+  /* Umami always has the views; OpenPanel's sites share this shape and may not. */
+  const daysBy = new Map<string, { day: string; pageviews: number | null; sessions: number }[]>();
   for (const d of dayRows) {
     const k = key(d.account_id, d.website_id);
     const held = daysBy.get(k) ?? [];
@@ -211,7 +212,7 @@ export type TrafficSite = ReturnType<typeof umamiSites>[number];
  *  product counted them. `dayRows` is their daily lines. */
 export function portfolioOf(
   websites: TrafficSite[],
-  dayRows: { day: string; pageviews: number; sessions: number }[],
+  dayRows: { day: string; pageviews: number | null; sessions: number }[],
 ) {
   /* THE PORTFOLIO. Two of the five figures add and one of them famously does
      not — see the header. `bounces` and `totaltime` add because both are
@@ -251,7 +252,7 @@ export function portfolioOf(
   const perDay = new Map<string, { pageviews: number; sessions: number }>();
   for (const d of dayRows) {
     const held = perDay.get(d.day) ?? { pageviews: 0, sessions: 0 };
-    held.pageviews += d.pageviews;
+    held.pageviews += d.pageviews ?? 0;
     held.sessions += d.sessions;
     perDay.set(d.day, held);
   }

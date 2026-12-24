@@ -50,6 +50,11 @@ export function Signals({ slug }: { slug: string }) {
         {traffic.error && <p className="text-destructive text-[13.5px]">{traffic.error}</p>}
         {traffic.data?.why && <Missing slug={slug}>{traffic.data.why}</Missing>}
         {traffic.data?.websites.map((s) => <Website key={`${s.accountId}:${s.entity}`} site={s} />)}
+        {traffic.data?.unmeasured.map((p) => (
+          <p key={p.entity} className="text-muted-foreground mb-2 text-[13.5px]">
+            {p.domain ?? p.name} is not measured by OpenPanel. {p.why}
+          </p>
+        ))}
         {!!traffic.data?.apps.length && (
           <div className="flex flex-col gap-1.5">
             {traffic.data.apps.map((a) => (
@@ -61,9 +66,10 @@ export function Signals({ slug }: { slug: string }) {
                 <Muted>{a.kind ?? "kind not said"}, {nameOf(a)}</Muted>
                 <span className="ml-auto tabular-nums">
                   {a.window
-                    ? `${count(a.window.visitors)} visitors, ${count(a.window.pageviews)} ${a.kind === "app" ? "screens" : "views"} in ${a.window.days} days`
-                    : "Not measured yet"}
+                    ? `${count(a.window.visitors)} visitors${a.window.pageviews === null ? " " : `, ${count(a.window.pageviews)} ${a.kind === "app" ? "screens" : "views"} `}in ${a.window.days} days`
+                    : a.missing ? "Not measured" : "Not measured yet"}
                 </span>
+                {a.missing && <span className="text-muted-foreground w-full text-[12.5px]">{a.missing}</span>}
               </div>
             ))}
             <Note>Apps and servers are not website traffic, and are not added to it.</Note>
@@ -106,6 +112,7 @@ function Website({ site }: { site: UmamiWebsite }) {
       ) : (
         <p className="text-muted-foreground text-[13.5px]">Not measured yet.</p>
       )}
+      {w && site.missing && <Note>{site.missing}</Note>}
       {w && site.measuredFrom && w.start && site.measuredFrom > w.start && (
         <Note>Measured since {site.measuredFrom}, so this covers fewer than {w.days} days.</Note>
       )}

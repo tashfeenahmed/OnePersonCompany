@@ -1,10 +1,11 @@
 /** GlitchTip end to end against a fake one, and the figures made from it. */
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { fakeGlitchTip } from "../../../test/fakes.ts";
+import { errorsOn, fakeGlitchTip } from "../../../test/fakes.ts";
 import { create, writeCredentials } from "../../accounts.ts";
 import { db, now, upsertPlugin } from "../../db.ts";
 import { INSIGHT_DEFAULTS, detectAnomaly } from "../../../../shared/insights.ts";
+import { evaluateSeriesAnomalies } from "../insights/anomalies.ts";
 import { packetFor } from "../pipeline/evidence.ts";
 import { renderPacket } from "../pipeline/synthesis.ts";
 import { collectGlitchTip } from "./collect.ts";
@@ -98,6 +99,64 @@ test("a collection reads every page, keeps one project's failure to itself, and 
   const issue = data.issues.find((i) => i.id === "11")!;
   assert.ok(!/[\n\u202e]/.test(issue.title));
   assert.equal(issue.link, `${full.url}/example-org/issues/11`, "built here, not taken from the answer");
+});
+
+const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+const statsAsked = () =>
+  full.seen
+    .filter((s) => s.path.includes("stats_v2") && s.path.includes("project=1&"))
+    .map((s) => new URL(s.path, full.url).searchParams)
+    .map((q) => ({ interval: q.get("interval"), start: Date.parse(q.get("start")!), end: Date.parse(q.get("end")!) }));
+
+test("a day is the sum of its hours, over a missing bucket and over the border between two requests", () => {
+  const held = db.prepare("SELECT day, errors FROM glitchtip_days WHERE entity = ? ORDER BY day");
+  for (const p of setup.projects.slice(0, 2)) {
+    const rows = held.all(`example-org/${p.slug}`) as { day: string; errors: number }[];
+    assert.equal(rows.length, 60);
+    /* The last row is today, which is still being counted. */
+    assert.deepEqual(rows.map((r) => ({ ...r })).slice(0, -1), rows.slice(0, -1).map((r) => ({ day: r.day, errors: errorsOn(p, r.day) })));
+  }
+  const asked = statsAsked();
+  assert.equal(asked.length, 2, "sixty days are two requests");
+  assert.ok(asked.every((a) => a.interval === "1h"), "interval=1d answers the first hour of each day");
+  assert.equal(asked[1]!.start - asked[0]!.end, 2 * 3_600_000, "the server adds an hour and includes it: no overlap and no gap");
+});
+
+test("an hour that was not asked for is not counted, and a new project has no noughts before its first event", async (t) => {
+  const at = Date.parse("2026-03-10T00:00:00Z");
+  const hour = (n: number) => new Date(at + n * 3_600_000).toISOString();
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ intervals: [hour(-1), hour(0), hour(5), hour(47), hour(48)], groups: [{ series: { "sum(quantity)": [100, 1, 2, 4, 100] } }] }),
+  );
+  const session = gt.openSession({ url: "https://errors.example.com", token: "x" });
+  assert.deepEqual(await gt.dailyErrors(session, "o", "1", "2026-03-10", new Date("2026-03-11T09:00:00Z")), [
+    { day: "2026-03-10", errors: 3 },
+    { day: "2026-03-11", errors: 4 },
+  ]);
+  assert.throws(() => gt.parseHours({ intervals: [] }), /shape/);
+});
+
+test("after the first read only the last few days are asked for", async () => {
+  db.exec("DELETE FROM analytics_clocks");
+  full.seen.length = 0;
+  await collectGlitchTip();
+  const asked = statsAsked();
+  assert.equal(asked.length, 1);
+  assert.equal(new Date(asked[0]!.start).toISOString().slice(0, 10), day(2));
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM glitchtip_days WHERE entity = 'example-org/acme-web'").get() as { n: number }).n, 60);
+});
+
+test("a day that was not over when it was read is in no total until it is read again", () => {
+  const web = () => errorData().projects.find((p) => p.slug === "acme-web")!;
+  assert.equal(web().through, day(1));
+  assert.equal(web().eventsWeek, [1, 2, 3, 4, 5, 6, 7].reduce((n, d) => n + errorsOn(setup.projects[0]!, day(d)), 0));
+  db.exec(`UPDATE glitchtip_projects SET days_to = '${day(1)}'`);
+  assert.equal(web().through, day(2), "as it is just after midnight");
+  assert.equal(web().eventsWeek, [2, 3, 4, 5, 6, 7, 8].reduce((n, d) => n + errorsOn(setup.projects[0]!, day(d)), 0));
+  assert.equal(groupOf(errorData(), errorData().projects).days.at(-1)!.day, day(2));
+  db.exec(`UPDATE glitchtip_projects SET days_to = '${day(9)}'`);
+  assert.equal(web().eventsWeek, null, "counts from last week are not this week's");
+  db.exec(`UPDATE glitchtip_projects SET days_to = '${day(0)}'`);
 });
 
 test("an issue resolved over there leaves; the counts are read again only when they are due", async () => {
@@ -198,4 +257,15 @@ test("a day far above normal is an alert for its venture, and a quiet day is not
   const quiet = { ...series[1]!, points: series[1]!.points.map((p) => ({ ...p, value: p.day >= series[1]!.completeThrough ? 0 : 100 })) };
   assert.equal(state(quiet), "normal");
   assert.equal(state({ ...quiet, risesOnly: false }), "anomaly", "which is what a site's traffic would be");
+});
+
+test("the first read is a baseline: a bad day from before the connection is no alert, and one after it is", () => {
+  const trips = () => (db.prepare("SELECT COUNT(*) AS n FROM alert_events WHERE kind = 'trip'").get() as { n: number }).n;
+  db.exec("DELETE FROM alert_events; DELETE FROM alert_rules; DELETE FROM insight_anomalies;");
+  assert.ok(errorSeries().some((s) => detectAnomaly(s, INSIGHT_DEFAULTS, day(0)).state === "anomaly"));
+  assert.equal(evaluateSeriesAnomalies(errorSeries()).raised, 0);
+  assert.equal(trips(), 0);
+  db.exec(`UPDATE plugin_accounts SET created_at = '${day(3)}T00:00:00.000Z' WHERE plugin_id = 'glitchtip'`);
+  assert.equal(evaluateSeriesAnomalies(errorSeries()).raised, 1, "the same day, once it is news");
+  assert.equal(evaluateSeriesAnomalies(errorSeries()).raised, 0);
 });

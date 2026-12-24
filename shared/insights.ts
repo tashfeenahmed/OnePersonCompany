@@ -14,6 +14,8 @@ export type MetricSeries = {
   unavailable?: string | null;
   /** Only a rise is unusual, as with errors: a quiet day is not an alert. */
   risesOnly?: boolean;
+  /** Days before this were read as history: a baseline, and never an alert. */
+  alertFrom?: string;
 };
 export type InsightSettings = {
   anomalyEnabled: boolean;

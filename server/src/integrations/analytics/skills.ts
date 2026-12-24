@@ -156,7 +156,9 @@ export const SKILLS: Skill[] = [
       "ONE PRODUCT HAS SEVERAL PROJECTS. `kind` says web, app or server. Never add a web " +
         "project's visitors to an app's; `portfolio` holds the web projects only.",
       "A null is NOT MEASURED, never zero. `window: null` means no visit has reached the " +
-        "project or it has not been read yet, and `error` says why its last read failed.",
+        "project or it has not been read yet, and `error` says why its last read failed. " +
+        "`missing` says why an installed project has no figures (its events carry no session) or " +
+        "no views (it never sends screen_view); its `top.events` can still be quoted.",
       "Referrers, countries and devices count SESSIONS. Pages count page views. An event's " +
         "`occurrences` is how often it fired and `sessions` is how many sessions fired it.",
       "`flow` is what sessions did next after they started, and `funnel` is the same session " +

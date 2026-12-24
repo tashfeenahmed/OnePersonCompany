@@ -6426,6 +6426,14 @@ pass. Three projects at a time, one request per 130 ms (the published limit is
 project that fails keeps its error on its own row; three in a row with no answer
 stop the account.
 
+**A zero is checked before it is believed.** OpenPanel counts visitors, sessions
+and views from its sessions, so a project whose events carry none (common on a
+server) answers 0 however much it sends, and an app that never sends
+`screen_view` answers 0 views and a 100% bounce rate. When a figure is 0 the
+project's events are read, in the same pass. Events with no sessions make the whole
+project not measured; no `screen_view` ever makes views and bounce rate not
+measured. `missing` says which. A website that really had nobody still says 0.
+
 **Not measured, because the API does not give it:** screen size, language, total
 time on site, the raw bounce count (computed from the rate), and event
 properties. A window is `null` until the first visit, since the API answers zeros
@@ -6433,7 +6441,8 @@ for a project nobody has installed. A funnel is measured only when a linked
 venture names two or more conversion events under Integrations, Web analytics.
 
 Routes: `GET /api/traffic`, `/api/traffic/ventures/:key`, `/api/openpanel`,
-`/api/openpanel/projects/:id`. Tables: migration `500_openpanel`.
+`/api/openpanel/projects/:id`. Tables: migrations `500_openpanel` and
+`502_openpanel_missing`.
 
 ## Errors: GlitchTip
 
@@ -6442,10 +6451,15 @@ organisation, and errors per day), `project:read` (the projects) and `event:read
 (the issues). Nothing else, and none of them can change an issue. Without
 `org:read`, type the organisation slug; errors per day are then not measured.
 
-Open issues are one list per organisation, read every pass. Errors per day are one
-request per project every 3 hours, for 60 days. Pages are followed by the cursor
-in the `Link` header and never by the address beside it, which would send the
-token wherever a proxy said.
+Open issues are one list per organisation, read every pass. Pages are followed by
+the cursor in the `Link` header and never by the address beside it, which would
+send the token wherever a proxy said.
+
+Errors per day are read every 3 hours, by the hour, and added up here. GlitchTip
+7.0 answers `interval=1d` with the first hour of each day, and leaves out an hour in
+which only other projects had events. The first read of a project is two requests
+for 60 days; after that it is one for the last few days. Those 60 days are the
+baseline: nothing from before the connection raises an alert.
 
 **"New" is first seen in that time and still open.** An issue resolved the same
 day is not in it. A project that has never sent an event is `reporting: false`,
@@ -6466,8 +6480,8 @@ Mobile" and "Acme Server" are all Acme. What is left must be the venture's whole
 name. One that only begins the same, or fits two ventures, is shown for review and
 is not part of Accept all.
 
-Routes: `GET /api/glitchtip`, `/api/glitchtip/ventures/:key`. Tables: migration
-`501_glitchtip`.
+Routes: `GET /api/glitchtip`, `/api/glitchtip/ventures/:key`. Tables: migrations
+`501_glitchtip` and `503_glitchtip_hourly`.
 
 ## SEO ops: what happened after the work, who is listed where, what the model sees, and what a page is actually painted with
 

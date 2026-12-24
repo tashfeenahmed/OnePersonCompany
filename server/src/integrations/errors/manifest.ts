@@ -21,7 +21,6 @@ import { errorData } from "./summary.ts";
 export function errorSeries(): MetricSeries[] {
   const accounts = new Map(accountRows("glitchtip").filter((a) => a.connected).map((a) => [a.id, a]));
   const index = linkIndex("glitchtip");
-  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   return errorData().projects
     .filter((p) => accounts.has(p.accountId) && p.days.some((d) => d.errors > 0))
     .map((p) => {
@@ -35,7 +34,10 @@ export function errorSeries(): MetricSeries[] {
         unit: "errors",
         risesOnly: true,
         observedAt: p.seenAt,
-        completeThrough: yesterday,
+        completeThrough: p.through ?? "",
+        /* The first read brings sixty days at once. They are the baseline, and
+           a bad day from before the connection is not news. */
+        alertFrom: accounts.get(p.accountId)!.created_at.slice(0, 10),
         unavailable: accounts.get(p.accountId)?.last_error || p.error,
         points: p.days.map((d) => ({ day: d.day, value: d.errors })),
       };

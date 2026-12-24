@@ -6025,7 +6025,7 @@ function siteSpans(U: UmamiReport | null | undefined, W: WindowValue | undefined
   if (!cut) return null;
   const grid = cut.now.map((d) => d.day);
   const prior = cut.before?.map((d) => d.day) ?? null;
-  const sum = (m: Map<string, { pageviews: number; sessions: number }>, days: string[]) =>
+  const sum = (m: Map<string, { pageviews: number | null; sessions: number }>, days: string[]) =>
     days.reduce(
       (acc, d) => {
         const r = m.get(d);
@@ -6046,6 +6046,11 @@ function siteSpans(U: UmamiReport | null | undefined, W: WindowValue | undefined
   });
   return { grid, prior, sites };
 }
+
+/** One window in words, for a card with no room for columns. */
+const windowLine = (w: { visitors: number | null; pageviews: number | null }, noun: string) =>
+  `${w.visitors === null ? "visitors not measured" : `${count(w.visitors)} visitors`}, ` +
+  (w.pageviews === null ? `${noun} not measured` : `${count(w.pageviews)} ${noun}`);
 
 /** "+48%", "−72%", "new" — a change a reader takes in at a glance. */
 function changeWord(now: number, before: number | null): string {
@@ -6145,7 +6150,7 @@ Object.assign(LIVE_BUILDERS, {
     const w = U?.portfolio.window;
     if (!w || w.bounceRate === null) return null;
     /* The window before, from the same SUMS — never an average of rates. */
-    const prev = (U?.websites ?? []).filter((s) => s.previous?.visits);
+    const prev = (U?.websites ?? []).filter((s) => s.previous?.visits && s.previous.bounces !== null);
     const pb = prev.reduce((n, s) => n + (s.previous!.bounces ?? 0), 0);
     const pv = prev.reduce((n, s) => n + (s.previous!.visits ?? 0), 0);
     return {
@@ -6193,12 +6198,13 @@ Object.assign(LIVE_BUILDERS, {
     const sorted = [...sites].sort((a, b) => (b.window!.pageviews ?? 0) - (a.window!.pageviews ?? 0));
     return {
       headers: ["Site", "Counted by", "Pageviews", "Change", "Visitors", "Bounce", "Avg visit"],
+      rowLines: sorted.map((w) => `${sourceOf(w)}, ${windowLine(w.window!, "views")}`),
       rowHosts: sorted.map(siteName),
       table: sorted.map((w) => [
         siteName(w),
         sourceOf(w),
         count(w.window!.pageviews),
-        changeWord(w.window!.pageviews ?? 0, w.previous?.pageviews ?? null) || DASH,
+        w.window!.pageviews === null ? DASH : changeWord(w.window!.pageviews, w.previous?.pageviews ?? null) || DASH,
         count(w.window!.visitors),
         percent(w.window!.bounceRate),
         secs(w.window!.avgVisitSeconds),
@@ -6433,7 +6439,8 @@ Object.assign(LIVE_BUILDERS, {
     if (!live.length) return null;
     const shown = live.slice(0, 12);
     const hidden = live.slice(12);
-    const quiet = s.sites.length - live.length;
+    /* A site whose views are not measured is not one that had none. */
+    const quiet = s.sites.filter((x) => !(x.now.views > 0) && x.site.window?.pageviews !== null).length;
     return {
       ranked: shown.map((x) => ({
         label: x.host,
@@ -6609,13 +6616,14 @@ Object.assign(LIVE_BUILDERS, {
     return {
       tag: "OpenPanel",
       headers: ["Project", "Kind", "Visitors", "Sessions", "Views", "Change"],
+      rowLines: sorted.map((a) => `${a.kind ?? "kind not said"}, ${windowLine(a.window!, a.kind === "app" ? "screens" : "views")}`),
       table: sorted.map((a) => [
         a.name ?? a.entity,
         a.kind ?? "not said",
         count(a.window!.visitors),
         count(a.window!.visits),
         count(a.window!.pageviews),
-        changeWord(a.window!.pageviews ?? 0, a.previous?.pageviews ?? null) || DASH,
+        a.window!.pageviews === null ? DASH : changeWord(a.window!.pageviews, a.previous?.pageviews ?? null) || DASH,
       ]),
       caption: also("Not website traffic, and not added to it", quiet ? `${quiet} not measured yet` : ""),
     };
@@ -6649,9 +6657,11 @@ Object.assign(LIVE_BUILDERS, {
     const issues = E?.summary.issues ?? [];
     if (!issues.length)
       return E?.summary.open === 0 ? { table: [], caption: "No open errors" } : null;
+    const shown = issues.slice(0, 10);
     return {
       headers: ["Error", "Project", "Level", "Events", "First seen"],
-      table: issues.slice(0, 10).map((i) => [
+      rowLines: shown.map((i) => `${i.projectName}, ${i.level}, ${i.events === null ? "events not measured" : plural(i.events, "event")}, first ${ago(i.firstSeen)}`),
+      table: shown.map((i) => [
         i.title.length > 90 ? `${i.title.slice(0, 89)}…` : i.title,
         i.projectName,
         i.level,
@@ -6668,6 +6678,14 @@ Object.assign(LIVE_BUILDERS, {
     const silent = E!.projects.length - live.length;
     return {
       headers: ["Project", "Open", "New this week", "Events this week", "Change"],
+      rowLines: rows.map((p) =>
+        [
+          p.open === null ? "open errors not measured" : `${count(p.open)}${p.openCapped ? "+" : ""} open`,
+          p.newLastWeek ? `${count(p.newLastWeek)} new this week` : "",
+          p.eventsWeek === null ? "events not measured" : `${plural(p.eventsWeek, "event")} this week`,
+          p.eventsWeek === null ? "" : changeWord(p.eventsWeek, p.eventsPrevious),
+        ].filter(Boolean).join(", "),
+      ),
       table: rows.map((p) => [
         p.name,
         p.open === null ? DASH : `${count(p.open)}${p.openCapped ? "+" : ""}`,

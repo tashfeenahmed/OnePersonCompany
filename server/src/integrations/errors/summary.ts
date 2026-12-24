@@ -12,12 +12,15 @@
  */
 import { ventureRows } from "../../db.ts";
 import { groupBy } from "../../shared/group.ts";
+import { shiftDay } from "../../../../shared/workJournal.ts";
 import { linkIndex, normaliseEntity } from "../ventures/links.ts";
 import { errorDaysSince, errorProjects, openIssueRows, type IssueRow, type ProjectRow } from "./store.ts";
 
 export const WINDOW_DAYS = 30;
 /** How long a new error stays "just appeared". See `justAppeared`. */
 const APPEARED_HOURS = 3;
+/** Counts that stop longer ago than this say nothing about this week. */
+const STALE_DAYS = 3;
 const DAY = 86_400_000;
 const dayAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
 const LEVEL_ORDER = ["fatal", "error", "warning", "info", "debug", "sample"];
@@ -45,7 +48,7 @@ export type ErrorTotals = {
   openCapped: boolean;
   newLastDay: number | null;
   newLastWeek: number | null;
-  /** Error events in the last 7 complete UTC days and the 7 before them. */
+  /** Error events in the last 7 UTC days that were read whole, and the 7 before. */
   eventsWeek: number | null;
   eventsPrevious: number | null;
   /** Percent, or null with nothing to compare. Zero before is not infinity. */
@@ -64,7 +67,9 @@ export type ErrorProject = ErrorTotals & {
   error: string | null;
   link: string;
   seenAt: string;
-  /** Complete UTC days only. */
+  /** The last UTC day that was read whole, or null before the first read. */
+  through: string | null;
+  /** Days up to `through` only. */
   days: { day: string; errors: number }[];
 };
 
@@ -82,7 +87,7 @@ export type ErrorGroup = ErrorTotals & {
   /** New errors this box noticed in the last three hours. */
   justAppeared: number;
   levels: { level: string; open: number }[];
-  /** Complete UTC days only. */
+  /** Days that were read whole in every project. */
   days: { day: string; errors: number }[];
   issues: ErrorIssue[];
 };
@@ -98,13 +103,17 @@ const change = (now: number | null, before: number | null) =>
 function projectOf(p: ProjectRow, issues: IssueRow[], days: { day: string; errors: number }[]): ErrorProject {
   const read = p.open_count !== null;
   const since = (ms: number) => issues.filter((i) => Date.parse(i.first_seen) >= Date.now() - ms).length;
+  /* The day of the read was still running. Just after midnight yesterday is
+     that day until the next read, so this is not simply "yesterday". */
+  const through = p.days_to && shiftDay(p.days_to, -1);
   /* Seven complete days, all of them on record; four of seven is not a week. */
-  const week = (from: number) => {
-    const rows = days.filter((d) => d.day >= dayAgo(from + 6) && d.day <= dayAgo(from));
+  const week = (end: string | null) => {
+    if (!through || !end || through < dayAgo(STALE_DAYS)) return null;
+    const rows = days.filter((d) => d.day > shiftDay(end, -7) && d.day <= end);
     return rows.length === 7 ? rows.reduce((n, d) => n + d.errors, 0) : null;
   };
-  const eventsWeek = week(1);
-  const eventsPrevious = week(8);
+  const eventsWeek = week(through);
+  const eventsPrevious = week(through && shiftDay(through, -7));
   return {
     accountId: p.account_id,
     entity: p.entity,
@@ -123,7 +132,8 @@ function projectOf(p: ProjectRow, issues: IssueRow[], days: { day: string; error
     eventsWeek,
     eventsPrevious,
     changePct: change(eventsWeek, eventsPrevious),
-    days: days.filter((d) => d.day >= dayAgo(WINDOW_DAYS) && d.day < dayAgo(0)),
+    through,
+    days: days.filter((d) => through !== null && d.day >= dayAgo(WINDOW_DAYS) && d.day <= through),
   };
 }
 
@@ -163,8 +173,11 @@ export function groupOf(data: ErrorData, projects: ErrorProject[], keep = 20): E
   /* The same projects on both sides, or a project that began last week would
      read as a rise. */
   const both = live.filter((p) => p.eventsWeek !== null && p.eventsPrevious !== null);
+  /* The sum stops where the first project still being read stops, or its last
+     day would be short of the others. */
+  const end = live.flatMap((p) => (p.through && p.through >= dayAgo(STALE_DAYS) ? p.through : [])).sort()[0];
   const days = new Map<string, number>();
-  for (const p of live) for (const d of p.days) days.set(d.day, (days.get(d.day) ?? 0) + d.errors);
+  for (const p of live) for (const d of p.days) if (!end || d.day <= end) days.set(d.day, (days.get(d.day) ?? 0) + d.errors);
   return {
     open: addUp(live.map((p) => p.open)),
     openCapped: live.some((p) => p.openCapped),

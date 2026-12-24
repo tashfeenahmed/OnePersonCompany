@@ -80,14 +80,15 @@ export function OpenPanelPanel({ onCollected }: { onCollected?: () => void }) {
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
                       <span>{count(p.window.visitors)} visitors</span>
                       <span>{count(p.window.visits)} sessions</span>
-                      <span>{count(p.window.pageviews)} {p.kind === "app" ? "screens" : "views"}</span>
+                      {p.window.pageviews !== null && <span>{count(p.window.pageviews)} {p.kind === "app" ? "screens" : "views"}</span>}
                       <span className="text-muted-foreground">
-                        {pct(p.window.bounceRate === null ? null : p.window.bounceRate / 100)} bounce, {duration(p.window.avgVisitSeconds)} average visit
+                        {p.window.bounceRate !== null && `${pct(p.window.bounceRate / 100)} bounce, `}{duration(p.window.avgVisitSeconds)} average visit
                       </span>
                     </div>
                   ) : (
-                    <p className="text-muted-foreground mt-1 text-[13px]">Not measured yet: no visit has been read for this project.</p>
+                    !p.missing && <p className="text-muted-foreground mt-1 text-[13px]">Not measured yet: no visit has been read for this project.</p>
                   )}
+                  {p.missing && <p className="text-muted-foreground mt-1 text-[13px]">{p.missing}</p>}
                   {p.error && <p className="text-destructive mt-1 text-[12.5px]">{p.error}</p>}
                   <EntityLinks map={map.data} plugin="openpanel" entity={p.entity} label={p.name} onLinked={() => map.reload()} />
                 </div>
