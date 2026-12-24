@@ -133,7 +133,7 @@ const NOTES = {
   bounce: "The bounce rate and the average visit are OpenPanel's own. Its average leaves out sessions with no length.",
   referrers: "Referrers, countries and devices count sessions. Pages count page views.",
   missing: "`window: null` means not measured: no visit has reached that project yet, or it has not been read yet. " +
-    "`missing` says why an installed project has no window (its events carry no session) or no views (it never sends screen_view).",
+    "`missing` says why an installed project has no window (its events carry no session) or no views (it never sends screen_view, or sends it outside its sessions).",
 };
 
 openPanelRoutes.get("/", (c) => {

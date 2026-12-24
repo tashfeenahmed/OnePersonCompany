@@ -294,6 +294,7 @@ test("a zero is checked against the events, before the detail pass has run", asy
       { id: "z-server", name: "Zed Server", types: ["backend"], daily: 200, sessionless: true },
       { id: "z-web", name: "Zed Web", domain: "https://zed.example", types: ["website"], daily: 20, sessionless: true },
       { id: "z-mobile", name: "Zed Mobile", types: ["app"], daily: 5, noScreens: true },
+      { id: "z-outside", name: "Outside Mobile", types: ["app"], daily: 5, noScreens: "outside" },
       { id: "z-quiet", name: "Quiet Web", domain: "https://quiet.example", types: ["website"], daily: 5, untilDays: 45 },
       { id: "z-unsure", name: "Unsure Mobile", types: ["app"], daily: 5, noScreens: true, eventsBroken: true },
       { id: "z-fixed", name: "Fixed Mobile", types: ["app"], daily: 5, sessionless: 10 },
@@ -305,7 +306,7 @@ test("a zero is checked against the events, before the detail pass has run", asy
   db.exec("DELETE FROM plugin_accounts WHERE plugin_id = 'openpanel'; DELETE FROM analytics_clocks; DELETE FROM venture_links;");
   const account = create("openpanel", "Zeros");
   writeCredentials(account, "openpanel", ["url", "client-id", "client-secret", "project-id"], { ...root, url: other.api });
-  const ids = ["z-server", "z-web", "z-mobile", "z-quiet", "z-unsure", "z-fixed", "z-unread"];
+  const ids = ["z-server", "z-web", "z-mobile", "z-outside", "z-quiet", "z-unsure", "z-fixed", "z-unread"];
   for (const id of ids) markClock("openpanel-detail", `${account.id}:${id}`);
   /* A clock is forgotten with its project, so the projects are listed first. */
   await collectOpenPanel();
@@ -323,6 +324,8 @@ test("a zero is checked against the events, before the detail pass has run", asy
     assert.equal(app.previous!.pageviews, null);
     assert.equal(app.missing, op.NO_SCREENS);
     assert.ok(app.days.length > 80 && app.days.every((d) => d.pageviews === null && d.sessions === 5));
+    const outside = by.get("z-outside")!;
+    assert.deepEqual([outside.window!.visitors, outside.window!.pageviews, outside.missing], [120, null, op.LOST_SCREENS]);
     const quiet = by.get("z-quiet")!;
     assert.deepEqual([quiet.window!.visitors, quiet.window!.visits, quiet.window!.pageviews], [0, 0, 0], "nobody came, and that was measured");
     assert.equal(quiet.missing, null);

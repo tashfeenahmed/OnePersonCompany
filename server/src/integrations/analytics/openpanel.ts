@@ -359,6 +359,7 @@ function figures(raw: unknown): Figures {
 
 export const NO_SESSIONS = "Its events arrive without sessions, so visitors, sessions and views are not measured.";
 export const NO_SCREENS = "It never sends screen_view, so its views and bounce rate are not measured.";
+export const LOST_SCREENS = "Its screen views arrive outside its sessions, so its views and bounce rate are not measured.";
 
 export type Settled = {
   /** Null when nothing in this window was measured. */
@@ -399,7 +400,9 @@ export function zeroReader(s: Session, project: string) {
       /* Not among the 50 commonest is not the same as never sent. */
       const sends =
         all.includes("screen_view") || (all.length >= NAMES_LIMIT && (await fired(["screen_view"], startDay, endDay)));
-      return sends ? { figures: f, missing: null } : noScreens(NO_SCREENS);
+      if (!sends) return noScreens(NO_SCREENS);
+      /* It does send them, so either none came in this window or they carry no session. */
+      return (await fired(["screen_view"], startDay, endDay)) ? noScreens(LOST_SCREENS) : { figures: f, missing: null };
     } catch (err) {
       if (instanceIsDown(err)) throw err;
       const why = `OpenPanel answered zero, and its events could not be read to check that: ${err instanceof Error ? err.message : String(err)}`;

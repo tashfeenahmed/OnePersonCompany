@@ -49,8 +49,8 @@ export type FakeProject = {
   /** Its events carry no session, so /overview knows nothing of them; a number
    *  is how many days ago they began to. */
   sessionless?: boolean | number;
-  /** It never sends screen_view. */
-  noScreens?: boolean;
+  /** It never sends screen_view, or sends it "outside" its sessions. */
+  noScreens?: boolean | "outside";
   /** Its events cannot be read. */
   eventsBroken?: boolean;
   /** Every Insights question about it answers 500. */
@@ -63,7 +63,7 @@ export async function fakeOpenPanel(o: { projects: FakeProject[]; clients: FakeC
   const start = (p: FakeProject) => isoDay(Date.now() - (p.sinceDays ?? 400) * DAY);
   const liveOn = (p: FakeProject, d: string) => p.daily > 0 && d >= start(p) && d <= isoDay(Date.now() - (p.untilDays ?? 0) * DAY);
   const names = (p: FakeProject) =>
-    !p.daily ? [] : p.sessionless === true ? ["job_done"] : [...(p.noScreens ? [] : ["screen_view"]), "session_start", "signup", "purchase"];
+    !p.daily ? [] : p.sessionless === true ? ["job_done"] : [...(p.noScreens === true ? [] : ["screen_view"]), "session_start", "signup", "purchase"];
   const daysIn = (from: string, to: string) => {
     const days: string[] = [];
     for (let at = Date.parse(from); at <= Date.parse(to); at += DAY) days.push(isoDay(at));
