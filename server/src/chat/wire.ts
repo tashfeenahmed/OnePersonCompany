@@ -467,6 +467,8 @@ export async function* chatCompletionStream(opts: {
   idleMs?: number;
   maxMs?: number;
   signal?: AbortSignal;
+  /** The response's headers, before the first frame. */
+  onHeaders?: (headers: Headers) => void;
 }): AsyncGenerator<SseFrame> {
   const url = `${opts.base}${opts.path ?? "/chat/completions"}`;
   const idleMs = opts.idleMs ?? STREAM_IDLE_MS;
@@ -541,6 +543,7 @@ export async function* chatCompletionStream(opts: {
           `${type || "no content type"} instead. That endpoint does not stream.`,
       );
     if (!res.body) throw new WireError(502, `${opts.service} sent an empty stream.`);
+    opts.onHeaders?.(res.headers);
 
     try {
       /* `onActivity` is what makes a keepalive comment count: Hermes sends one

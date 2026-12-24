@@ -228,6 +228,48 @@ async function pickModel(
   return first;
 }
 
+/* ------------------------------------------------------ an unstreamed answer */
+
+/**
+ * The answer Hermes wrote and did not stream, or null.
+ *
+ * SEEN ON 2026-12-24, HERMES 0.21.0. An agent that reaches its step limit is
+ * asked once more for a summary. That last answer is saved in the session and
+ * never put on the chat stream, which ends with an ordinary "stop" and no
+ * text. Two reports that took hours were lost that way. Asking again would
+ * cost the hours again, so the saved answer is read back.
+ *
+ * ONLY THE SESSION'S LAST MESSAGE, AND ONLY IF THIS TURN WROTE IT. A session
+ * id comes from the opening message, so the same prompt can find an older
+ * answer there, and an old answer must not pass for a new one.
+ */
+async function unstreamedAnswer(
+  base: string,
+  key: string,
+  sessionId: string,
+  since: number,
+): Promise<string | null> {
+  try {
+    const doc = await getJson<{
+      data?: { role?: unknown; content?: unknown; timestamp?: unknown; tool_calls?: unknown }[];
+    }>(
+      `${base.replace(/\/v\d+$/, "")}/api/sessions/${encodeURIComponent(sessionId)}/messages?order=latest&limit=1`,
+      key ? { Authorization: `Bearer ${key}` } : {},
+      SERVICE,
+      PROBE_TIMEOUT_MS,
+    );
+    const last = doc.data?.at(-1);
+    if (last?.role !== "assistant" || typeof last.content !== "string") return null;
+    if (Array.isArray(last.tool_calls) && last.tool_calls.length) return null;
+    if (typeof last.timestamp !== "number" || last.timestamp * 1000 < since) return null;
+    return last.content.trim() || null;
+  } catch {
+    /* A Hermes without this route is an ordinary one. The empty stream is
+       still reported by the caller. */
+    return null;
+  }
+}
+
 /* ---------------------------------------------------------------- backend */
 
 /**
@@ -390,6 +432,7 @@ registerBackend("hermes", (): ChatBackend | null => {
       let thinking = "";
       let reportedModel: string | null = null;
       let usage: { prompt: number; completion: number } | null = null;
+      let sessionId: string | null = null;
 
       for await (const frame of chatCompletionStream({
         base: normalised.base,
@@ -400,6 +443,7 @@ registerBackend("hermes", (): ChatBackend | null => {
         maxMs: opts?.maxMs,
         idleMs: opts?.idleMs,
         signal: opts?.signal,
+        onHeaders: (h) => (sessionId = h.get("x-hermes-session-id")),
       })) {
         /* The tool events, which are the reason for the frame reader. Named
            events are matched by name and nothing else — an unknown named event
@@ -485,12 +529,27 @@ registerBackend("hermes", (): ChatBackend | null => {
         empty bubble. It is a fallback and never a supplement — the two are
         concatenated nowhere.
       */
-      const answer = text || thinking;
+      let answer = text || thinking;
+      if (!answer && sessionId) {
+        answer = (await unstreamedAnswer(normalised.base, key, sessionId, started)) ?? "";
+        /* Said in the steps, because such an answer usually means that the
+           agent ran out of steps before it was done. */
+        if (answer)
+          yield {
+            type: "tool",
+            toolCallId: "unstreamed-answer",
+            tool: "session",
+            label: "Hermes sent no text, often because it reached its step limit. Its last answer was read from the session.",
+            emoji: null,
+            status: "completed",
+            at: new Date().toISOString(),
+          };
+      }
       if (!answer)
         throw new WireError(
           502,
-          `${SERVICE} streamed no text at all. The turn reached the model and ` +
-            `came back empty, which is a fault at the endpoint rather than here.`,
+          `${SERVICE} finished without sending any text, and no answer from this ` +
+            `turn was found in its session. The Hermes log says how the turn ended.`,
         );
 
       accounts.markOk(account.id);
