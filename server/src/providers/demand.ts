@@ -46,6 +46,10 @@
  * is the difference between the whole watch list every collection and one
  * phrase at a time.
  *
+ * PROBED AGAIN ON 2026-12-24: 404 from every search feed tried, sitewide and
+ * under /r/<name>/, and from a plain listing. The feed is still asked, because
+ * that costs Reddit two requests a run and is how this box learns it is back.
+ *
  * THREE TIERS, AND WHICH ONE ANSWERED IS PART OF THE MEASUREMENT.
  *
  *   1. ATOM FEED    the default. A real search: relevance-ordered threads with
@@ -307,6 +311,15 @@ export const REDDIT_GAP_TOKEN_MS = 6_000;
  * minute, not a route that holds a browser open.
  */
 export const REDDIT_BUDGET_MS = 60_000;
+
+/**
+ * What the SearXNG fallback may spend: ten searches a batch, six seconds
+ * apart, and the collector allows one batch every DEMAND_EVERY_HOURS. That is
+ * about forty a day. The node passes each search to public engines from one
+ * address, and they block an address that asks more than a person would.
+ */
+export const FALLBACK_MAX = 10;
+export const FALLBACK_GAP_MS = 6_000;
 
 /** A Reddit thread URL, and the two things it carries: the subreddit and the
  *  thread's own id36. Matching it is what lets a row found by SearXNG collapse
@@ -806,6 +819,11 @@ export async function collectReddit(
   terms: string[],
   opts: {
     searx: { url: string; key: string } | null;
+    /** Set when there IS a fallback and it has had its batch for now. A phrase
+     *  Reddit refuses is then deferred, so it keeps its answer and its place. */
+    restsUntil?: string | null;
+    /** Called once, before the first fallback search, to start the clock. */
+    onFallback?: () => void;
     perTerm?: number;
     reader?: string;
   },
@@ -828,6 +846,24 @@ export async function collectReddit(
      run is both rude and pointless: the window is a minute wide and the budget
      is not. The remaining phrases go to the safety net if there is one. */
   let refusing = false;
+  /* Two errors in a row mean the same where there is a fallback to turn to. One
+     may be that phrase's own bad luck, and must not cost the others the feed. */
+  let feedErrors = 0;
+  let refusal = { throttled: true, error: "Reddit refused an earlier query in this run on rate grounds." };
+  const net = new Paced(FALLBACK_GAP_MS);
+  let caught = 0;
+
+  const defer = (term: string, why: string) => {
+    skipped += 1;
+    outcomes.push({ source: "reddit", term, status: "skipped", tier: null, items: null, error: `${why} It keeps its place in line.` });
+  };
+  /** Why the fallback cannot take a phrase now, or null when it can. */
+  const netClosed = () =>
+    opts.restsUntil
+      ? `the SearXNG fallback rests until ${opts.restsUntil}.`
+      : opts.searx && caught >= FALLBACK_MAX
+        ? `the SearXNG fallback has done its ${FALLBACK_MAX} searches.`
+        : null;
 
   for (const term of terms) {
     /* Once Reddit is refusing, the only cost left is the fallback's own round
@@ -835,20 +871,18 @@ export async function collectReddit(
        cheap and not free, and a run that quietly took four times as long
        because Reddit was throttled would be a collection whose duration
        depended on somebody else's mood. */
-    const wait = refusing ? 0 : pace.waitFor();
+    const wait = !refusing ? pace.waitFor() : opts.searx ? net.waitFor() : 0;
     if (Date.now() + wait - started > REDDIT_BUDGET_MS) {
-      skipped += 1;
-      outcomes.push({
-        source: "reddit",
+      defer(
         term,
-        status: "skipped",
-        tier: null,
-        items: null,
-        error:
-          `not asked — this run's ${Math.round(REDDIT_BUDGET_MS / 1000)}s budget ` +
-          `was spent${refusing ? " on a Reddit that was refusing" : ` at ${gapMs / 1000}s a query`}. ` +
-          `It is first in line next time.`,
-      });
+        `not asked — this run's ${Math.round(REDDIT_BUDGET_MS / 1000)}s budget ` +
+          `was spent${refusing ? " on a Reddit that was refusing" : ` at ${gapMs / 1000}s a query`}.`,
+      );
+      continue;
+    }
+    const closed = netClosed();
+    if (refusing && closed) {
+      defer(term, `not asked — ${refusal.error} and ${closed}`);
       continue;
     }
 
@@ -871,15 +905,26 @@ export async function collectReddit(
             (held ? "." : ". The anonymous feed allows one query a minute.");
         } else {
           hits = got.hits;
+          feedErrors = 0;
           tier = held ? "feed+token" : "feed";
           limit = got.limit ?? limit;
         }
       } catch (err) {
         feedError = err instanceof Error ? err.message : String(err);
+        feedErrors += 1;
+        if (feedErrors >= 2 && (opts.searx || opts.restsUntil)) {
+          refusing = true;
+          refusal = { throttled: false, error: feedError };
+        }
       }
     } else {
-      feedError = "Reddit refused an earlier query in this run on rate grounds.";
-      throttled = true;
+      feedError = refusal.error;
+      throttled = refusal.throttled;
+    }
+
+    if (hits === null && closed) {
+      defer(term, `${feedError} and ${closed}`);
+      continue;
     }
 
     /*
@@ -889,6 +934,9 @@ export async function collectReddit(
       that was ours rather than Reddit's.
     */
     if (hits === null && opts.searx) {
+      await net.wait();
+      if (!caught) opts.onFallback?.();
+      caught += 1;
       try {
         hits = await redditSearxngSearch(term, opts.searx, perTerm);
         tier = "searxng";

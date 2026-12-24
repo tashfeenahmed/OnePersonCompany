@@ -6460,8 +6460,8 @@ export type DemandQueryRow = {
 };
 
 /** True when the phrase is owed an answer: never answered, or deferred by a
- *  collection since its last answer. Such a phrase goes first in line and
- *  bypasses the six-hour clock. */
+ *  collection since its last answer. Such a phrase bypasses the six-hour
+ *  clock; its place in line is demandOrderedTerms' business. */
 export function demandQueryOwed(q: Pick<DemandQueryRow, "status" | "deferred_at">): boolean {
   return q.status === "skipped" || q.deferred_at !== null;
 }
@@ -6520,18 +6520,15 @@ export function demandQueries(source?: string): DemandQueryRow[] {
  * newly typed phrase and the GitHub one keeps for a repo it has never seen,
  * and for the same reason: the point of typing a list in at nine is to see it.
  *
- * A DEFERRED PHRASE COUNTS AS NEVER ASKED, which is the whole reason the
- * budget is survivable. A deferral means this collector chose not to spend a
- * request on the phrase; if deferred phrases sorted by their last answer they
- * could still lose to a phrase answered just before them, and the same head
- * of the list would be asked every run while the tail waited. So anything
- * owed an answer — never answered, or deferred since — goes first, in list
- * order.
+ * A DEFERRAL DOES NOT MOVE A PHRASE. Every run defers all the phrases it has
+ * no room for, including the ones the run before answered. When a deferral put
+ * a phrase first, two groups at the head of a long list took turns and the
+ * tail was never asked. The last real answer alone decides.
  */
 export function demandOrderedTerms(source: string, terms: string[]): string[] {
   const asked = new Map(
     demandQueries(source)
-      .filter((q) => !demandQueryOwed(q))
+      .filter((q) => q.status !== "skipped")
       .map((q) => [q.term, q.asked_at] as const),
   );
   return [...terms].sort((a, b) => {

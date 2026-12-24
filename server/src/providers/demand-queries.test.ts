@@ -46,11 +46,12 @@ test("a real answer clears the deferral", () => {
   assert.equal(demandQueryOwed(q), false);
 });
 
-test("deferred phrases go first in line, ahead of fresher answers", () => {
+test("a deferral does not move a phrase ahead of an older answer", () => {
   db.exec("DELETE FROM demand_queries");
-  writeDemandQuery(row("a", "ok", 1));
-  writeDemandQuery(row("b", "ok", 1));
+  for (const [term, at] of [["a", "2026-01-01"], ["c", "2026-01-02"], ["b", "2026-01-03"]] as const) {
+    writeDemandQuery(row(term, "ok", 1));
+    db.prepare("UPDATE demand_queries SET asked_at = ? WHERE term = ?").run(at, term);
+  }
   writeDemandQuery(row("b", "skipped"));
-  writeDemandQuery(row("c", "ok", 1));
-  assert.deepEqual(demandOrderedTerms("reddit", ["a", "c", "b", "d"]), ["b", "d", "a", "c"]);
+  assert.deepEqual(demandOrderedTerms("reddit", ["b", "c", "a", "d"]), ["d", "a", "c", "b"]);
 });
