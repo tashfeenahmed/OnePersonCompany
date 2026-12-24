@@ -298,10 +298,15 @@ function childEnv(): Record<string, string> {
  * never returned by a route, and never regenerated once it exists — a
  * reinstall keeps it, because rotating a value nothing depends on would only
  * mean a file that changes for no reason.
+ *
+ * A FILE THAT IS ALREADY THERE IS KEPT WHOLE. An owner may have added an
+ * outgoing proxy or switched an engine off, and rebuilding a lost virtualenv
+ * is no reason to lose that.
  */
 function writeSettings() {
   mkdirSync(ETC, { recursive: true });
-  const secret = existingSecret() ?? randomBytes(32).toString("hex");
+  if (hasSecret()) return;
+  const secret = randomBytes(32).toString("hex");
   const yaml = [
     "# Written by the dashboard. Overrides only — the defaults come from the",
     "# checkout, so an upgrade brings upstream's engine list with it.",
@@ -320,24 +325,29 @@ function writeSettings() {
   chmodSync(SETTINGS, 0o600);
 }
 
-/** The secret already in the file, if there is one. Read to be KEPT, never to
- *  be shown: it is returned to `writeSettings` and to nothing else. */
-function existingSecret(): string | null {
+/** Whether a usable settings file is there: one with a secret key in it, which
+ *  is the one value SearXNG refuses to start without. */
+function hasSecret(): boolean {
   try {
-    const match = readFileSync(SETTINGS, "utf8").match(/secret_key:\s*"([^"]+)"/);
-    return match?.[1] ?? null;
+    return /secret_key:\s*["']?[^"'\s]/.test(readFileSync(SETTINGS, "utf8"));
   } catch {
-    return null;
+    return false;
   }
 }
 
 /* ------------------------------------------------------------------- install */
 
-/** What is on disk, or null. Read at import and after every install. */
+/**
+ * What is on disk, or null.
+ *
+ * THE MARKER ALONE IS NOT AN INSTALL. A virtualenv does not survive a move to
+ * another machine and the marker does, so without its interpreter this counts
+ * as not installed. That is what puts the Install button back.
+ */
 function readMarker(): Installed | null {
   try {
     const doc = JSON.parse(readFileSync(MARKER, "utf8")) as Installed;
-    return doc.commit ? doc : null;
+    return doc.commit && existsSync(PYTHON) ? doc : null;
   } catch {
     return null;
   }
@@ -360,6 +370,7 @@ function readMarker(): Installed | null {
  */
 export function install(): { ok: boolean; error?: string } {
   if (installing) return { ok: false, error: "An install is already running." };
+  installed = readMarker();
   if (installed)
     return {
       ok: false,
@@ -407,6 +418,11 @@ async function doInstall(uv: string, git: string) {
   };
 
   try {
+    /* What a lost or half-built install left behind. The marker goes first, or
+       a rebuild that fails half way would still read as installed. */
+    rmSync(MARKER, { force: true });
+    rmSync(VENV, { recursive: true, force: true });
+
     /* ---- the checkout. Shallow, because the history of a search engine is
        not something this box has any use for — and then immediately asked
        which commit that shallow clone actually landed on, because "the tip of
@@ -547,10 +563,15 @@ async function healthy(): Promise<boolean> {
  * "start".
  */
 export async function start(): Promise<{ ok: boolean; error?: string }> {
-  if (!installed)
-    return { ok: false, error: "SearXNG is not installed here yet." };
+  if (installing) return { ok: false, error: "SearXNG is still being installed." };
   if (child) return { ok: true };
   if (starting) return { ok: true };
+  /* Read again, because the files can go or come back while the API is up. */
+  installed = readMarker();
+  if (!installed) {
+    setState("absent", null);
+    return { ok: false, error: "SearXNG is not installed here yet." };
+  }
 
   starting = true;
   try {
@@ -609,6 +630,15 @@ function spawnChild() {
 
   proc.on("error", (err) => {
     log(`! ${err.message}`);
+    if (proc.pid !== undefined || child !== proc) return;
+    /* It never started, so no `exit` will follow. Let go of it here, or the
+       next start() sees a child and answers ok without starting anything. */
+    child = null;
+    try {
+      unlinkSync(PIDFILE);
+    } catch {
+      /* already gone */
+    }
     setState("failed", err.message);
   });
 
@@ -937,7 +967,11 @@ export function isRunning(): boolean {
 export function boot() {
   installed = readMarker();
   if (installed) setState("installed", null);
-  else setState("absent", null);
+  else {
+    setState("absent", null);
+    if (existsSync(MARKER))
+      log(`! installed before, but ${PYTHON} is missing. Install it again from the SearXNG page.`);
+  }
 
   arrangeShutdown();
 
