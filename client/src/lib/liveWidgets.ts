@@ -46,6 +46,7 @@ import type {
   PypiReport,
   RunsReport,
   LlmReport,
+  ErrorReport,
   UmamiReport,
   UmamiWebsite,
   UptimeReport,
@@ -229,6 +230,7 @@ export type LiveInputs = {
     has not been taught to pass one draws samples rather than failing to
     compile.
   */
+  errors?: ErrorReport | null;
   umami?: UmamiReport | null;
   calendar?: CalendarReport | null;
   pypi?: PypiReport | null;
@@ -5920,7 +5922,8 @@ Object.assign(LIVE_BUILDERS, {
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
 
 /* ================================================================ umami ==
-   Self-hosted analytics. Two refusals travel through every builder below and
+   Website traffic, from Umami or OpenPanel: the server gives every site one
+   source, and the tag on each card says which. Two refusals travel through every builder below and
    both are the route's own: there is NO portfolio visitor count, because Umami
    de-duplicates per website and no endpoint joins identity across them; and
    the top-N lists are RANKINGS of a list Umami already truncated, so no card
@@ -5931,6 +5934,29 @@ Object.assign(LIVE_BUILDERS, {
 /** The name a site is known by on a card: its domain first, because that is
  *  what a reader recognises and what a venture link matches on. */
 const siteName = (w: UmamiWebsite) => w.domain ?? w.name ?? w.entity;
+
+const SOURCE_NAMES = { umami: "Umami", openpanel: "OpenPanel" } as const;
+const sourceOf = (w: UmamiWebsite) => SOURCE_NAMES[w.source ?? "umami"];
+
+/** The products behind a traffic document, in words. */
+export function trafficSources(U: UmamiReport | null | undefined): string {
+  const names = [...new Set((U?.websites ?? []).filter((w) => w.window).map(sourceOf))].sort();
+  return names.join(" + ");
+}
+
+/** Umami counts the views a referrer sent and OpenPanel its sessions, and one
+ *  list cannot hold both. The unit more of the sites use is drawn, and the
+ *  rest are counted in words. */
+function oneUnit<T>(rows: T[], unitOf: (row: T) => string): { rows: T[]; unit: string; left: number } {
+  const by = new Map<string, T[]>();
+  for (const r of rows) by.set(unitOf(r), [...(by.get(unitOf(r)) ?? []), r]);
+  const [unit, kept] = [...by].sort((a, b) => b[1].length - a[1].length)[0] ?? ["", []];
+  return { rows: kept, unit, left: rows.length - kept.length };
+}
+const leftOut = (left: number, unit: string) =>
+  left ? `${left} site${left === 1 ? "" : "s"} not counted in ${unit} left out` : "";
+const referred = (U: UmamiReport | null | undefined) =>
+  oneUnit((U?.websites ?? []).filter((w) => w.top.referrers.length), (w) => (w.source === "openpanel" ? "sessions" : "views"));
 
 /** Seconds as a duration a person reads — "1m 47s". Never decimal minutes:
  *  "1.8 minutes" is a number nobody has ever said out loud. */
@@ -5965,7 +5991,7 @@ const delta = (now: number, before: number) =>
 
 /** The clause a fixed-window Umami figure wears when the picker is elsewhere. */
 const umamiFixed = (days: number, w: WindowValue | undefined) =>
-  w === undefined || w === days ? "" : `Umami's own ${days} complete days — the picker does not move this one`;
+  w === undefined || w === days ? "" : `${days} complete days, whatever the picker says`;
 
 /* ------------------------------------------------ the window over the line --
    THE ANALYTICS BOARD READS THE PICKER OFF EACH SITE'S DAILY LINE. Pageviews
@@ -5999,7 +6025,7 @@ function siteSpans(U: UmamiReport | null | undefined, W: WindowValue | undefined
   if (!cut) return null;
   const grid = cut.now.map((d) => d.day);
   const prior = cut.before?.map((d) => d.day) ?? null;
-  const sum = (m: Map<string, { pageviews: number; sessions: number }>, days: string[]) =>
+  const sum = (m: Map<string, { pageviews: number | null; sessions: number }>, days: string[]) =>
     days.reduce(
       (acc, d) => {
         const r = m.get(d);
@@ -6020,6 +6046,11 @@ function siteSpans(U: UmamiReport | null | undefined, W: WindowValue | undefined
   });
   return { grid, prior, sites };
 }
+
+/** One window in words, for a card with no room for columns. */
+const windowLine = (w: { visitors: number | null; pageviews: number | null }, noun: string) =>
+  `${w.visitors === null ? "visitors not measured" : `${count(w.visitors)} visitors`}, ` +
+  (w.pageviews === null ? `${noun} not measured` : `${count(w.pageviews)} ${noun}`);
 
 /** "+48%", "−72%", "new" — a change a reader takes in at a glance. */
 function changeWord(now: number, before: number | null): string {
@@ -6119,7 +6150,7 @@ Object.assign(LIVE_BUILDERS, {
     const w = U?.portfolio.window;
     if (!w || w.bounceRate === null) return null;
     /* The window before, from the same SUMS — never an average of rates. */
-    const prev = (U?.websites ?? []).filter((s) => s.previous?.visits);
+    const prev = (U?.websites ?? []).filter((s) => s.previous?.visits && s.previous.bounces !== null);
     const pb = prev.reduce((n, s) => n + (s.previous!.bounces ?? 0), 0);
     const pv = prev.reduce((n, s) => n + (s.previous!.visits ?? 0), 0);
     return {
@@ -6129,14 +6160,20 @@ Object.assign(LIVE_BUILDERS, {
   },
 
   "umami.avgVisit": ({ umami: U }: LiveInputs) => {
-    const w = U?.portfolio.window;
-    if (!w || w.avgVisitSeconds === null) return null;
-    const prev = (U?.websites ?? []).filter((s) => s.previous?.visits);
-    const pt = prev.reduce((n, s) => n + (s.previous!.totaltime ?? 0), 0);
-    const pv = prev.reduce((n, s) => n + (s.previous!.visits ?? 0), 0);
+    /* OpenPanel gives an average per project and no total time, so the figure
+       over several sites is their averages weighted by visits. On Umami's own
+       numbers that is the same as total time over visits. */
+    const mean = (of: (s: UmamiWebsite) => { visits: number | null; avgVisitSeconds: number | null } | null) => {
+      const rows = (U?.websites ?? []).map(of).filter((x) => x?.visits && x.avgVisitSeconds !== null);
+      const visits = rows.reduce((n, x) => n + x!.visits!, 0);
+      return visits ? rows.reduce((n, x) => n + x!.avgVisitSeconds! * x!.visits!, 0) / visits : null;
+    };
+    const now = mean((s) => s.window);
+    if (now === null) return null;
+    const was = mean((s) => s.previous);
     return {
-      value: secs(w.avgVisitSeconds),
-      sub: pv ? `per visit · was ${secs(pt / pv)}` : "per visit",
+      value: secs(now),
+      sub: was === null ? "per visit" : `per visit · was ${secs(was)}`,
     };
   },
 
@@ -6149,7 +6186,7 @@ Object.assign(LIVE_BUILDERS, {
       dailySplit: "By site",
       dailyOpen: "split" as const,
       unit: "count" as const,
-      caption: also(busiestOf(daily), "Umami's own days"),
+      caption: busiestOf(daily),
     };
   },
 
@@ -6160,12 +6197,14 @@ Object.assign(LIVE_BUILDERS, {
     if (!sites.length) return null;
     const sorted = [...sites].sort((a, b) => (b.window!.pageviews ?? 0) - (a.window!.pageviews ?? 0));
     return {
-      headers: ["Site", "Pageviews", "Change", "Visitors", "Bounce", "Avg visit"],
+      headers: ["Site", "Counted by", "Pageviews", "Change", "Visitors", "Bounce", "Avg visit"],
+      rowLines: sorted.map((w) => `${sourceOf(w)}, ${windowLine(w.window!, "views")}`),
       rowHosts: sorted.map(siteName),
       table: sorted.map((w) => [
         siteName(w),
+        sourceOf(w),
         count(w.window!.pageviews),
-        changeWord(w.window!.pageviews ?? 0, w.previous?.pageviews ?? null) || DASH,
+        w.window!.pageviews === null ? DASH : changeWord(w.window!.pageviews, w.previous?.pageviews ?? null) || DASH,
         count(w.window!.visitors),
         percent(w.window!.bounceRate),
         secs(w.window!.avgVisitSeconds),
@@ -6200,7 +6239,8 @@ Object.assign(LIVE_BUILDERS, {
   */
   "umami.referrers": ({ umami: U }: LiveInputs) => {
     const by = new Map<string, { n: number; to: Map<string, number> }>();
-    for (const w of U?.websites ?? [])
+    const { rows: sites, unit, left } = referred(U);
+    for (const w of sites)
       for (const r of w.top.referrers) {
         const k = r.name.replace(/^www\./, "");
         const e = by.get(k) ?? { n: 0, to: new Map<string, number>() };
@@ -6221,6 +6261,7 @@ Object.assign(LIVE_BUILDERS, {
           sub: dest.length > 1 ? `${dest.length} sites` : `→ ${dest[0]![0]}`,
         };
       }),
+      caption: left ? also(`Counted in ${unit}`, leftOut(left, unit)) : undefined,
     };
   },
 
@@ -6262,7 +6303,10 @@ function overviewSites(W: WebAnalyticsDocs | null | undefined, U: UmamiReport | 
 /** One dimension summed across sites: value → site-visitors, the sum of the
  *  blocks' own totals, and what no value accounted for. */
 function acrossSites(W: WebAnalyticsDocs | null | undefined, U: UmamiReport | null | undefined, dimension: string) {
-  const sites = overviewSites(W, U);
+  const { rows: sites, unit, left } = oneUnit(
+    overviewSites(W, U).filter((s) => s.segments.some((b) => b.dimension === dimension)),
+    (s) => s.segments.find((b) => b.dimension === dimension)!.counts,
+  );
   const by = new Map<string, number>();
   let total = 0;
   let siteTotal = 0;
@@ -6278,8 +6322,10 @@ function acrossSites(W: WebAnalyticsDocs | null | undefined, U: UmamiReport | nu
     for (const v of b.values) by.set(v.value, (by.get(v.value) ?? 0) + v.count);
   }
   if (!reported || total <= 0) return null;
-  return { rows: [...by.entries()].sort((a, b) => b[1] - a[1]), total, siteTotal, unattributed, reported };
+  return { rows: [...by.entries()].sort((a, b) => b[1] - a[1]), total, siteTotal, unattributed, reported, unit, left };
 }
+
+const unitWord = (unit: string) => (unit === "sessions" ? "Sessions" : "Visitors");
 
 const BROWSERS: Record<string, string> = {
   chrome: "Chrome",
@@ -6317,9 +6363,23 @@ function busiestSites(U: UmamiReport | null | undefined, pick: (w: UmamiWebsite)
     .slice(0, 10);
 }
 
-/** Which kind of place a referrer is. A guess from the hostname, said as a
- *  guess: the card's line calls these "kinds", not sources of truth. */
+/** OpenPanel names a referrer it knows ("Google") where Umami gives its host. */
+const NAMED_KIND: Record<string, string> = Object.fromEntries(
+  (
+    [
+      ["AI assistants", "chatgpt openai perplexity claude gemini copilot deepseek grok"],
+      ["Search", "google bing duckduckgo yandex baidu yahoo ecosia qwant naver seznam sogou startpage brave"],
+      ["Developer sites", "github gitlab stackoverflow npm huggingface devto"],
+      ["Social", "x twitter reddit hackernews linkedin facebook instagram youtube bluesky threads tiktok producthunt discord telegram medium substack pinterest quora"],
+    ] as const
+  ).flatMap(([kind, names]) => names.split(" ").map((n) => [n, kind])),
+);
+
+/** Which kind of place a referrer is. A guess from the hostname or the name,
+ *  said as a guess: the card's line calls these "kinds", not sources of truth. */
 function referrerKind(host: string, ours: Set<string>): string {
+  const named = host.includes(".") ? undefined : NAMED_KIND[host.toLowerCase().replace(/[^a-z]/g, "")];
+  if (named) return named;
   const h = host.toLowerCase().replace(/^www\./, "");
   const is = (...names: string[]) => names.some((n) => h === n || h.endsWith(`.${n}`) || h.startsWith(`${n}.`));
   if (ours.has(h) || [...ours].some((o) => h.endsWith(`.${o}`))) return "Our own sites";
@@ -6379,7 +6439,8 @@ Object.assign(LIVE_BUILDERS, {
     if (!live.length) return null;
     const shown = live.slice(0, 12);
     const hidden = live.slice(12);
-    const quiet = s.sites.length - live.length;
+    /* A site whose views are not measured is not one that had none. */
+    const quiet = s.sites.filter((x) => !(x.now.views > 0) && x.site.window?.pageviews !== null).length;
     return {
       ranked: shown.map((x) => ({
         label: x.host,
@@ -6441,8 +6502,8 @@ Object.assign(LIVE_BUILDERS, {
         sub: pct(n / a.total, { digits: 0 }),
       })),
       caption: also(
-        "Visitors, counted site by site",
-        missing >= 0.05 ? `${pct(missing, { digits: 0 })} of visitors had no country` : "",
+        `${unitWord(a.unit)}, counted site by site`,
+        also(missing >= 0.05 ? `${pct(missing, { digits: 0 })} had no country` : "", leftOut(a.left, a.unit)),
       ),
     };
   },
@@ -6460,7 +6521,7 @@ Object.assign(LIVE_BUILDERS, {
         ...named.map(([v, n]) => ({ label: DEVICES[v]!, value: n, text: pct(n / a.total, { digits: 0 }) })),
         ...(other ? [{ label: "Other", value: other, text: pct(other / a.total, { digits: 1 }) }] : []),
       ],
-      partsLabel: "Visitors by screen, site by site",
+      partsLabel: also(`${unitWord(a.unit)} by device, site by site`, leftOut(a.left, a.unit)),
     };
   },
 
@@ -6488,12 +6549,14 @@ Object.assign(LIVE_BUILDERS, {
     split of the referred views; a view with no referrer is not in it.
   */
   "analytics.sources": ({ umami: U }: LiveInputs) => {
-    const sites = U?.websites ?? [];
+    const { rows: sites, unit, left } = referred(U);
     const ours = new Set(sites.map((w) => (w.domain ?? "").toLowerCase().replace(/^www\./, "")).filter(Boolean));
     const by = new Map<string, number>();
     let total = 0;
     for (const w of sites)
       for (const r of w.top.referrers) {
+        // A visit with no referrer arrived from no link.
+        if (r.name === "(direct)") continue;
         const k = referrerKind(r.name, ours);
         by.set(k, (by.get(k) ?? 0) + r.count);
         total += r.count;
@@ -6503,9 +6566,9 @@ Object.assign(LIVE_BUILDERS, {
     const lead = parts[0]!;
     return {
       value: pct(lead[1] / total, { digits: 0 }),
-      sub: `of referred views came from ${lead[0].toLowerCase()}`,
+      sub: `of referred ${unit} came from ${lead[0].toLowerCase()}`,
       parts: parts.map(([label, n]) => ({ label, value: n, text: count(n) })),
-      partsLabel: `${count(total)} views that arrived from a link`,
+      partsLabel: also(`${count(total)} ${unit} that arrived from a link`, leftOut(left, unit)),
     };
   },
 
@@ -6540,6 +6603,97 @@ Object.assign(LIVE_BUILDERS, {
         sub: w.window!.visits ? `${(w.window!.pageviews! / w.window!.visits).toFixed(1)} pages` : undefined,
       })),
       caption: "The ten busiest sites, longest first",
+    };
+  },
+} satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
+
+Object.assign(LIVE_BUILDERS, {
+  "traffic.apps": ({ umami: U }: LiveInputs) => {
+    const apps = (U?.apps ?? []).filter((a) => a.window);
+    if (!apps.length) return null;
+    const sorted = [...apps].sort((a, b) => (b.window!.visitors ?? 0) - (a.window!.visitors ?? 0));
+    const quiet = (U!.apps ?? []).length - apps.length;
+    return {
+      tag: "OpenPanel",
+      headers: ["Project", "Kind", "Visitors", "Sessions", "Views", "Change"],
+      rowLines: sorted.map((a) => `${a.kind ?? "kind not said"}, ${windowLine(a.window!, a.kind === "app" ? "screens" : "views")}`),
+      table: sorted.map((a) => [
+        a.name ?? a.entity,
+        a.kind ?? "not said",
+        count(a.window!.visitors),
+        count(a.window!.visits),
+        count(a.window!.pageviews),
+        a.window!.pageviews === null ? DASH : changeWord(a.window!.pageviews, a.previous?.pageviews ?? null) || DASH,
+      ]),
+      caption: also("Not website traffic, and not added to it", quiet ? `${quiet} not measured yet` : ""),
+    };
+  },
+
+  /* ERRORS. Titles are a stranger's text and are only ever drawn as text. */
+  "glitchtip.open": ({ errors: E }: LiveInputs) => {
+    const s = E?.summary;
+    if (!s || s.open === null) return null;
+    return {
+      value: `${count(s.open)}${s.openCapped ? "+" : ""}`,
+      tone: s.newLastDay ? ("warn" as const) : undefined,
+      sub: s.newLastWeek ? `${count(s.newLastWeek)} new this week` : "none new this week",
+      series: s.days.length > 1 ? s.days.map((d) => d.errors) : undefined,
+      seriesAt: s.days.length > 1 ? s.days.map((d) => at(d.day)) : undefined,
+    };
+  },
+  "glitchtip.daily": ({ errors: E }: LiveInputs) => {
+    const s = E?.summary;
+    if (!s || s.days.length < 2) return null;
+    return {
+      daily: s.days.map((d) => ({ day: d.day, total: d.errors, parts: [{ label: "Errors", value: d.errors }] })),
+      unit: "count" as const,
+      caption: also(
+        s.eventsWeek === null ? "" : `${count(s.eventsWeek)} in the last 7 complete days`,
+        s.changePct === null ? "" : `${s.changePct > 0 ? "+" : "−"}${Math.abs(s.changePct)}% on the week before`,
+      ),
+    };
+  },
+  "glitchtip.issues": ({ errors: E }: LiveInputs) => {
+    const issues = E?.summary.issues ?? [];
+    if (!issues.length)
+      return E?.summary.open === 0 ? { table: [], caption: "No open errors" } : null;
+    const shown = issues.slice(0, 10);
+    return {
+      headers: ["Error", "Project", "Level", "Events", "First seen"],
+      rowLines: shown.map((i) => `${i.projectName}, ${i.level}, ${i.events === null ? "events not measured" : plural(i.events, "event")}, first ${ago(i.firstSeen)}`),
+      table: shown.map((i) => [
+        i.title.length > 90 ? `${i.title.slice(0, 89)}…` : i.title,
+        i.projectName,
+        i.level,
+        i.events === null ? DASH : count(i.events),
+        ago(i.firstSeen),
+      ]),
+      caption: "New this week first, then the most frequent",
+    };
+  },
+  "glitchtip.projects": ({ errors: E }: LiveInputs) => {
+    const live = (E?.projects ?? []).filter((p) => p.reporting);
+    if (!live.length) return null;
+    const rows = [...live].sort((a, b) => (b.open ?? 0) - (a.open ?? 0)).slice(0, 15);
+    const silent = E!.projects.length - live.length;
+    return {
+      headers: ["Project", "Open", "New this week", "Events this week", "Change"],
+      rowLines: rows.map((p) =>
+        [
+          p.open === null ? "open errors not measured" : `${count(p.open)}${p.openCapped ? "+" : ""} open`,
+          p.newLastWeek ? `${count(p.newLastWeek)} new this week` : "",
+          p.eventsWeek === null ? "events not measured" : `${plural(p.eventsWeek, "event")} this week`,
+          p.eventsWeek === null ? "" : changeWord(p.eventsWeek, p.eventsPrevious),
+        ].filter(Boolean).join(", "),
+      ),
+      table: rows.map((p) => [
+        p.name,
+        p.open === null ? DASH : `${count(p.open)}${p.openCapped ? "+" : ""}`,
+        p.newLastWeek === null ? DASH : count(p.newLastWeek),
+        p.eventsWeek === null ? DASH : count(p.eventsWeek),
+        p.eventsWeek === null ? DASH : changeWord(p.eventsWeek, p.eventsPrevious) || DASH,
+      ]),
+      caption: silent ? `${silent} project${silent === 1 ? " has" : "s have"} never reported, so nothing is known about ${silent === 1 ? "it" : "them"}` : undefined,
     };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -12963,7 +13117,7 @@ Object.assign(LIVE_BUILDERS, {
     });
     rows.sort((a, b) => Number(b.down) - Number(a.down) || (b.revenue ?? 0) - (a.revenue ?? 0));
     const measured = rows.filter((r) => r.views !== null).length;
-    /* UMAMI'S OWN SPAN IN THE COLUMN HEAD, read off the document rather than
+    /* THE TRAFFIC WINDOW IN THE COLUMN HEAD, read off the document rather than
        written here. The route follows the picker up to the ninety days the
        instance keeps, so a header that said "30d" would be wrong at every
        other setting — and this is the one column on the table that has a
@@ -12989,9 +13143,9 @@ Object.assign(LIVE_BUILDERS, {
       ]),
       rowTones: rows.map((r): StatusTone | null => (r.down ? "bad" : null)),
       caption: also(
-        `${count(rows.length)} venture${rows.length === 1 ? "" : "s"} from the ${monthName(P.month)} P&L, joined to Umami, the uptime probe and the screenshot run on each venture's own host; ${count(measured)} of them had traffic to report.`,
+        `${count(rows.length)} venture${rows.length === 1 ? "" : "s"} from the ${monthName(P.month)} P&L, joined to its website traffic, the uptime probe and the screenshot run on each venture's own host; ${count(measured)} of them had traffic to report.`,
         "Money is the venture's own currency and is never added across rows. A dash is a " +
-          "source that has nothing for this host — no Umami site, no probe, no photograph " +
+          "source that has nothing for this host — no measured website, no probe, no photograph " +
           "yet — and never a zero. THE LAST COLUMN IS NOT A DEPLOY: nothing on this box " +
           "records a deployment against a venture, so it is the date of the last front-page " +
           "picture, which is a weaker claim and a true one.",
@@ -14673,6 +14827,7 @@ Object.assign(LIVE_BUILDERS, {
       rows,
       caption: [
         segmentSite(W!),
+        `counted by ${SOURCE_NAMES[s.source ?? "umami"]}`,
         s.raw.startDay ? `${s.raw.startDay} → ${s.raw.endDay}` : "no window collected",
         s.adjusted.note,
       ].join(" · "),
@@ -14857,7 +15012,7 @@ Object.assign(LIVE_BUILDERS, {
       name: `Views · ${p.window.days}d`, value: Intl.NumberFormat("en",{notation:"compact",maximumFractionDigits:1}).format(p.window.pageviews ?? 0),
       sub: `${count(p.answering)} sites answering · ${parts[0]?.label ?? "No site"} leads with ${count(parts[0]?.value ?? 0)} views.`,
       parts: [...parts.slice(0,3), ...(parts.length>3 ? [{label:"Other sites",value:parts.slice(3).reduce((n,p)=>n+p.value,0),text:count(parts.slice(3).reduce((n,p)=>n+p.value,0))}] : [])], series: p.days.slice(-p.window.days).map(p => p.pageviews),
-      caption: `${p.window.days} complete days, Umami's reporting window. Visitors are counted per site, never added into a unique portfolio audience.`,
+      caption: `${p.window.days} complete days, counted by ${trafficSources(U)}. Visitors are counted per site, never added into a unique portfolio audience.`,
     };
   },
   "brief.mrrInsight": (d: LiveInputs) => {
@@ -14885,7 +15040,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!sites.length || !total) return null;
     const top = [...sites].sort((a,b) => (b.window!.pageviews ?? 0)-(a.window!.pageviews ?? 0))[0]!;
     return { value: `${siteName(top)} is ${Math.round((top.window!.pageviews ?? 0)/total*100)}% of portfolio views`,
-      sub: `${count(top.window!.pageviews)} of ${count(total)} pageviews in Umami's ${U!.portfolio.window.days}d window; the other ${sites.length-1} sites share the rest.` };
+      sub: `${count(top.window!.pageviews)} of ${count(total)} pageviews in the ${U!.portfolio.window.days}d window; the other ${sites.length-1} sites share the rest.` };
   },
   "brief.figures": (d: LiveInputs) => {
     const keys = [["stripe.mrr","Recurring / month"],["stripe.subs","Active subscriptions"],["stripe.churn","Revenue churn"],["stripe.pending","Pending balance"],["gsc.clicks","Search clicks"],["gsc.impressions","Search impressions"],["gsc.ctr","Search CTR"],["gsc.position","Search position"],["users.new","New users"]];
@@ -14957,6 +15112,26 @@ Object.assign(LIVE_BUILDERS, {
   },
   "brief.margin": (d: LiveInputs) => briefBase("overview.margin",d),
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
+
+/* WHICH PRODUCT COUNTED IT, on every card that draws website traffic. Set in
+   one place, so a new traffic card cannot forget to say. One product is a tag
+   beside the name; two are too long for a narrow card's header and go in the
+   line under the figure or the list. */
+for (const type of Object.keys(LIVE_BUILDERS).filter((t) => /^(umami|analytics)\.|^brief\.(views|traffic|trafficInsight)$/.test(t))) {
+  const build = LIVE_BUILDERS[type]!;
+  LIVE_BUILDERS[type] = (d) => {
+    const patch = build(d);
+    const from = trafficSources(d.umami);
+    if (!patch || patch.tag || !from) return patch;
+    if (from.includes(" + ")) {
+      const say = (line = "") => (line.endsWith(".") ? `${line} Counted by ${from}.` : also(line, from));
+      if (patch.caption?.includes("counted by")) return patch;
+      if (typeof patch.value === "string") return { ...patch, sub: say(patch.sub) };
+      if (patch.ranked) return { ...patch, caption: say(patch.caption) };
+    }
+    return { ...patch, tag: from };
+  };
+}
 
 Object.assign(LIVE_BUILDERS, SERVER_BUILDERS);
 

@@ -396,7 +396,7 @@ export const SKILLS: Skill[] = [
             type: "string",
             required: true,
             about:
-              "The id of the skill that serves the metric — `umami`, `stripe`, " +
+              "The id of the skill that serves the metric — `traffic`, `stripe`, " +
               "`gsc`. It must be a skill this box has, and it must be connected " +
               "or the baseline will fail.",
           },

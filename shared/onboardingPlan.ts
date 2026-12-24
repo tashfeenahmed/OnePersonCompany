@@ -49,6 +49,12 @@ export const SETUP_CAPABILITIES: Record<string, SetupCapability> = {
     widgets: ["umami.pageviews", "umami.visitors", "umami.daily"],
     types: ["web", "website"],
   },
+  errors: {
+    label: "Errors",
+    dashboard: "development",
+    widgets: ["glitchtip.open", "glitchtip.daily", "glitchtip.issues"],
+    types: ["web", "mobile", "desktop"],
+  },
   search: {
     label: "Search performance",
     dashboard: "analytics",
@@ -162,6 +168,8 @@ export const SERVICE_CAPABILITIES: Record<string, string[]> = {
   playstore: ["google"],
   adsense: ["ads"],
   umami: ["traffic"],
+  openpanel: ["traffic"],
+  glitchtip: ["errors"],
   gsc: ["search"],
   "bing-webmaster": ["bing"],
   cloudflare: ["cloudflare"],

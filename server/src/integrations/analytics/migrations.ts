@@ -561,4 +561,108 @@ export const MIGRATIONS: { name: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS tiktok_discover_day ON tiktok_discover(day);
     `,
   },
+  {
+    name: "500_openpanel",
+    sql: `
+      -- OPENPANEL'S PROJECTS, as the last collection saw them. \`entity\` is
+      -- the key a venture links to and every table below uses: the project id,
+      -- or \`id@host\` where two different installs both have that id.
+      --
+      -- \`kind\` is 'web', 'app', 'server' or NULL for "nothing said". Only
+      -- 'web' is ever counted as website traffic. \`first_day\` is the first
+      -- day with a visit: before it OpenPanel was not measuring, so a figure
+      -- from before it is unknown and not nought. \`error\` is this project's
+      -- own last failure; its neighbours are unaffected by it.
+      CREATE TABLE openpanel_projects (
+        account_id  INTEGER NOT NULL REFERENCES plugin_accounts(id) ON DELETE CASCADE,
+        entity      TEXT NOT NULL,
+        project_id  TEXT NOT NULL,
+        base_url    TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        domain      TEXT,
+        kind        TEXT,
+        first_day   TEXT,
+        error       TEXT,
+        seen_at     TEXT NOT NULL,
+        PRIMARY KEY (account_id, entity)
+      );
+      CREATE INDEX openpanel_projects_entity ON openpanel_projects(entity);
+
+      -- One row per project per day, from the day it began measuring.
+      CREATE TABLE openpanel_days (
+        account_id   INTEGER NOT NULL REFERENCES plugin_accounts(id) ON DELETE CASCADE,
+        entity       TEXT NOT NULL,
+        day          TEXT NOT NULL,
+        pageviews    INTEGER,
+        visitors     INTEGER,
+        sessions     INTEGER,
+        bounce_rate  REAL,
+        avg_seconds  INTEGER,
+        PRIMARY KEY (account_id, entity, day)
+      );
+      CREATE INDEX openpanel_days_day ON openpanel_days(day);
+
+      -- The window OpenPanel was asked for, and the one before it. Visitors are
+      -- de-duplicated over the window, so they cannot be summed from the days.
+      -- The rate and the average are stored because OpenPanel publishes those
+      -- and not the counts they came from.
+      CREATE TABLE openpanel_windows (
+        account_id        INTEGER NOT NULL REFERENCES plugin_accounts(id) ON DELETE CASCADE,
+        entity            TEXT NOT NULL,
+        window_days       INTEGER NOT NULL,
+        start_day         TEXT NOT NULL,
+        end_day           TEXT NOT NULL,
+        pageviews         INTEGER,
+        visitors          INTEGER,
+        sessions          INTEGER,
+        bounce_rate       REAL,
+        avg_seconds       INTEGER,
+        prev_pageviews    INTEGER,
+        prev_visitors     INTEGER,
+        prev_sessions     INTEGER,
+        prev_bounce_rate  REAL,
+        prev_avg_seconds  INTEGER,
+        seen_at           TEXT NOT NULL,
+        PRIMARY KEY (account_id, entity, window_days)
+      );
+
+      -- Rankings, replaced whole: 'url' and 'event'. Never a total. Countries,
+      -- devices and referrers go to web_dimensions beside Umami's.
+      CREATE TABLE openpanel_top (
+        account_id   INTEGER NOT NULL REFERENCES plugin_accounts(id) ON DELETE CASCADE,
+        entity       TEXT NOT NULL,
+        kind         TEXT NOT NULL,
+        name         TEXT NOT NULL,
+        count        INTEGER NOT NULL,
+        window_days  INTEGER NOT NULL,
+        seen_at      TEXT NOT NULL,
+        PRIMARY KEY (account_id, entity, kind, window_days, name)
+      );
+
+      -- What sessions do after they start ('flow'), and the funnel over the
+      -- conversion events the owner named ('funnel'), as OpenPanel answered.
+      CREATE TABLE openpanel_journeys (
+        account_id   INTEGER NOT NULL REFERENCES plugin_accounts(id) ON DELETE CASCADE,
+        entity       TEXT NOT NULL,
+        kind         TEXT NOT NULL,
+        start_day    TEXT NOT NULL,
+        end_day      TEXT NOT NULL,
+        body         TEXT NOT NULL,
+        seen_at      TEXT NOT NULL,
+        PRIMARY KEY (account_id, entity, kind)
+      );
+    `,
+  },
+  {
+    name: "502_openpanel_missing",
+    sql: `
+      -- Why some or all of a project's figures are not measured although it is
+      -- installed: its events carry no session, or it never sends screens.
+      ALTER TABLE openpanel_projects ADD COLUMN missing TEXT;
+      -- Figures read before this could hold a zero that meant "not measured".
+      DELETE FROM openpanel_windows;
+      DELETE FROM openpanel_days;
+      DELETE FROM analytics_clocks WHERE plugin IN ('openpanel', 'openpanel-detail');
+    `,
+  },
 ];

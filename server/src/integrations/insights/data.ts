@@ -7,7 +7,7 @@ import { classifyDormancy, detectAnomaly, projectPace, type MetricSeries, type I
 import { insightSettings } from "./settings.ts";
 
 export function importedSources(): MetricSeries[] {
-  const sources = db.prepare("SELECT id, label, source, venture_id AS ventureId, metric, unit, observed_at AS observedAt, complete_through AS completeThrough FROM insight_sources ORDER BY id").all() as Omit<MetricSeries, "points">[];
+  const sources = db.prepare("SELECT id, label, source, venture_id AS ventureId, metric, unit, observed_at AS observedAt, complete_through AS completeThrough FROM insight_sources ORDER BY id").all() as unknown as Omit<MetricSeries, "points">[];
   const rows = db.prepare("SELECT source_id, day, value FROM insight_points ORDER BY source_id, day").all() as { source_id: string; day: string; value: number | null }[];
   const points = new Map<string, MetricSeries["points"]>();
   for (const p of rows) { const list = points.get(p.source_id) ?? []; list.push({ day: p.day, value: p.value }); points.set(p.source_id, list); }

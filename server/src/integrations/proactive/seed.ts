@@ -1,5 +1,5 @@
 /**
- * THE DEFAULT RULES — five suggestions, and every one of them deletable.
+ * THE DEFAULT RULES — a few suggestions, and every one of them deletable.
  *
  * WHY THERE ARE ANY AT ALL. An alerting page that opens empty asks the owner
  * to invent, from nothing, both the figure worth watching and the number it
@@ -179,6 +179,47 @@ export const DEFAULTS: Record<string, Default[]> = {
         "THIS BOX RECORDED a week ago — not with a figure Umami computed. It " +
         "says nothing at all until there are two weeks of readings, and it says " +
         "so rather than tripping.",
+    },
+  ],
+
+  openpanel: [
+    {
+      name: "Website pageviews dropped by half against last week",
+      skill: "openpanel",
+      view: "default",
+      params: { days: 30 },
+      path: "portfolio.window.pageviews",
+      op: "dropped_by_pct",
+      threshold: 50,
+      windowMinutes: 7 * 24 * 60,
+      ventureId: null,
+      enabled: true,
+      cooldownMinutes: 1440,
+      why:
+        "The Umami rule, on OpenPanel's web projects: their pageviews over 30 days, " +
+        "compared with the figure this box recorded a week ago. App and server " +
+        "projects are not in it.",
+    },
+  ],
+
+  glitchtip: [
+    {
+      name: "A new error appeared",
+      skill: "glitchtip",
+      view: "default",
+      params: {},
+      path: "summary.justAppeared",
+      op: ">",
+      threshold: 0,
+      windowMinutes: null,
+      ventureId: null,
+      enabled: true,
+      cooldownMinutes: 1440,
+      why:
+        "New issues noticed in the last three hours, over every project. It clears " +
+        "after three hours without one, so the next new error is an alert again. A " +
+        "product that throws often will want a higher number here. A sudden rise in an error that already existed is " +
+        "watched separately, per project, under Insights.",
     },
   ],
 };

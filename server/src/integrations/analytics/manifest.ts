@@ -1,17 +1,17 @@
 /**
- * THE ANALYTICS AREA: Umami, Google Calendar, PyPI and Bluesky.
+ * THE ANALYTICS AREA: Umami, OpenPanel, Google Calendar, PyPI and Bluesky.
  *
- * Four integrations that have nothing to do with one another and one thing in
+ * Five integrations that have nothing to do with one another and one thing in
  * common — each measures ATTENTION rather than money or machines. Traffic on
  * the owner's own sites, the hours other people have booked of his week,
  * downloads of what he published, and what a social account is doing. They
- * share a directory rather than a document: no figure here spans two of them,
- * and there is no `/api/analytics` for the same reason there is no `/api/seo`
- * over Google and Bing.
+ * share a directory rather than a document, with one exception: `/api/traffic`
+ * is Umami's websites and OpenPanel's web projects as one list, because they
+ * are two ways of counting the same visits and somebody has to choose.
  *
- * TWO CREDENTIALED PLUGINS AND TWO LISTS, which is the whole design in a line:
+ * CREDENTIALED PLUGINS AND LISTS, which is the whole design in a line:
  *
- *   `umami` and `calendar` are MULTI-ACCOUNT, because both are per instance
+ *   `umami`, `openpanel` and `calendar` are MULTI-ACCOUNT, because they are per instance
  *   and per grant. One Umami account is one server carrying every website on
  *   it; one Calendar account is one Google login. Both verify at the door, and
  *   both verifications exist to catch the SAME shape of failure — a credential
@@ -30,6 +30,7 @@
 import type { IntegrationManifest } from "../manifest.ts";
 import { trafficSeries } from "../insights/providers.ts";
 import * as umami from "./umami.ts";
+import * as openpanel from "./openpanel.ts";
 import * as calendar from "./calendar.ts";
 import * as pypi from "./pypi.ts";
 import * as bluesky from "./bluesky.ts";
@@ -44,6 +45,10 @@ import {
 } from "./collect.ts";
 import { forgetBlueskyHandles, forgetPypiPackages } from "./store.ts";
 import { umamiRoutes } from "./umami-route.ts";
+import { inBackground } from "../../shared/background.ts";
+import { collectOpenPanel } from "./openpanel-collect.ts";
+import { openPanelRoutes } from "./openpanel-route.ts";
+import { trafficRoutes } from "./traffic.ts";
 import { calendarRoutes } from "./calendar-route.ts";
 import { pypiRoutes } from "./pypi-route.ts";
 import { blueskyRoutes } from "./bluesky-route.ts";
@@ -103,6 +108,20 @@ export const manifest: IntegrationManifest = {
         const res = await umami.verify({ url, username, password, token });
         return res.ok ? null : res.error;
       },
+    },
+
+    /*
+      OPENPANEL — ONE CLIENT PER ACCOUNT, OF TYPE READ OR ROOT. A read client
+      is one project and a root client is the organisation; both are taken, and
+      `verify` says which one is needed when it was given a write client. The
+      project id is asked for only when the API cannot name it itself, which is
+      a read client on a project with no events yet.
+    */
+    openpanel: {
+      secret: "openpanel",
+      fields: ["url", "client-id", "client-secret", "project-id"],
+      optional: ["project-id"],
+      verify: (values) => openpanel.verify(values as openpanel.Credentials),
     },
 
     /*
@@ -305,6 +324,7 @@ export const manifest: IntegrationManifest = {
 
   collectors: {
     umami: collectUmami,
+    openpanel: inBackground(collectOpenPanel),
     calendar: collectCalendar,
     pypi: collectPypi,
     bluesky: collectBluesky,
@@ -313,6 +333,8 @@ export const manifest: IntegrationManifest = {
 
   routes: [
     { path: "/api/umami", app: umamiRoutes },
+    { path: "/api/openpanel", app: openPanelRoutes },
+    { path: "/api/traffic", app: trafficRoutes },
     { path: "/api/calendar", app: calendarRoutes },
     { path: "/api/pypi", app: pypiRoutes },
     { path: "/api/bluesky", app: blueskyRoutes },

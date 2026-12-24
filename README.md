@@ -203,8 +203,8 @@ Integrations are optional. Connect the sources you need; each uses its own confi
 | Category | Examples |
 | --- | --- |
 | **Revenue and costs** | Stripe, App Store Connect, Google Play, AdSense, OpenAI, OpenRouter, Replicate |
-| **Search and analytics** | Google Search Console, Bing Webmaster, Umami, Cloudflare, SearXNG |
-| **Infrastructure** | Hetzner, SSH fleet monitoring, GitHub, domain registrars, workstation controls |
+| **Search and analytics** | Google Search Console, Bing Webmaster, Umami, OpenPanel, Cloudflare, SearXNG |
+| **Infrastructure** | Hetzner, SSH fleet monitoring, GitHub, GlitchTip error tracking, domain registrars, workstation controls |
 | **Communication** | Gmail, Resend, Telegram, Google Calendar |
 | **Social and media** | Meta, Reddit, Hacker News, Pexels, Pixabay, supported publishing and media tools |
 | **Your own data** | Product endpoints, app-user adapters, and daily metric imports |

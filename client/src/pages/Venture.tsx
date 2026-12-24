@@ -23,6 +23,7 @@ import { SubagentRow } from "@/components/org/SubagentRow";
 import { teamAddress } from "@/components/org/roleLook";
 import { Audit } from "@/components/ventures/Audit";
 import { Connections } from "@/components/ventures/Connections";
+import { Signals } from "@/components/ventures/Signals";
 import { Site } from "@/components/ventures/Site";
 import { ContextTab } from "@/areas/knowledge/ContextTab";
 import { KnowledgeTab } from "@/areas/knowledge/KnowledgeTab";
@@ -282,7 +283,7 @@ export function Venture() {
       )}
 
       {!boardSlug && !tab && (
-        <VentureJourney key={venture.id} venture={venture}><Overview venture={venture} newDashboardPath={`${basePath}/new`} /></VentureJourney>
+        <VentureJourney key={venture.id} venture={venture} signals={<Signals slug={venture.slug} />}><Overview venture={venture} newDashboardPath={`${basePath}/new`} /></VentureJourney>
       )}
 
       {tab === "connections" && slug && (

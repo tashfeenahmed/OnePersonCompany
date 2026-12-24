@@ -199,7 +199,7 @@ export const SKILLS: Skill[] = [
     title: "Proposed actions — what the evidence says to do next, per venture",
     plugins: [],
     about:
-      "The cross-source pass: for one venture it reads revenue, traffic, alerts, the board, the " +
+      "The cross-source pass: for one venture it reads revenue, traffic, errors, alerts, the board, the " +
       "goals, the assistant's memory and last week's runs, asks for at most three ranked actions, " +
       "and puts each through a deterministic gate before anything reaches the board. Both halves " +
       "are readable — what was filed, and what was refused and why.",
@@ -212,7 +212,7 @@ export const SKILLS: Skill[] = [
       "`packet` on a proposal is the evidence AS IT WAS at the time. It is a snapshot. Never quote " +
         "a figure from it as the current number; read the live document for that.",
       "In the evidence packet, a section that says NOT MEASURED carries the reason and usually the " +
-        "link that would fix it. Null is never zero: 'no Umami website is linked' is not 'traffic " +
+        "link that would fix it. Null is never zero: 'no analytics website is linked' is not 'traffic " +
         "is zero', and reporting it as zero is the worst thing this skill can do.",
       "Coverage rotates: a venture with no recent proposals has probably not had its turn yet. " +
         "Check `coverage` before concluding that nothing was worth proposing for it.",
@@ -244,7 +244,7 @@ export const SKILLS: Skill[] = [
         key: "evidence",
         path: "/api/synthesis/evidence/:key",
         about:
-          "The evidence packet for one venture with nothing asked of a model: seven sections, each " +
+          "The evidence packet for one venture with nothing asked of a model: eight sections, each " +
           "a measured figure with its window or null with the reason. Free to read.",
         params: [
           { name: "key", type: "string", required: true, in: "path", about: "The venture's id or slug." },

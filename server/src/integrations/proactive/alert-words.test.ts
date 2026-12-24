@@ -76,3 +76,22 @@ test("a rule with no reading of its own says its name and the figure against its
   const custom = base({ rule: "Queue too long", skill: "ops", path: "queue.length", op: ">", threshold: 10, observed: 14, venture: "Maple" });
   assert.equal(say(tripWords(custom, null, Z, NOW)), "⚠️ Queue too long (Maple)\nIt's at 14, above your limit of 10.");
 });
+
+test("new errors: how many, the first two by project, and a stranger's title quoted and cut", () => {
+  const t = base({ rule: "A new error appeared", skill: "glitchtip", path: "summary.justAppeared", observed: 2 });
+  const issue = (projectName: string, title: string, firstSeen: string) => ({ projectName, title, firstSeen });
+  const doc = { summary: { issues: [
+    issue("Acme Web", `${"x".repeat(200)}`, "2026-09-24T09:00:00Z"),
+    issue("Acme Server", "Connection refused", "2026-09-24T01:00:00Z"),
+    issue("Acme Web", "An old one", "2026-09-01T01:00:00Z"),
+  ] } };
+  const w = tripWords(t, doc, Z, NOW);
+  assert.equal(w.head, "2 new errors");
+  assert.equal(w.lines.length, 2);
+  assert.ok(w.lines[0]!.length < 110);
+  assert.equal(w.lines[1], "Acme Server: “Connection refused”");
+  assert.equal(tripWords({ ...t, observed: 1 }, null, Z, NOW).head, "1 new error");
+  assert.equal(clearWords(t, null, Z, NOW).head, "No new errors for three hours");
+  const spike = base({ message: "Acme Web · errors: 400 errors on 2026-09-23; expected 0.0–20.0 from 28 prior days (x)." });
+  assert.equal(tripWords(spike, null, Z, NOW).head, "Acme Web had 400 errors yesterday");
+});

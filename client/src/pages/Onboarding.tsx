@@ -135,6 +135,8 @@ const descriptions: Record<string, string> = {
   stripe: "Revenue & subscriptions",
   github: "Code & releases",
   umami: "Traffic & visitors",
+  openpanel: "Traffic, events & funnels",
+  glitchtip: "Errors in your products",
   hetzner: "Servers & costs",
   openai: "Models & usage",
   openrouter: "Models & usage",
@@ -940,6 +942,7 @@ export function Onboarding() {
                             const order = [
                               "stripe",
                               "umami",
+                              "openpanel",
                               "github",
                               "hetzner",
                               "openai",

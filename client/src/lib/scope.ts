@@ -18,6 +18,7 @@ import type {
   PresenceReport,
   ProductsReport,
   PypiReport,
+  ErrorReport,
   UmamiReport,
   UmamiWebsite,
   UptimeReport,
@@ -150,6 +151,8 @@ export const SCOPABLE_SOURCES = new Set([
     is the honest half of that trade.
   */
   "umami",
+  /* Errors narrow by link alone: a GlitchTip project has no hostname. */
+  "glitchtip",
   "pypi",
   "bluesky",
   "uptime",
@@ -680,6 +683,7 @@ export function scopeLive(
       meta: scoped.meta,
       demand: scoped.demand,
       mail: scoped.mail,
+      errors: scoped.errors,
       umami: scoped.umami,
       /* Passed unnarrowed on purpose: calendar is portfolio-wide, and the
          builders are asked with it so the cards keep their live dot inside a
@@ -810,6 +814,7 @@ export function narrowLive(
       an event and splitting a morning between two ventures is an attribution
       nobody has written down.
     */
+    errors: scopeErrors(base.errors, entities),
     umami: scopeUmami(base.umami, hosts, entities),
     pypi: scopePypi(base.pypi, hosts, entities),
     bluesky: scopeBluesky(base.bluesky, entities),
@@ -876,8 +881,33 @@ function linkedSet(entities: LinkedEntity[], plugin: string): Set<string> | null
 /** A row's own id, compared the way `linkedTo` hands the linked ones over. */
 const sameId = (ids: Set<string>, id: string) => ids.has(id.trim().toLowerCase());
 
+/** Errors, narrowed to the venture's linked projects. The server has already
+ *  added them up per venture; the one whose projects are exactly these links
+ *  is the answer, and two ventures with the same links have the same one. */
+function scopeErrors(E: ErrorReport | null, entities: LinkedEntity[]): ErrorReport | null {
+  const ids = linkedSet(entities, "glitchtip");
+  if (!E || !ids) return null;
+  const held = E.projects.filter((p) => sameId(ids, p.entity));
+  const mine = Object.values(E.byVenture).find(
+    (v) => v.projects.length === held.length && v.projects.every((p) => sameId(ids, p.entity)),
+  );
+  if (!mine) return null;
+  return {
+    ...E,
+    projects: held,
+    byVenture: { [mine.venture.id]: mine },
+    summary: {
+      ...mine,
+      projects: held.length,
+      reporting: held.filter((p) => p.reporting).length,
+      failing: held.filter((p) => p.error).length,
+    },
+  };
+}
+
 /**
- * Umami, narrowed to this venture's websites.
+ * Website traffic, narrowed to this venture's websites. The links are read
+ * per product, since a Umami id says nothing about an OpenPanel project.
  *
  * EVERY PORTFOLIO FIGURE IS RECOMPUTED, which this source can do where
  * Cloudflare and Search Console cannot: the per-site daily rows are on the wire
@@ -897,11 +927,14 @@ function scopeUmami(
   entities: LinkedEntity[],
 ): UmamiReport | null {
   if (!U) return null;
-  const ids = linkedSet(entities, "umami");
-  const websites = U.websites.filter((w) =>
-    ids ? sameId(ids, w.entity) : isHost(w.domain, hosts) || mentions(w.name, hosts),
-  );
-  if (!websites.length) return null;
+  const links = { umami: linkedSet(entities, "umami"), openpanel: linkedSet(entities, "openpanel") };
+  const websites = U.websites.filter((w) => {
+    const ids = links[w.source ?? "umami"];
+    return ids ? sameId(ids, w.entity) : isHost(w.domain, hosts) || mentions(w.name, hosts);
+  });
+  /* An app project has no domain, so only a link can say whose it is. */
+  const apps = (U.apps ?? []).filter((a) => links.openpanel && sameId(links.openpanel, a.entity));
+  if (!websites.length && !apps.length) return null;
 
   const withWindow = websites.filter((w) => w.window);
   const pick = (f: (w: UmamiWebsite) => number | null) => {
@@ -912,6 +945,17 @@ function scopeUmami(
   const visits = pick((w) => w.window!.visits);
   const bounces = pick((w) => w.window!.bounces);
   const totaltime = pick((w) => w.window!.totaltime);
+  /* The two rules the server's own portfolio keeps: a rate divides only by the
+     visits of the sites that have its numerator, and a change compares only
+     sites that were measured in both windows. */
+  const secondsOf = (w: UmamiWebsite) => {
+    const { totaltime: total, avgVisitSeconds: avg, visits: n } = w.window!;
+    return total ?? (avg === null || n === null ? null : avg * n);
+  };
+  const visitsWith = (has: (w: UmamiWebsite) => number | null) => pick((w) => (has(w) === null ? null : w.window!.visits));
+  const compared = (key: "pageviews" | "visits") =>
+    pick((w) => (typeof w.previous?.[key] === "number" ? w.window![key] : null));
+  const only = withWindow.length === 1 ? withWindow[0]!.window : null;
   const prevPageviews = pick((w) => w.previous?.pageviews ?? null);
   const prevVisits = pick((w) => w.previous?.visits ?? null);
 
@@ -919,7 +963,7 @@ function scopeUmami(
   for (const w of websites)
     for (const d of w.days) {
       const held = perDay.get(d.day) ?? { pageviews: 0, sessions: 0 };
-      held.pageviews += d.pageviews;
+      held.pageviews += d.pageviews ?? 0;
       held.sessions += d.sessions;
       perDay.set(d.day, held);
     }
@@ -934,6 +978,7 @@ function scopeUmami(
   return {
     ...U,
     websites,
+    apps,
     portfolio: {
       ...U.portfolio,
       websites: websites.length,
@@ -949,13 +994,13 @@ function scopeUmami(
         visits,
         bounces,
         totaltime,
-        bounceRate: rate(bounces, visits),
-        avgVisitSeconds: per(totaltime, visits),
+        bounceRate: only ? only.bounceRate : rate(bounces, visitsWith((w) => w.window!.bounces)),
+        avgVisitSeconds: only ? only.avgVisitSeconds : per(pick(secondsOf), visitsWith(secondsOf)),
       },
       previous: { pageviews: prevPageviews, visits: prevVisits },
       deltas: {
-        pageviews: delta(pageviews, prevPageviews),
-        visits: delta(visits, prevVisits),
+        pageviews: delta(compared("pageviews"), prevPageviews),
+        visits: delta(compared("visits"), prevVisits),
       },
       visitors: {
         ...U.portfolio.visitors,

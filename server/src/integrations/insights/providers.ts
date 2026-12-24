@@ -1,13 +1,13 @@
 /** Adapters read collected data only. No provider calls, credentials, or user-specific IDs. */
 import { accountRows, db, series, ventureRows } from "../../db.ts";
-import { umamiRoutes } from "../analytics/umami-route.ts";
+import { trafficDocument, type TrafficSource } from "../analytics/traffic.ts";
 import { userRoutes } from "../activity/users-routes.ts";
 import { linkIndex, normaliseEntity } from "../ventures/links.ts";
 import { shiftDay } from "../../../../shared/workJournal.ts";
 import type { MetricSeries } from "../../../../shared/insights.ts";
 
-function ventureForSite(entity: string, domain: string | null): string | null {
-  const linked = linkIndex("umami").get(normaliseEntity(entity)) ?? [];
+function ventureForSite(source: TrafficSource, entity: string, domain: string | null): string | null {
+  const linked = linkIndex(source).get(normaliseEntity(entity)) ?? [];
   if (linked.length) return linked.length === 1 ? linked[0]! : null;
   if (!domain) return null;
   const host = domain.toLowerCase().replace(/^www\./, "");
@@ -15,12 +15,21 @@ function ventureForSite(entity: string, domain: string | null): string | null {
   return matches.length === 1 ? matches[0]!.id : null;
 }
 
+/** One series per site from its one source, so a venture measured twice is not
+ *  watched twice. App and server projects are their own metric: their screens
+ *  are not page views and must not be read as a site's. */
 export async function trafficSeries(): Promise<MetricSeries[]> {
-  const doc = await (await umamiRoutes.request("/?days=90")).json() as { websites: { accountId: number; entity: string; name: string | null; domain: string | null; window: { end: string; seenAt: string } | null; days: { day: string; pageviews: number }[] }[] };
-  const accounts = new Map(accountRows("umami").filter(a => a.connected).map(a => [a.id, a]));
-  return doc.websites.filter(s => accounts.has(s.accountId)).map(s => ({ id: `umami:${s.accountId}:${s.entity}:pageviews`, label: `${s.name ?? s.domain ?? s.entity} · pageviews`, source: "umami", ventureId: ventureForSite(s.entity, s.domain), metric: "pageviews", unit: "views", observedAt: s.window?.seenAt ?? null,
+  const doc = trafficDocument(90);
+  const accounts = new Map([...accountRows("umami"), ...accountRows("openpanel")].filter(a => a.connected).map(a => [a.id, a]));
+  const line = (s: (typeof doc.websites)[number], metric: "pageviews" | "custom", unit: string, noun: string): MetricSeries => ({
+    id: `${s.source}:${s.accountId}:${s.entity}:${metric === "pageviews" ? metric : "screens"}`, label: `${s.name ?? s.domain ?? s.entity} · ${noun}`,
+    source: s.source, ventureId: ventureForSite(s.source, s.entity, s.domain), metric, unit, observedAt: s.window?.seenAt ?? null,
     completeThrough: s.window?.end ?? "", unavailable: accounts.get(s.accountId)?.last_error || null,
-    points: s.days.map(p => ({ day: p.day, value: p.pageviews })) }));
+    points: s.days.map(p => ({ day: p.day, value: p.pageviews })) });
+  return [
+    ...doc.websites.filter(s => accounts.has(s.accountId) && !(s.window && s.window.pageviews === null)).map(s => line(s, "pageviews", "views", "pageviews")),
+    ...doc.apps.filter(s => s.kind === "app" && s.window?.pageviews != null && accounts.has(s.accountId)).map(s => line(s, "custom", "screens", "screens")),
+  ];
 }
 export async function userSeries(): Promise<MetricSeries[]> {
   const doc = await (await userRoutes.request("/?days=90")).json() as { products: { accountId: number; product: string; reachable: boolean | null; lastFetchedAt: string | null; partialList: boolean; firstSignupAt: string | null; shape: string | null; venture: { id: string } | null; days: { day: string; signups: number | null; total: number | null }[] }[] };

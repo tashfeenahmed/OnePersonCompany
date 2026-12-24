@@ -23,7 +23,7 @@ export const SKILLS: Skill[] = [
   {
     id: "segments",
     title: "Web audience segments, and the bot heuristics beside them",
-    plugins: ["umami"],
+    plugins: ["umami", "openpanel"],
     about:
       "Per website: the country, device, browser, operating system, language, screen and referrer " +
       "distributions over 30 complete days and over the last 7, with the 7 before those as the " +
@@ -31,6 +31,7 @@ export const SKILLS: Skill[] = [
       "sitting beside the raw one. Shares, changes and the adjusted figure are all computed on the " +
       "read. Websites are read on a rotation, so a site's rows carry the hour they were read.",
     rules: [
+      "`source` NAMES THE PRODUCT THAT COUNTED THE SITE. An OpenPanel site's rows count SESSIONS (`counts: \"sessions\"`), have no language or screen, and get no bot adjustment. Never compare its shares with an Umami site's as though both counted visitors.",
       "`raw` IS WHAT UMAMI COUNTED AND `adjusted` IS A HEURISTIC'S OPINION. Quote the raw figure by default; quote an adjusted one only with the heuristic id, the excluded population and the date it was first seen. Nothing stored on this box has ever been reduced.",
       "THE ADJUSTED FIGURE SUBTRACTS THE LARGEST SINGLE FINDING, never the sum of them: the excluded populations overlap by an amount this API cannot measure. It is a floor on the reduction, not the reduction.",
       "A SHARE IS OF THE DIMENSION'S OWN ROWS, not of the site's visitors. `unattributed` is the gap — sessions Umami had no value for — and a share must never be restated as a share of the site.",
@@ -39,7 +40,7 @@ export const SKILLS: Skill[] = [
       "A FINDING IS NOT A VERDICT. Every heuristic publishes how it can be wrong, and `flat-single-view` excludes nothing at all by design.",
       "DAYS ARE THE UMAMI INSTANCE'S DAYS in its own timezone, which this box does not know. Never join one to a dated figure from another integration.",
       "`readAt: null` on a website means it has not had its turn in the rotation yet. That is not a site with no traffic.",
-      "THIS SKILL IS THE BREAKDOWN, NOT THE HEADLINE. The site's own pageviews, visitors, visits, bounces and daily line are the `umami` skill's answer on the same plugin; this one answers who that traffic was. The two used to read two window tables on two clocks and disagree about the same site over the same 30 days — they now read one window row through one accessor, and the raw figures here are that same row.",
+      "THIS SKILL IS THE BREAKDOWN, NOT THE HEADLINE. The site's own pageviews, visitors, visits, bounces and daily line are the `traffic` skill's answer; this one answers who that traffic was. The two used to read two window tables on two clocks and disagree about the same site over the same 30 days — they now read one window row through one accessor, and the raw figures here are that same row.",
     ],
     views: [
       {
@@ -60,7 +61,7 @@ export const SKILLS: Skill[] = [
             type: "string",
             required: true,
             in: "path",
-            about: "The Umami website id, from the default view.",
+            about: "The website id, from the default view.",
             exampled: true,
           },
           {
@@ -87,7 +88,7 @@ export const SKILLS: Skill[] = [
        than an error. */
     id: "webevents",
     title: "Web events — participants, occurrences and the numbers they carried",
-    plugins: ["umami"],
+    plugins: ["umami", "openpanel"],
     about:
       "Per website over 30 complete days: every custom event with its occurrence count AND its " +
       "participant count read from a different endpoint, plus each event's properties — the exact " +
@@ -95,6 +96,7 @@ export const SKILLS: Skill[] = [
       "per-venture view of the conversion events the owner named, shaped as inputs to conversion " +
       "work rather than as a funnel.",
     rules: [
+      "ON AN OPENPANEL SITE a participant is a session that went on to fire the event within a day, and event properties are not collected: an empty `properties` there means not collected, not absent.",
       "OCCURRENCES AND PARTICIPANTS ARE TWO DIFFERENT COUNTS FROM TWO DIFFERENT ENDPOINTS. Never report an occurrence count as a number of people: on the connected instance one event fired 6,000 times in 4,500 sessions.",
       "A PARTICIPANT IS A SESSION IDENTITY, NOT A PERSON. Umami hashes the site, the address and the user agent: one person on a phone and a laptop is two sessions, and one office behind one address may be one.",
       "`participants: null` WITH A `participantsError` MEANS NOT MEASURED. It is not nought and it is not the occurrence count. Events past the per-site detail limit deliberately carry one.",
@@ -115,7 +117,7 @@ export const SKILLS: Skill[] = [
             name: "website",
             type: "string",
             required: false,
-            about: "One Umami website id. Omitted, every collected website is returned.",
+            about: "One website id. Omitted, every collected website is returned.",
           },
         ],
       },
@@ -145,7 +147,7 @@ export const SKILLS: Skill[] = [
   {
     id: "attribution",
     title: "Campaign to site to venture — a blended efficiency view, not ROAS",
-    plugins: ["meta", "umami"],
+    plugins: ["meta", "umami", "openpanel"],
     about:
       "Which advertising campaigns belong to which business, and what that mapping makes joinable: " +
       "ad spend, impressions and clicks summed by campaign id; the site traffic that arrived " +

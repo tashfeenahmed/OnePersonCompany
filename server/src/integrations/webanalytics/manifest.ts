@@ -66,7 +66,7 @@ import { due, markClock } from "./store.ts";
  */
 function refreshConnected() {
   try {
-    const live = ["umami", "meta"].some((id) => accountRows(id).some((a) => a.connected === 1));
+    const live = ["umami", "openpanel", "meta"].some((id) => accountRows(id).some((a) => a.connected === 1));
     upsertPlugin(PLUGIN, live, null);
   } catch {
     /* Never throws: onStart must not, and a plugin row that failed to update
@@ -110,6 +110,9 @@ async function collect(): Promise<CollectResult> {
        accounts. */
     const hasUmami = accountRows("umami").some((a) => a.connected === 1);
     const hasMeta = accountRows("meta").some((a) => a.connected === 1);
+    /* OpenPanel's own collector writes this half's rows for its sites, so an
+       install that has it and no Umami is complete and not missing one. */
+    const hasPanel = accountRows("openpanel").some((a) => a.connected === 1);
 
     let web: Awaited<ReturnType<typeof collectWebAnalytics>> = {
       ok: true,
@@ -160,11 +163,12 @@ async function collect(): Promise<CollectResult> {
        account at all is a failure and says which credential is missing; a pass
        where either half did its work is a success carrying the other's
        warnings. */
-    ok = (hasUmami && web.ok && !webThrew) || (hasMeta && adsOk);
+    ok = (hasUmami && web.ok && !webThrew) || (hasMeta && adsOk) || (hasPanel && !hasUmami && !hasMeta);
     const warnings = [...web.warnings, ...adsWarnings];
-    if (!hasUmami && !hasMeta)
+    if (hasPanel && !hasUmami) note = "OpenPanel sites are read by the OpenPanel collector";
+    else if (!hasUmami && !hasMeta)
       warnings.push(
-        "Neither a Umami nor a Meta account is connected, so there is nothing for this area to read.",
+        "No Umami, OpenPanel or Meta account is connected, so there is nothing for this area to read.",
       );
     else if (!hasUmami)
       warnings.push(
@@ -174,7 +178,7 @@ async function collect(): Promise<CollectResult> {
       warnings.push(
         "No Meta account is connected, so the ad-level half read nothing. The Umami half is unaffected.",
       );
-    note = [web.note, adsNote].filter(Boolean).join(" · ") || null;
+    note = [note, web.note, adsNote].filter(Boolean).join(" · ") || null;
     error = boundedError(warnings);
   } catch (err) {
     /* Nothing above should reach here; if it does the row still closes. */
@@ -195,7 +199,7 @@ export const manifest: IntegrationManifest = {
         sitesPerPass: {
           label: "Websites per collection pass",
           hint:
-            `How many of your Umami websites are read IN FULL on one pass. A full read is about ` +
+            `How many of your Umami websites are read IN FULL on one pass (OpenPanel's projects are read by its own collector). A full read is about ` +
             `fifty requests to your own analytics server — seven dimensions over three windows, ` +
             `the query strings, the event list and two more requests per event name — so this is ` +
             `a decision about that server's load rather than about this box. Each website has its ` +
@@ -208,9 +212,9 @@ export const manifest: IntegrationManifest = {
         conversions: {
           label: "Conversion events",
           hint:
-            "One line per business: `venture-slug = event-name, event-name`. NOTHING IN UMAMI " +
+            "One line per business: `venture-slug = event-name, event-name`. NOTHING IN YOUR ANALYTICS " +
             "SAYS WHICH EVENT MATTERS — `signup-completed` and `signup-viewed` are the same kind " +
-            "of row to it — so this is the only place that decision exists. The order you type is " +
+            "of row there — so this is the only place that decision exists. The order you type is " +
             "the order they are shown in, and it is NOT evidence of an order in which anything " +
             "happened: each step is an independent count of the sessions that fired that event, " +
             "and the document says so rather than drawing a funnel.",
@@ -232,7 +236,7 @@ export const manifest: IntegrationManifest = {
           label: "Event property units",
           hint:
             "One line per property: `event-name.property-name = unit`. A property called " +
-            "`revenue` might be cents, dollars or credits and nothing in the Umami API says " +
+            "`revenue` might be cents, dollars or credits and nothing in the API says " +
             "which, so a property with no line here is published with the unit stated as unknown " +
             "— never as a currency somebody guessed.",
           ph: "payment-completed.revenue = USD\naudit-completed.seconds = seconds",

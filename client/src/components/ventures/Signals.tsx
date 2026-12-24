@@ -1,0 +1,175 @@
+import { Link } from "react-router-dom";
+import { Sparkline } from "@/components/charts";
+import { ago, count, duration, pct } from "@/components/integrations/format";
+import { Note, Tiles } from "@/components/integrations/Panel";
+import { useApi } from "@/hooks/useApi";
+import { reports, type UmamiWebsite } from "@/lib/api/reports";
+
+/**
+ * ONE VENTURE'S TRAFFIC AND ERRORS, at a glance.
+ *
+ * Its websites, then its app and server projects on lines of their own, then
+ * its errors added over every linked project with the split under them. The
+ * visitors are never added: not across sites, and not a site's to an app's.
+ *
+ * NOT MEASURED IS A SENTENCE, with where to fix it. A nought here would read
+ * as a product nobody visits, or one that never fails.
+ */
+const NAMES = { umami: "Umami", openpanel: "OpenPanel" } as const;
+const nameOf = (s: UmamiWebsite) => NAMES[s.source ?? "umami"];
+
+/** "+12%", or nothing where there is no earlier window to compare. */
+const change = (n: number | null | undefined) =>
+  n === null || n === undefined ? "" : `, ${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}%`;
+
+function Missing({ slug, children }: { slug: string; children: React.ReactNode }) {
+  return (
+    <p className="text-muted-foreground text-[13.5px]">
+      {children}{" "}
+      <Link to={`/ventures/${slug}/connections`} className="text-foreground underline underline-offset-2">
+        Open connections
+      </Link>
+    </p>
+  );
+}
+
+const Caption = ({ children }: { children: React.ReactNode }) => (
+  <div className="mb-2 text-[13px]">{children}</div>
+);
+const Muted = ({ children }: { children: React.ReactNode }) => (
+  <span className="text-muted-foreground">{children}</span>
+);
+
+export function Signals({ slug }: { slug: string }) {
+  const traffic = useApi(() => reports.ventureTraffic(slug), [slug]);
+  const errors = useApi(() => reports.ventureErrors(slug), [slug]);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        {traffic.error && <p className="text-destructive text-[13.5px]">{traffic.error}</p>}
+        {traffic.data?.why && <Missing slug={slug}>{traffic.data.why}</Missing>}
+        {traffic.data?.websites.map((s) => <Website key={`${s.accountId}:${s.entity}`} site={s} />)}
+        {traffic.data?.unmeasured.map((p) => (
+          <p key={p.entity} className="text-muted-foreground mb-2 text-[13.5px]">
+            {p.domain ?? p.name} is not measured by OpenPanel. {p.why}
+          </p>
+        ))}
+        {!!traffic.data?.apps.length && (
+          <div className="flex flex-col gap-1.5">
+            {traffic.data.apps.map((a) => (
+              <div
+                key={`${a.accountId}:${a.entity}`}
+                className="bg-card flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-[14px] px-3.5 py-2.5 text-[13.5px]"
+              >
+                <span>{a.name}</span>
+                <Muted>{a.kind ?? "kind not said"}, {nameOf(a)}</Muted>
+                <span className="ml-auto tabular-nums">
+                  {a.window
+                    ? `${count(a.window.visitors)} visitors${a.window.pageviews === null ? " " : `, ${count(a.window.pageviews)} ${a.kind === "app" ? "screens" : "views"} `}in ${a.window.days} days`
+                    : a.missing ? "Not measured" : "Not measured yet"}
+                </span>
+                {a.missing && <span className="text-muted-foreground w-full text-[12.5px]">{a.missing}</span>}
+              </div>
+            ))}
+            <Note>Apps and servers are not website traffic, and are not added to it.</Note>
+          </div>
+        )}
+        {!!traffic.data?.replaced.length && (
+          <Note>
+            {traffic.data.replaced.map((r) => r.domain ?? r.name ?? r.entity).join(", ")} is also in Umami. OpenPanel’s
+            figure is used, and the two are not added.
+          </Note>
+        )}
+      </div>
+
+      <div>
+        {errors.error && <p className="text-destructive text-[13.5px]">{errors.error}</p>}
+        {errors.data && !errors.data.errors && <Missing slug={slug}>{errors.data.why}</Missing>}
+        {errors.data?.errors && <Errors group={errors.data.errors} />}
+      </div>
+    </div>
+  );
+}
+
+function Website({ site }: { site: UmamiWebsite }) {
+  const w = site.window;
+  return (
+    <div className="mb-1">
+      <Caption>
+        {site.domain ?? site.name} <Muted>counted by {nameOf(site)}{w ? `, last ${w.days} complete days` : ""}</Muted>
+      </Caption>
+      {w ? (
+        <Tiles
+          className="mb-2"
+          items={[
+            { v: count(w.visitors), k: `visitors${change(site.deltas?.visitors)}` },
+            { v: count(w.pageviews), k: `page views${change(site.deltas?.pageviews)}` },
+            { v: pct(w.bounceRate === null ? null : w.bounceRate / 100), k: "bounce rate" },
+            { v: duration(w.avgVisitSeconds), k: "average visit" },
+          ]}
+        />
+      ) : (
+        <p className="text-muted-foreground text-[13.5px]">Not measured yet.</p>
+      )}
+      {w && site.missing && <Note>{site.missing}</Note>}
+      {w && site.measuredFrom && w.start && site.measuredFrom > w.start && (
+        <Note>Measured since {site.measuredFrom}, so this covers fewer than {w.days} days.</Note>
+      )}
+    </div>
+  );
+}
+
+function Errors({ group }: { group: NonNullable<Awaited<ReturnType<typeof reports.ventureErrors>>["errors"]> }) {
+  const reporting = group.projects.filter((p) => p.reporting);
+  if (!reporting.length)
+    return (
+      <p className="text-muted-foreground text-[13.5px]">
+        {group.projects.map((p) => p.name).join(", ")} has never sent an error to GlitchTip, so nothing is known yet.
+      </p>
+    );
+  return (
+    <>
+      <Caption>
+        Errors <Muted>counted by GlitchTip</Muted>
+      </Caption>
+      <Tiles
+        className="mb-2"
+        items={[
+          { v: `${count(group.open)}${group.openCapped ? "+" : ""}`, k: "open errors" },
+          { v: count(group.newLastWeek), k: "new in 7 days" },
+          { v: count(group.eventsWeek), k: `times seen in 7 days${change(group.changePct)}` },
+        ]}
+      />
+      {group.days.length > 1 && (
+        <div className="bg-card mb-2 rounded-[14px] px-3.5 py-2.5" title="Error events per day">
+          <span className="text-muted-foreground text-[12.5px]">Errors per day, {group.days.length} days</span>
+          <Sparkline series={group.days.map((d) => d.errors)} at={group.days.map((d) => `${d.day}T00:00:00Z`)} unit="count" />
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5">
+        {group.issues.slice(0, 6).map((i) => (
+          <a
+            key={i.id}
+            href={i.link}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="bg-card hover:bg-accent block rounded-[14px] px-3.5 py-2.5 transition-colors"
+          >
+            {/* The title is text from outside, and is only ever text here. */}
+            <div className="truncate text-[13.5px]">{i.title}</div>
+            <div className="text-muted-foreground mt-0.5 text-[12.5px]">
+              {i.level}, {i.projectName}, seen {count(i.events)} times, first {ago(i.firstSeen)}, last {ago(i.lastSeen)}
+            </div>
+          </a>
+        ))}
+      </div>
+      <Note>
+        {group.projects
+          .map((p) => (p.reporting ? `${p.name}: ${count(p.open)} open` : `${p.name}: never reported`))
+          .join(". ")}
+        .
+      </Note>
+    </>
+  );
+}

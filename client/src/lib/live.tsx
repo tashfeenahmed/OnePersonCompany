@@ -46,6 +46,7 @@ import {
   type PypiReport,
   type RunsReport,
   type LlmReport,
+  type ErrorReport,
   type UmamiReport,
   type UptimeReport,
 } from "@/lib/api/reports";
@@ -159,7 +160,10 @@ export type LiveData = {
     disagree about a box behind a broken proxy, and that disagreement is the
     finding rather than a conflict for a type to smooth over.
   */
-  /** Umami: the websites, their last thirty complete days, the daily line and
+  /** GlitchTip: open issues and errors per day, per project and venture. */
+  errors: ErrorReport | null;
+  /** Website traffic from Umami and OpenPanel, one source per site, under the
+   *  name of the first of them: the websites, their last thirty complete days, the daily line and
    *  the truncated rankings. There is no portfolio visitor count in here and
    *  there cannot be one. */
   umami: UmamiReport | null;
@@ -338,6 +342,7 @@ const LiveContext = createContext<LiveData>({
   meta: null,
   demand: null,
   mail: null,
+  errors: null,
   umami: null,
   calendar: null,
   pypi: null,
@@ -428,6 +433,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [meta, setMeta] = useState<MetaReport | null>(null);
   const [demand, setDemand] = useState<DemandReport | null>(null);
   const [mail, setMail] = useState<MailReport | null>(null);
+  const [errors, setErrors] = useState<ErrorReport | null>(null);
   const [umami, setUmami] = useState<UmamiReport | null>(null);
   const [calendar, setCalendar] = useState<CalendarReport | null>(null);
   const [pypi, setPypi] = useState<PypiReport | null>(null);
@@ -495,6 +501,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let needsMeta = false;
     let needsDemand = false;
     let needsMail = false;
+    let needsErrors = false;
     let needsUmami = false;
     let needsCalendar = false;
     let needsPypi = false;
@@ -545,6 +552,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       if (w.live?.meta) needsMeta = true;
       if (w.live?.demand) needsDemand = true;
       if (w.live?.mail) needsMail = true;
+      if (w.live?.errors) needsErrors = true;
       if (w.live?.umami) needsUmami = true;
       if (w.live?.calendar) needsCalendar = true;
       if (w.live?.pypi) needsPypi = true;
@@ -596,6 +604,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       needsMeta,
       needsDemand,
       needsMail,
+      needsErrors,
       needsUmami,
       needsCalendar,
       needsPypi,
@@ -658,6 +667,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       setMeta(null);
       setDemand(null);
       setMail(null);
+      setErrors(null);
       setUmami(null);
       setCalendar(null);
       setPypi(null);
@@ -699,6 +709,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       meta: () => setMeta(null),
       demand: () => setDemand(null),
       mail: () => setMail(null),
+      errors: () => setErrors(null),
       umami: () => setUmami(null),
       calendar: () => setCalendar(null),
       pypi: () => setPypi(null),
@@ -970,13 +981,17 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         fleet are asked in hours and keep their day.
       */
       tryFetch(
-        connected.has("umami") && wanted.needsUmami,
+        connected.has("glitchtip") && wanted.needsErrors,
+        () => reports.errors(),
+        setErrors, "errors");
+      tryFetch(
+        (connected.has("umami") || connected.has("openpanel")) && wanted.needsUmami,
         /* TWICE THE SPAN, so every per-site change on the Analytics board has
            the window before it to compare with. The builders cut the line
            back to the picker's span; "all" is the collector's ninety. Two
            days over, because the route counts back from today and today is
            not complete. */
-        () => reports.umami(daysFor(selected === "all" ? "all" : selected * 2 + 2, 90)),
+        () => reports.traffic(daysFor(selected === "all" ? "all" : selected * 2 + 2, 90)),
         setUmami, "umami");
       tryFetch(
         connected.has("calendar") && wanted.needsCalendar,
@@ -1121,7 +1136,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         area ingests sixty days at most; a wider ask is answered over sixty and
         every card built from it captions the span the route actually returned.
 
-        THE SECOND IS GATED ON UMAMI because it reads Umami's own rows — the
+        THE SECOND IS GATED ON UMAMI OR OPENPANEL because it reads their rows — the
         segments are a second cut of the same sessions, taken by a rotation of
         its own. Its route cuts at SEVEN OR THIRTY DAYS and nothing else (the
         bot heuristics are calibrated to those two), so ninety and "all" are
@@ -1152,7 +1167,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         "tiktok",
       );
       tryFetch(
-        connected.has("umami") && wanted.needsWebAnalytics,
+        (connected.has("umami") || connected.has("openpanel")) && wanted.needsWebAnalytics,
         () => webanalyticsboard.docs(selected === 7 ? 7 : 30),
         setWebAnalytics,
         "webAnalytics",
@@ -1217,6 +1232,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         meta,
         demand,
         mail,
+        errors,
         umami,
         calendar,
         pypi,
@@ -1272,6 +1288,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       meta,
       demand,
       mail,
+      errors,
       umami,
       calendar,
       pypi,
@@ -1329,6 +1346,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     meta,
     demand,
     mail,
+    errors,
     umami,
     calendar,
     pypi,
@@ -1612,6 +1630,8 @@ export function collectedAt(src: string, live: LiveData): string | null {
       document's own timestamp would read "just now" over numbers collected six
       hours ago. What each case returns is when the SOURCE was last read.
     */
+    case "glitchtip":
+      return live.errors?.projects.map((p) => p.seenAt).sort().at(-1) ?? null;
     case "umami":
       /* The newest reading across the websites: they are read in one pass, so
          this is one clock rather than an average of several. */

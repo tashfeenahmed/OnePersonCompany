@@ -36,7 +36,7 @@
 import { Hono } from "hono";
 import { ventureRow, ventureRows } from "../../db.ts";
 import { isMonth } from "../../shared/money.ts";
-import { umamiWebsites } from "../analytics/store.ts";
+import { chosenSites, linkedSites, type SiteRef } from "../analytics/traffic.ts";
 import * as umami from "../analytics/umami.ts";
 import * as meta from "../../providers/meta.ts";
 import { overviewOf, segmentsFor } from "./segments.ts";
@@ -45,7 +45,6 @@ import {
   blended,
   conversionSteps,
   joinFor,
-  linkedUmamiSites,
   suggestions,
   CONVERSION_WINDOW_DAYS,
   type CampaignSuggestion,
@@ -67,6 +66,10 @@ import { unitFor, SITE_EVERY_HOURS } from "./settings.ts";
 
 export const webAnalyticsRoutes = new Hono();
 
+/** When a site's deep rows were read. The two products have a clock each. */
+const readAtOf = (s: SiteRef) =>
+  clockAt(s.source === "openpanel" ? "openpanel-detail" : "web-site", `${s.account_id}:${s.website_id}`);
+
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /* ------------------------------------------------------------------ sites */
@@ -80,10 +83,12 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  * distribution look current.
  */
 webAnalyticsRoutes.get("/sites", (c) => {
-  const sites = umamiWebsites();
-  const rows = sites.map((s) => {
-    const readAt = clockAt("web-site", `${s.account_id}:${s.website_id}`);
+  const chosen = chosenSites();
+  const owned = ventureRows().map((v) => ({ v, sites: linkedSites(v.id, chosen).map((x) => x.website_id) }));
+  const rows = chosen.sites.map((s) => {
+    const readAt = readAtOf(s);
     return {
+      source: s.source,
       accountId: s.account_id,
       websiteId: s.website_id,
       name: s.name,
@@ -92,9 +97,9 @@ webAnalyticsRoutes.get("/sites", (c) => {
       staleHours:
         readAt === null ? null : Math.round(((Date.now() - Date.parse(readAt)) / 3_600_000) * 10) / 10,
       events: eventsOf(s.website_id, 30).length,
-      ventures: ventureRows()
-        .filter((v) => linkedUmamiSites(v.id).includes(s.website_id))
-        .map((v) => ({ id: v.id, slug: v.slug, name: v.name })),
+      ventures: owned
+        .filter((o) => o.sites.includes(s.website_id))
+        .map(({ v }) => ({ id: v.id, slug: v.slug, name: v.name })),
     };
   });
   return c.json({
@@ -102,7 +107,7 @@ webAnalyticsRoutes.get("/sites", (c) => {
     everyHours: SITE_EVERY_HOURS,
     sites: rows,
     notes: [
-      `Each website is read in full about every ${SITE_EVERY_HOURS} hours, a few per collection pass — a full read is roughly fifty requests against your own analytics server.`,
+      `Each website is read in full about every ${SITE_EVERY_HOURS} hours, a few per collection pass — a full read is up to fifty requests against your own analytics server.`,
       "`readAt: null` means this site has never had its turn yet, which is not the same as a site with no traffic.",
     ],
   });
@@ -112,19 +117,20 @@ webAnalyticsRoutes.get("/sites", (c) => {
 
 webAnalyticsRoutes.get("/segments/:websiteId", (c) => {
   const websiteId = c.req.param("websiteId");
-  const site = umamiWebsites().find((s) => s.website_id === websiteId);
-  if (!site) return c.json({ error: "No Umami website with that id has been collected." }, 404);
+  const site = chosenSites().sites.find((s) => s.website_id === websiteId);
+  if (!site) return c.json({ error: "No analytics website with that id has been collected." }, 404);
   const days = Number(c.req.query("days") ?? 30) === 7 ? 7 : 30;
   const doc = segmentsFor(websiteId, days);
   return c.json({
     site: { websiteId, name: site.name, domain: site.domain },
     ...doc,
     rules: [
-      "`raw` is what Umami said. `adjusted` is what one named heuristic would take off, and it is published beside the raw figure and never instead of it. Nothing stored on this box has been reduced.",
+      "`source` names the product that counted this site. Umami's audience rows count visitors and OpenPanel's count sessions; `counts` on each block says which, and the two are never on one axis.",
+      "`raw` is what the source said. `adjusted` is what one named heuristic would take off, and it is published beside the raw figure and never instead of it. Nothing stored on this box has been reduced.",
       "The adjusted figure subtracts the LARGEST single finding's population, never the sum of them: the populations overlap by an amount this API cannot measure, so it is a floor on the reduction.",
-      "A share is of the DIMENSION'S own rows, not of the site's visitors. `unattributed` is the gap, which is sessions Umami had no value for.",
+      "A share is of the DIMENSION'S own rows, not of the site's visitors. `unattributed` is the gap, which is sessions the source had no value for.",
       "Visitor figures are de-duplicated over the window they were asked about. Two windows' visitors are not subtractable and the 30-day view therefore offers no week-on-week change.",
-      "Days are the Umami INSTANCE'S days, in its own timezone, which this box does not know.",
+      "Days are the analytics INSTANCE'S days, in its own timezone, which this box does not know.",
     ],
   });
 });
@@ -144,17 +150,17 @@ webAnalyticsRoutes.get("/segments/:websiteId", (c) => {
 webAnalyticsRoutes.get("/overview", (c) => {
   const days = Number(c.req.query("days") ?? 30) === 7 ? 7 : 30;
   const keep = clamp(Number(c.req.query("keep") ?? 25) || 25, 1, 100);
-  const sites = umamiWebsites().map((s) => ({
+  const sites = chosenSites().sites.map((s) => ({
     name: s.name,
     domain: s.domain,
-    readAt: clockAt("web-site", `${s.account_id}:${s.website_id}`),
+    readAt: readAtOf(s),
     ...overviewOf(segmentsFor(s.website_id, days), keep),
   }));
   return c.json({
     windowDays: days,
     sites,
     notes: [
-      "Per website and never summed here: Umami de-duplicates visitors per site, so two sites' country rows added together count site-visitors, not people.",
+      "Per website and never summed here: visitors are de-duplicated per site, so two sites' country rows added together count site-visitors, not people.",
       "Each dimension keeps its largest values; `total` is the whole block's sum and `more` is how many values were left out.",
     ],
   });
@@ -203,13 +209,14 @@ function eventDocument(websiteId: string) {
 
 webAnalyticsRoutes.get("/events", (c) => {
   const websiteId = c.req.query("website");
-  const sites = umamiWebsites().filter((s) => !websiteId || s.website_id === websiteId);
+  const sites = chosenSites().sites.filter((s) => !websiteId || s.website_id === websiteId);
   if (websiteId && !sites.length)
-    return c.json({ error: "No Umami website with that id has been collected." }, 404);
+    return c.json({ error: "No analytics website with that id has been collected." }, 404);
   return c.json({
     windowDays: 30,
     sites: sites.map((s) => ({
       websiteId: s.website_id,
+      source: s.source,
       domain: s.domain,
       name: s.name,
       events: eventDocument(s.website_id),
@@ -220,6 +227,7 @@ webAnalyticsRoutes.get("/events", (c) => {
     },
     rules: [
       "`occurrences` and `participants` are two different counts from two different endpoints. For example, one event can fire 6,000 times in 4,500 sessions; publishing the first as though it were people overstates that step by a third.",
+      "On an OpenPanel site a participant is a session that went on to fire the event within a day, and event properties are not collected.",
       "A PARTICIPANT IS A SESSION IDENTITY, NOT A PERSON. Umami hashes the site, the address and the user agent: one person on two devices is two, one office behind one address may be one.",
       "`participants: null` with a `participantsError` means the figure was not asked for or the endpoint refused. It is not nought and it is not the occurrence count.",
       "A numeric property's sum, mean and range are computed from Umami's complete value list and are exact — unless `truncated` is true, in which case the aggregate is refused rather than published short.",

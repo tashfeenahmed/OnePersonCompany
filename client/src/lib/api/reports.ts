@@ -53,7 +53,17 @@ export type UmamiPrevious = Omit<UmamiWindow, "days" | "start" | "end" | "seenAt
 /** A ranking, never a total: the top twenty of a list Umami truncated. */
 export type UmamiTopRow = { name: string; count: number };
 
+/** Which product counted a website. The document is `/api/traffic`, which
+ *  gives each site one source, so the two are never added. */
+export type TrafficSource = "umami" | "openpanel";
+
 export type UmamiWebsite = {
+  /** Absent on `/api/umami`, where every site is Umami's. */
+  source?: TrafficSource;
+  /** The first day it measured, where the source says. */
+  measuredFrom?: string | null;
+  /** Why some of its figures are not measured, where the source can say. */
+  missing?: string | null;
   accountId: number;
   account: string;
   /** The key `venture_links` points at — the Umami website id. */
@@ -73,7 +83,7 @@ export type UmamiWebsite = {
   } | null;
   /** Days in the INSTANCE's timezone, which this browser does not know. Never
    *  joined to a UTC day from another integration. */
-  days: { day: string; pageviews: number; sessions: number }[];
+  days: { day: string; pageviews: number | null; sessions: number }[];
   top: {
     pages: UmamiTopRow[];
     referrers: UmamiTopRow[];
@@ -110,6 +120,89 @@ export type UmamiPortfolio = {
 export type UmamiReport = {
   websites: UmamiWebsite[];
   portfolio: UmamiPortfolio;
+  /** OpenPanel's app and server projects. Never website traffic, never in the
+   *  portfolio. */
+  apps?: TrafficApp[];
+  /** Umami websites that OpenPanel measures instead, and why. */
+  replaced?: { source: TrafficSource; entity: string; name: string | null; domain: string | null; why: string }[];
+  notes: Record<string, string>;
+};
+
+/* -------------------------------------------------------------- openpanel */
+
+export type OpenPanelKind = "web" | "app" | "server";
+export type TrafficApp = UmamiWebsite & {
+  kind: OpenPanelKind | null;
+  error: string | null;
+  /** Why it has no window, or a null in it, although it is installed. */
+  missing: string | null;
+};
+export type OpenPanelReport = {
+  projects: (TrafficApp & { ventures: { id: string; slug: string; name: string }[] })[];
+  portfolio: UmamiPortfolio;
+  summary: { projects: number; web: number; app: number; server: number; unknown: number; failing: number };
+  notes: Record<string, string>;
+};
+export type VentureTraffic = {
+  venture: { id: string; slug: string; name: string };
+  websites: UmamiWebsite[];
+  apps: TrafficApp[];
+  /** Linked web projects with nothing to count yet, and why. */
+  unmeasured: { entity: string; name: string; domain: string | null; why: string }[];
+  replaced: NonNullable<UmamiReport["replaced"]>;
+  why: string | null;
+};
+
+/* -------------------------------------------------------------- glitchtip */
+
+/** Titles and culprits are text from outside: drawn as text, never as markup. */
+export type ErrorIssue = {
+  id: string;
+  project: string;
+  projectName: string;
+  shortId: string | null;
+  title: string;
+  culprit: string | null;
+  level: string;
+  events: number | null;
+  firstSeen: string;
+  lastSeen: string;
+  link: string;
+};
+/** Null is not measured, never none. */
+export type ErrorTotals = {
+  open: number | null;
+  openCapped: boolean;
+  newLastDay: number | null;
+  newLastWeek: number | null;
+  eventsWeek: number | null;
+  eventsPrevious: number | null;
+  changePct: number | null;
+};
+export type ErrorProject = ErrorTotals & {
+  accountId: number;
+  entity: string;
+  name: string;
+  platform: string | null;
+  reporting: boolean;
+  error: string | null;
+  link: string;
+  seenAt: string;
+};
+export type ErrorGroup = ErrorTotals & {
+  justAppeared: number;
+  levels: { level: string; open: number }[];
+  days: { day: string; errors: number }[];
+  issues: ErrorIssue[];
+};
+export type VentureErrors = ErrorGroup & {
+  venture: { id: string; slug: string; name: string };
+  projects: ErrorProject[];
+};
+export type ErrorReport = {
+  summary: ErrorGroup & { projects: number; reporting: number; failing: number };
+  projects: (ErrorProject & { ventures?: { id: string; slug: string; name: string }[] })[];
+  byVenture: Record<string, VentureErrors>;
   notes: Record<string, string>;
 };
 
@@ -967,6 +1060,14 @@ export const reports = {
   llm: (days = 30) => call<LlmReport>(`/llm?days=${days}`),
   /** The last 30 complete days per website, plus up to `days` of daily line. */
   umami: (days = 90) => call<UmamiReport>(`/umami?days=${days}`),
+  /** The same document over Umami and OpenPanel, one source per site. This is
+   *  what every traffic card reads. */
+  traffic: (days = 90) => call<UmamiReport>(`/traffic?days=${days}`),
+  ventureTraffic: (slug: string) => call<VentureTraffic>(`/traffic/ventures/${encodeURIComponent(slug)}`),
+  openpanel: () => call<OpenPanelReport>("/openpanel"),
+  errors: () => call<ErrorReport>("/glitchtip"),
+  ventureErrors: (slug: string) =>
+    call<{ errors: VentureErrors | null; why: string | null }>(`/glitchtip/ventures/${encodeURIComponent(slug)}`),
   /** Today and the next `days`. The collector holds 7 back and 21 ahead. */
   /** `from` moves the days array off today — the calendar page pages
    *  backwards, the widgets never do. The route clamps it to the collected

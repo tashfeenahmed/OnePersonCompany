@@ -3937,8 +3937,8 @@ measurements wearing one word.
 51 experiments in seven funnel stages — hypothesis, the one change that would
 settle it, how to measure it in figures the owner already has, and roughly what
 it costs — hung off the stage that measurably leaks. The stage is read from the
-product endpoint's own funnel counters where one is connected, else from Umami's
-named events and Stripe subscriptions whose PRODUCT NAME contains the venture's
+product endpoint's own funnel counters where one is connected, else from the named
+events Umami or OpenPanel recorded and Stripe subscriptions whose PRODUCT NAME contains the venture's
 name, else it is not claimed at all and the owner is asked. Counters are never
 summed within a stage (a site firing `checkout-started` and `checkout-requested`
 has two names for one step), a negative event like `subscription-ended` is not a
@@ -5093,10 +5093,10 @@ the whole delivery and the answer says so.
 
 ### The synthesis pass
 
-For one venture it builds an EVIDENCE PACKET of seven sections — revenue,
-traffic, alerts, tasks, goals, memory, runs — each either a measured figure with
+For one venture it builds an EVIDENCE PACKET of eight sections — revenue,
+traffic, errors, alerts, tasks, goals, memory, runs — each either a measured figure with
 its window stated, or `null` with the reason. Nothing is hard-coded to a
-business: which Stripe products and which Umami website belong to a venture is
+business: which Stripe products and which analytics website belong to a venture is
 read from `venture_links`, so a venture with no links gets nulls and a sentence
 naming the link that would fix it.
 
@@ -5106,9 +5106,13 @@ naming the link that would fix it.
   subscriptions that started or stopped and cannot see a price that changed; the
   packet says so. Dollars only — the collector normalised each plan once and
   nothing here converts a second time.
-- **traffic** — the linked Umami websites' own window against the window
-  immediately before it, read over the loopback so the "visitors do not add"
-  rule has one author.
+- **traffic** — the linked websites' window against the window immediately
+  before it, from OpenPanel or Umami and never both, each naming its source; app
+  and server projects are listed apart. Read over the loopback so the "visitors
+  do not add" rule and that choice have one author.
+- **errors** — open issues, new ones this week and error events against the week
+  before, over the linked GlitchTip projects, with the split. Titles are quoted
+  as untrusted text.
 - **alerts** — open trips and unreadable readings in the last 7 days for rules
   that name this venture. `null` when no rule names it: nothing is being watched.
 - **tasks** — the venture's open board cards. An EMPTY board is measured, not
@@ -6276,7 +6280,9 @@ that has reference pictures.
 twenties; `/api/meta` publishes an ad account's window and its campaigns. Both
 are correct and neither can answer the question that follows the headline. This
 area is that question, in four parts, and it adds no credential of its own — it
-reads the ones the Umami and Meta plugins already hold.
+reads the ones the Umami, OpenPanel and Meta plugins already hold. (OpenPanel's
+own collector writes these tables for its web projects, counted in SESSIONS; the
+bot heuristics below were made on Umami's data and are not run on them.)
 
 **It is its own plugin id for three reasons, each of which is a trap this
 codebase has already fallen into.** Collectors merge by plugin id, so an entry
@@ -6286,7 +6292,7 @@ money. Settings merge by plugin id too. And the rotation needs a switch of its
 own: a full read of one website is about fifty requests against somebody's own
 analytics server, so the number of sites read per pass is a decision the owner
 makes rather than a consequence of how many sites they have. `connected` means
-"a Umami or a Meta account exists", derived on start and after every save.
+"a Umami, OpenPanel or Meta account exists", derived on start and after every save.
 
 **What the Umami HTTP API actually answers**, probed live on 2026-09-06 against
 a self-hosted 2.x instance, because none of it is documented in one place and
@@ -6391,6 +6397,91 @@ Routes: `/api/webanalytics/sites`, `/segments/:websiteId`, `/events`,
 `campaign-attribution`, `ad-creatives`). Page: SEO & growth → Web, with tabs
 Segments · Events · Campaigns · Creatives and a bot-diagnostics toggle that
 shows raw and adjusted together.
+
+## OpenPanel, and website traffic with one source per site
+
+**What to create there.** A client under Settings, API Clients. `root` covers the
+organisation, so one connection reads every project; `read` is one project, so
+add a connection per project; `write` is the tracking client and cannot read. A
+root client could also change things, and this box only ever sends GET. The
+address is the API's: `https://api.openpanel.dev`, or usually
+`https://your-host/api` when self-hosted. The path is kept.
+
+**One product usually has several projects**, and only some are websites. Each
+is `web`, `app` or `server`, read from its type, then its domain, then the last
+word of its name. Only `web` counts as website traffic. An app's or a server's
+figures are shown beside it and are never added.
+
+**`GET /api/traffic` is what every traffic card, alert, proposal and skill
+reads.** It lists Umami's websites and OpenPanel's web projects with one source
+per site. Once OpenPanel has measured a visit, it is used, and the Umami websites
+of the same venture (or the same hostname) are listed in `replaced` and added to
+nothing. Until then Umami's figure stands. `/api/umami` and `/api/openpanel` still
+report exactly what each product said.
+
+**Bounded.** Three requests per project for the headline every 6 hours, and about
+thirty for the audience, events and journeys every 12, for a dozen projects a
+pass. Three projects at a time, one request per 130 ms (the published limit is
+100 in 10 seconds), one wait on a 429, and nothing new after four minutes. A
+project that fails keeps its error on its own row; three in a row with no answer
+stop the account.
+
+**A zero is checked before it is believed.** OpenPanel counts visitors, sessions
+and views from its sessions, so a project whose events carry none (common on a
+server) answers 0 however much it sends, and an app that never sends
+`screen_view` answers 0 views and a 100% bounce rate. When a figure is 0 the
+project's events are read, in the same pass. Events with no sessions make the whole
+project not measured; no `screen_view` ever makes views and bounce rate not
+measured. `missing` says which. A website that really had nobody still says 0.
+
+**Not measured, because the API does not give it:** screen size, language, total
+time on site, the raw bounce count (computed from the rate), and event
+properties. A window is `null` until the first visit, since the API answers zeros
+for a project nobody has installed. A funnel is measured only when a linked
+venture names two or more conversion events under Integrations, Web analytics.
+
+Routes: `GET /api/traffic`, `/api/traffic/ventures/:key`, `/api/openpanel`,
+`/api/openpanel/projects/:id`. Tables: migrations `500_openpanel` and
+`502_openpanel_missing`.
+
+## Errors: GlitchTip
+
+**What to create there.** An auth token with three scopes: `org:read` (find the
+organisation, and errors per day), `project:read` (the projects) and `event:read`
+(the issues). Nothing else, and none of them can change an issue. Without
+`org:read`, type the organisation slug; errors per day are then not measured.
+
+Open issues are one list per organisation, read every pass. Pages are followed by
+the cursor in the `Link` header and never by the address beside it, which would
+send the token wherever a proxy said.
+
+Errors per day are read every 3 hours, by the hour, and added up here. GlitchTip
+7.0 answers `interval=1d` with the first hour of each day, and leaves out an hour in
+which only other projects had events. The first read of a project is two requests
+for 60 days; after that it is one for the last few days. Those 60 days are the
+baseline: nothing from before the connection raises an alert.
+
+**"New" is first seen in that time and still open.** An issue resolved the same
+day is not in it. A project that has never sent an event is `reporting: false`,
+is in no total, and is not a product without errors.
+
+**A venture's errors are added over its projects**, unlike its visitors, with the
+split shown. A new error raises a seeded alert rule, which clears after three
+hours without another, and a day far above a project's own normal raises one under
+Insights. A quiet day does not.
+
+**Titles, culprits and project names are untrusted text.** Anyone who can make a
+product fail can choose them. They are stripped of control characters, drawn as
+text, and marked as untrusted in the agent's skill and in the proposal prompt.
+
+**Linking.** Projects of both products are suggested to a venture by domain where
+there is one, else by name with the platform word taken off: "Acme Web", "Acme
+Mobile" and "Acme Server" are all Acme. What is left must be the venture's whole
+name. One that only begins the same, or fits two ventures, is shown for review and
+is not part of Accept all.
+
+Routes: `GET /api/glitchtip`, `/api/glitchtip/ventures/:key`. Tables: migrations
+`501_glitchtip` and `503_glitchtip_hourly`.
 
 ## SEO ops: what happened after the work, who is listed where, what the model sees, and what a page is actually painted with
 

@@ -194,7 +194,7 @@ export const BOARD_TEMPLATES: {
   {
     id: "analytics",
     label: "Analytics",
-    note: "Umami visitors, pages, referrers, countries and events",
+    note: "Umami or OpenPanel visitors, pages, referrers, countries and events",
     widgets: [
       { type: "umami.pageviews", w: 1 },
       { type: "analytics.visits", w: 1 },

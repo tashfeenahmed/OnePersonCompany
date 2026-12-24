@@ -137,6 +137,8 @@ export type ServerPlugin = {
 };
 
 export type CollectSummary = {
+  /** What the pass said about itself, where it said anything. */
+  note?: string | null;
   ok: boolean;
   servers: number;
   volumes: number;

@@ -219,7 +219,7 @@ export function replaceDimensions(
   windowDays: number,
   offsetDays: number,
   span: { startDay: string; endDay: string },
-  counts: "visitors" | "views",
+  counts: "visitors" | "views" | "sessions",
   rows: { name: string; count: number }[],
   capped: boolean,
 ) {
@@ -293,6 +293,13 @@ export function writeSiteWindow(row: Omit<SiteWindowRow, "seen_at" | "source">) 
     row.bounces,
     row.totaltime,
     now(),
+  );
+}
+
+/** A window that turned out not to be measured. */
+export function forgetSiteWindow(accountId: number, websiteId: string, windowDays: number, offsetDays: number) {
+  db.prepare("DELETE FROM web_site_windows WHERE account_id = ? AND website_id = ? AND window_days = ? AND offset_days = ?").run(
+    accountId, websiteId, windowDays, offsetDays,
   );
 }
 
