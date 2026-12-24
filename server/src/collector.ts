@@ -33,6 +33,8 @@ import { collectInsights } from "./providers/githubInsights.ts";
 import * as npm from "./providers/npm.ts";
 import {
   configValue,
+  getPlugin,
+  setConfig,
   forgetNpmPackages,
   githubStates,
   githubWindows,
@@ -2790,6 +2792,10 @@ export async function collectMeta(): Promise<SocialSummary> {
  */
 export const DEMAND_EVERY_HOURS = 6;
 
+/** When Reddit's SearXNG fallback last started a batch. Kept in the database,
+ *  so that restarting the API does not start another one. */
+const FALLBACK_AT = "fallback_at";
+
 /**
  * THE WATCH LIST IS ONE LIST WITH THREE DOORS TO IT.
  *
@@ -2921,8 +2927,19 @@ export async function collectReddit(): Promise<DemandSummary> {
       is simply not strung — and the run says so rather than failing.
     */
     const searx = searxng.borrowKey("collect_reddit_fallback");
+    /* ITS CLOCK HOLDS EVEN WHILE PHRASES WAIT. Waiting phrases bypass the clock
+       above, which is right for Reddit's own feed; with that feed gone it would
+       send the whole list to the node all day. */
+    const last = Date.parse(configValue("reddit", FALLBACK_AT) ?? "");
+    const rests = last + DEMAND_EVERY_HOURS * 3_600_000;
+    const restsUntil = searx && Date.now() < rests ? new Date(rests).toISOString() : null;
     const run = await demand.collectReddit(demandOrderedTerms("reddit", terms), {
-      searx,
+      searx: restsUntil ? null : searx,
+      restsUntil,
+      onFallback: () => {
+        if (!getPlugin("reddit")) upsertPlugin("reddit", true, null);
+        setConfig("reddit", FALLBACK_AT, new Date().toISOString());
+      },
       reader: "collect_reddit",
     });
 
@@ -2952,6 +2969,15 @@ export async function collectReddit(): Promise<DemandSummary> {
         items: o.items,
         error: o.error,
       });
+
+    /* Reddit refused and the fallback is between batches. Nothing was lost and
+       nothing is new, so this is a quiet run and not a failed one. */
+    if (restsUntil && run.outcomes.every((o) => o.status === "skipped")) {
+      const why = run.outcomes[0]?.error ?? "Reddit did not answer.";
+      finishRun(runId, true, `${run.skipped} phrases waiting · ${why}`);
+      upsertPlugin("reddit", true, why);
+      return { ...EMPTY_DEMAND, ok: true, runId, skipped: true, asked: run.asked, deferred: run.skipped };
+    }
 
     /*
       THE ACCOUNT'S STATE IS ABOUT THE TOKEN AND NOTHING ELSE. A token that
