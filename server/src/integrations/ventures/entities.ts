@@ -51,10 +51,11 @@ import {
   npmPackages,
   resendDomains,
   stripeSubscriptions,
+  ventureRows,
   type VentureRow,
 } from "../../db.ts";
 import { domainHasExpired } from "../../providers/domains.ts";
-import { hostMatch, hostOf } from "../../shared/host.ts";
+import { hostMatch, hostOf, ventureForHost } from "../../shared/host.ts";
 import { PORT } from "../../config.ts";
 import { serviceHeaders } from "../../auth.ts";
 
@@ -68,8 +69,10 @@ export type Entity = {
   host: string | null;
 };
 
-/** An entity plus the sentence saying why this venture might own it. */
-export type Suggestion = Entity & { why: string };
+/** An entity plus the sentence saying why this venture might own it. `review`
+ *  is a match too loose to accept in bulk: it is shown, and linked only by a
+ *  press on that one row. */
+export type Suggestion = Entity & { why: string; review?: true };
 
 /** Which sources were consulted for a listing, and what each one said. The
  *  document ships this so "nothing from Umami" and "Umami was never asked"
@@ -117,6 +120,89 @@ function nameMatch(venture: VentureRow, label: string): boolean {
     if (l === v || l.includes(v)) return true;
   }
   return false;
+}
+
+/**
+ * PROJECTS NAMED AFTER A PRODUCT AND A PLATFORM: "Acme Web", "Acme Mobile",
+ * "Acme Server". OpenPanel and GlitchTip hold one project per platform, only
+ * the website has a domain, and so most of them can be matched by name alone.
+ *
+ * `nameMatch` above is too loose for that. It asks whether one squashed name
+ * CONTAINS the other, which files "Acmely Web" under a venture called Acme,
+ * and refuses every name under five letters. Here the platform words are taken
+ * off the end and what is left must BE the venture's name, which is safe at
+ * any length. A name that only begins with it, word for word, is offered for
+ * review and never accepted in bulk.
+ */
+const PROJECT_PLUGINS = new Map([["openpanel", "OpenPanel"], ["glitchtip", "GlitchTip"]]);
+const PLATFORM_WORDS = new Set([
+  "web", "website", "site", "www", "landing", "frontend", "client", "dashboard", "admin",
+  "mobile", "app", "apps", "ios", "iphone", "ipad", "android", "desktop", "mac", "macos", "windows", "linux",
+  "server", "api", "backend", "worker", "service", "extension",
+  "prod", "production", "staging", "dev",
+]);
+
+const wordsOf = (raw: string | null | undefined): string[] =>
+  String(raw ?? "")
+    .normalize("NFKD")
+    /* Two platform names have a capital in the middle that starts no word. */
+    .replace(/iOS|macOS/g, (w) => ` ${w.toLowerCase()} `)
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** The product's half of a project name. The last word standing is kept, so a
+ *  product called "Desktop" is still called something. */
+function productWords(label: string): string[] {
+  const words = wordsOf(label);
+  while (words.length > 1 && PLATFORM_WORDS.has(words.at(-1)!)) words.pop();
+  return words;
+}
+
+type NameFit = "exact" | "partial" | null;
+
+function projectNameFit(venture: VentureRow, label: string): NameFit {
+  const product = productWords(label);
+  const whole = squash(label);
+  let fit: NameFit = null;
+  for (const candidate of [venture.name, venture.slug]) {
+    const full = squash(candidate);
+    if (!full) continue;
+    if (full === product.join("") || full === whole) return "exact";
+    const name = wordsOf(candidate);
+    const [short, long] = name.length < product.length ? [name, product] : [product, name];
+    if (short.length < long.length && short.join("").length >= MIN_NAME && short.every((w, i) => w === long[i])) fit = "partial";
+  }
+  return fit;
+}
+
+/** Why this project might be the venture's, or null. A project that is
+ *  somebody else's by host or by its whole name is not offered here at all. */
+function projectSuggestion(venture: VentureRow, e: Entity, roster: VentureRow[]): Pick<Suggestion, "why" | "review"> | null {
+  if (e.host && ventureForHost(e.host, roster)) return null;
+  const from = PROJECT_PLUGINS.get(e.plugin);
+  const fit = projectNameFit(venture, e.label);
+  if (!fit) return null;
+  const others = roster.filter((v) => v.id !== venture.id);
+  const twins = others.filter((v) => projectNameFit(v, e.label) === "exact");
+  if (fit === "partial")
+    return twins.length
+      ? null
+      : {
+          why: `${from} calls this “${e.label}”, which only begins like ${venture.name}. Check it, then link it by hand.`,
+          review: true,
+        };
+  return twins.length
+    ? {
+        why: `${from} calls this “${e.label}”, which fits ${venture.name} and ${twins[0]!.name} equally. Link it to the right one by hand.`,
+        review: true,
+      }
+    : {
+        why:
+          `${from} calls this “${e.label}”, which reads as ${venture.name}. ` +
+          `A name is a weaker match than a hostname, so check it before accepting.`,
+      };
 }
 
 /* ------------------------------------------------- the built-in integrations */
@@ -274,6 +360,8 @@ function hostFromBundle(bundle: string | null | undefined): string | null {
  */
 const MANIFEST_PLUGINS = [
   "umami",
+  "openpanel",
+  "glitchtip",
   "pypi",
   "bluesky",
   "tiktok-public",
@@ -403,6 +491,7 @@ export function suggestFor(
   venture: VentureRow,
   entities: Entity[],
   linked: Set<string>,
+  roster: VentureRow[] = ventureRows(),
 ): Suggestion[] {
   const vhost = hostOf(venture.host ?? venture.website);
   const out: Suggestion[] = [];
@@ -420,6 +509,12 @@ export function suggestFor(
         why = `${e.host} is a subdomain of ${vhost}, ${venture.name}'s host.`;
     }
 
+    if (!why && PROJECT_PLUGINS.has(e.plugin)) {
+      const named = projectSuggestion(venture, e, roster);
+      if (named) out.push({ ...e, ...named });
+      continue;
+    }
+
     if (!why && nameMatch(venture, e.label))
       why =
         `${e.plugin} calls this “${e.label}”, which reads as ${venture.name}. ` +
@@ -431,8 +526,9 @@ export function suggestFor(
   /* Host matches first, then by plugin, so the strong evidence is at the top
      of a list somebody is going to accept in bulk. */
   return out.sort((a, b) => {
-    const an = a.why.includes("reads as") ? 1 : 0;
-    const bn = b.why.includes("reads as") ? 1 : 0;
+    const weight = (s: Suggestion) => (s.review ? 2 : s.why.includes("reads as") ? 1 : 0);
+    const an = weight(a);
+    const bn = weight(b);
     return an - bn || a.plugin.localeCompare(b.plugin) || a.entity.localeCompare(b.entity);
   });
 }

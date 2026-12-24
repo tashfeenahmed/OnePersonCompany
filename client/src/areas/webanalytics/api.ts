@@ -112,6 +112,8 @@ export type Adjusted = {
 };
 
 export type Segments = {
+  /** Which product counted it. */
+  source?: "umami" | "openpanel";
   site: { websiteId: string; name: string | null; domain: string | null };
   windowDays: number;
   raw: {

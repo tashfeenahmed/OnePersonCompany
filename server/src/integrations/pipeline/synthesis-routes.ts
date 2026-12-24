@@ -113,7 +113,7 @@ synthesisRoutes.get("/", (c) => {
  *
  * Free — every field comes out of tables this box already holds — and it is
  * the honest answer to "why does this venture never get a proposal": four of
- * the seven sections say NOT MEASURED with the link that would fix it.
+ * the eight sections say NOT MEASURED with the link that would fix it.
  */
 synthesisRoutes.get("/evidence/:key", async (c) => {
   const v = ventureRow(c.req.param("key"));

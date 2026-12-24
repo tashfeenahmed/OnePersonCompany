@@ -70,6 +70,7 @@ function inputsOf(live: LiveData, points: LiveInputs["points"], extra: Pick<Live
     meta: live.meta,
     demand: live.demand,
     mail: live.mail,
+    errors: live.errors,
     umami: live.umami,
     calendar: live.calendar,
     pypi: live.pypi,

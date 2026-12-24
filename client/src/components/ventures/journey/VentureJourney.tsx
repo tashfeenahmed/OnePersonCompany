@@ -29,8 +29,8 @@ const FIELDS: Record<JourneyStage, (keyof JourneyProfile)[]> = {
   launched: ["weeklyFocus", "successMeasure", "reviewDate", "decision"],
 };
 const TOOL_HINTS: Record<BusinessType, string> = {
-  web: "GitHub · Stripe · Umami · Uptime", mobile: "App Store Connect · Google Play · App users",
-  desktop: "GitHub · Stripe · App users", website: "Search Console · Umami · AdSense · Uptime",
+  web: "GitHub · Stripe · Umami or OpenPanel · GlitchTip · Uptime", mobile: "App Store Connect · Google Play · App users",
+  desktop: "GitHub · Stripe · App users", website: "Search Console · Umami or OpenPanel · AdSense · Uptime",
   shop: "Calendar · Gmail · Imported sales & stock metrics", goods: "Stripe · Resend · Imported order & inventory metrics", service: "Calendar · Gmail · Stripe · Product knowledge",
 };
 type Editor = { kind: "profile"; fields: (keyof JourneyProfile)[] } | { kind: "task"; task: JourneyTask } | { kind: "custom" } | { kind: "name"; candidate?: NameCandidate } | { kind: "stage"; target: JourneyStage } | { kind: "review" } | { kind: "history"; id: number };
@@ -38,7 +38,7 @@ function download(name: string, data: unknown) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })), a = document.createElement("a");
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function VentureJourney({ venture, children }: { venture: Venture; children: ReactNode }) {
+export function VentureJourney({ venture, signals, children }: { venture: Venture; signals?: ReactNode; children: ReactNode }) {
   const request = useApi(() => journeyApi.read(venture.id), [venture.id]);
   const { updateVenture, reconcileVentures } = useStore();
   /* THE REFINE CALL. It writes into this page from the server — the plan's
@@ -89,6 +89,7 @@ export function VentureJourney({ venture, children }: { venture: Venture; childr
       <div className="journey-stat"><p className="journey-muted">{stage === "idea" ? "Steps with evidence" : "Target launch"}</p><div className="journey-stat-value">{stage === "idea" ? evidence : profile.launchDate || "Not set"}</div><p className="journey-muted">{stage === "idea" ? "Outcomes and notes you have recorded" : "Your intended date; change it as you learn"}</p></div>
       <div className="journey-stat"><p className="journey-muted">{stage === "idea" ? "Names in consideration" : "Next review"}</p><div className="journey-stat-value">{stage === "idea" ? doc.state.names.filter(n => n.status !== "ruled-out").length : profile.reviewDate || "Not set"}</div><p className="journey-muted">{stage === "idea" ? "Availability checks are recorded manually" : "Review the launch with actual customer feedback"}</p></div>
     </div>}
+    {stage !== "idea" && signals && <section className="mb-6" aria-label="Traffic and errors"><h2 className="font-medium">Traffic and errors</h2><p className="journey-muted mb-4">From your own analytics and error tracker, each figure with the product that counted it.</p>{signals}</section>}
     <div className="journey-grid"><div className="journey-stack">
       <section className="journey-card"><div className="journey-card-header"><h2>{stage === "idea" ? "Start with the problem, then the product." : stage === "pre-launch" ? "The first week, thought through." : "One useful focus for this week."}</h2><button onClick={() => edit({ kind: "profile", fields: FIELDS[stage] })}>Edit plan</button></div><dl className="journey-brief">{FIELDS[stage].map(field => <div key={field}><dt>{PROFILE_FIELDS[field]}</dt><dd>{profile[field] || <button className="text-muted-foreground text-left" onClick={() => edit({ kind: "profile", fields: FIELDS[stage] })}>Add {PROFILE_FIELDS[field].toLowerCase()} <span aria-hidden>↗</span></button>}</dd></div>)}</dl></section>
       {stage === "idea" && <IdeaAlternatives venture={venture} refreshKey={alternativesKey} onCall={() => setCalling(true)} />}

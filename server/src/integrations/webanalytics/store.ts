@@ -219,7 +219,7 @@ export function replaceDimensions(
   windowDays: number,
   offsetDays: number,
   span: { startDay: string; endDay: string },
-  counts: "visitors" | "views",
+  counts: "visitors" | "views" | "sessions",
   rows: { name: string; count: number }[],
   capped: boolean,
 ) {

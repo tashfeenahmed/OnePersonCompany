@@ -240,7 +240,7 @@ export const JOURNEY_TEMPLATES: JourneyTask[] = [
     "title": "Connect analytics and health monitoring",
     "detail": "Define the key activation event and monitor the app’s critical endpoints.",
     "evidenceHint": "Record what you learned, the result, and a link or next decision.",
-    "tool": "Umami / Uptime",
+    "tool": "Umami or OpenPanel / Uptime",
     "group": "Launch essentials",
     "required": false
   },
@@ -262,7 +262,7 @@ export const JOURNEY_TEMPLATES: JourneyTask[] = [
     "title": "Review activation and recurring revenue",
     "detail": "Find friction between sign-up and the first useful outcome.",
     "evidenceHint": "Record what you learned, the result, and a link or next decision.",
-    "tool": "Umami / Stripe",
+    "tool": "Umami or OpenPanel / Stripe",
     "group": "Operating rhythm",
     "required": false
   },
@@ -603,7 +603,7 @@ export const JOURNEY_TEMPLATES: JourneyTask[] = [
     "title": "Connect analytics and uptime checks",
     "detail": "Choose a meaningful conversion and monitor the pages that matter.",
     "evidenceHint": "Record what you learned, the result, and a link or next decision.",
-    "tool": "Umami / Uptime",
+    "tool": "Umami or OpenPanel / Uptime",
     "group": "Launch essentials",
     "required": false
   },
@@ -647,7 +647,7 @@ export const JOURNEY_TEMPLATES: JourneyTask[] = [
     "title": "Review leads, subscriptions or earnings",
     "detail": "Use the outcome you chose rather than pageviews alone.",
     "evidenceHint": "Record what you learned, the result, and a link or next decision.",
-    "tool": "Umami / AdSense",
+    "tool": "Umami or OpenPanel / AdSense",
     "group": "Operating rhythm",
     "required": false
   },

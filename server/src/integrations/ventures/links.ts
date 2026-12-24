@@ -291,7 +291,7 @@ ventureLinkRoutes.post("/:ventureKey", async (c) => {
 });
 
 /**
- * Accept every current suggestion, as `auto`.
+ * Accept every current suggestion, as `auto`, except those marked `review`.
  *
  * The source is `auto` even though the owner pressed the button, because what
  * they approved was A LIST rather than each row: the distinction that matters
@@ -305,7 +305,9 @@ ventureLinkRoutes.post("/:ventureKey/accept-all", async (c) => {
   const links = linksOf(v.id);
   const { entities } = await allEntities();
   const linked = new Set(links.map((l) => `${l.plugin} ${l.entity}`));
-  const suggestions = suggestFor(v, entities, linked);
+  /* The loose ones are not in the bulk: accepting a list is not looking at a
+     row, and these need somebody to look. */
+  const suggestions = suggestFor(v, entities, linked).filter((s) => !s.review);
 
   const ts = now();
   db.exec("BEGIN");

@@ -59,7 +59,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 /** A percentage change, or null when there is nothing to divide by. A jump
  *  from zero is not "+100%" and not "+∞"; it is a start, and the caller is
  *  handed `previous: 0` and told to say so. */
-function delta(current: number | null, previous: number | null): number | null {
+export function delta(current: number | null, previous: number | null): number | null {
   if (current === null || previous === null || previous === 0) return null;
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }
@@ -107,9 +107,11 @@ const shapePrevious = (w: UmamiWindowRow | undefined) =>
       }
     : null;
 
-umamiRoutes.get("/", (c) => {
-  const days = clamp(Number(c.req.query("days") ?? MAX_DAYS) || MAX_DAYS, 1, MAX_DAYS);
+export const daysAsked = (raw: string | undefined) => clamp(Number(raw ?? MAX_DAYS) || MAX_DAYS, 1, MAX_DAYS);
 
+/** Every Umami website with its window, line and rankings. `/api/traffic`
+ *  reads the same function, so the two documents cannot disagree. */
+export function umamiSites(days: number) {
   const labels = new Map(accountRows("umami").map((a) => [a.id, a.label]));
   const sites = umamiWebsites();
   const windows = umamiWindows();
@@ -163,7 +165,7 @@ umamiRoutes.get("/", (c) => {
     };
   };
 
-  const websites = sites.map((s) => {
+  return sites.map((s) => {
     const k = key(s.account_id, s.website_id);
     const w = windowBy.get(k);
     const window = shapeWindow(w);
@@ -201,7 +203,16 @@ umamiRoutes.get("/", (c) => {
       },
     };
   });
+}
 
+export type TrafficSite = ReturnType<typeof umamiSites>[number];
+
+/** The figures that can honestly be added over a set of sites, whichever
+ *  product counted them. `dayRows` is their daily lines. */
+export function portfolioOf(
+  websites: TrafficSite[],
+  dayRows: { day: string; pageviews: number; sessions: number }[],
+) {
   /* THE PORTFOLIO. Two of the five figures add and one of them famously does
      not — see the header. `bounces` and `totaltime` add because both are
      counts of events on one site each; the RATE across sites is computed from
@@ -216,9 +227,23 @@ umamiRoutes.get("/", (c) => {
   const visits = sum((w) => w.window!.visits);
   const bounces = sum((w) => w.window!.bounces);
   const totaltime = sum((w) => w.window!.totaltime);
+  /* A rate's denominator is the visits of the sites that HAVE its numerator.
+     OpenPanel publishes an average visit and no total time, so its seconds
+     here are that average times its visits. */
+  const visitsWith = (has: (w: (typeof websites)[number]) => number | null) =>
+    sum((w) => (has(w) === null ? null : w.window!.visits));
+  const secondsOf = (w: (typeof websites)[number]) => {
+    const { totaltime: total, avgVisitSeconds: avg, visits: n } = w.window!;
+    return total ?? (avg === null || n === null ? null : avg * n);
+  };
+  const only = withWindow.length === 1 ? withWindow[0]!.window : null;
 
   const prevPageviews = sum((w) => w.previous?.pageviews ?? null);
   const prevVisits = sum((w) => w.previous?.visits ?? null);
+  /* A change compares the same sites on both sides. One that was not measured
+     in the window before would otherwise count wholly as growth. */
+  const compared = (pick: "pageviews" | "visits") =>
+    sum((w) => (typeof w.previous?.[pick] === "number" ? w.window![pick] : null));
 
   /* The daily line for the whole portfolio. Pageviews and sessions add across
      sites for the same reason the window figures do; there is no portfolio
@@ -234,52 +259,61 @@ umamiRoutes.get("/", (c) => {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([day, v]) => ({ day, ...v }));
 
+  return {
+    websites: websites.length,
+    answering: withWindow.length,
+    /** The whole portfolio's daily line. Pageviews and sessions add across
+     *  sites for the reason the window figures do; there is no portfolio
+     *  visitors line here either, and for the same reason. */
+    days: portfolioDays,
+    window: {
+      days: WINDOW_DAYS,
+      start: withWindow[0]?.window?.start ?? null,
+      end: withWindow[0]?.window?.end ?? null,
+      pageviews,
+      visits,
+      bounces,
+      totaltime,
+      bounceRate: only ? only.bounceRate : bounceRate(bounces, visitsWith((w) => w.window!.bounces)),
+      avgVisitSeconds: only
+        ? only.avgVisitSeconds
+        : avgVisitSeconds(sum(secondsOf), visitsWith(secondsOf)),
+    },
+    previous: { pageviews: prevPageviews, visits: prevVisits },
+    deltas: {
+      pageviews: delta(compared("pageviews"), prevPageviews),
+      visits: delta(compared("visits"), prevVisits),
+    },
+    /** THE ONE THAT IS NULL ON PURPOSE. See the header. */
+    visitors: {
+      combined: null,
+      /* A LIST RATHER THAN AN OBJECT KEYED BY WEBSITE ID, because two
+         instances can serve the same site and an object would silently keep
+         one of the two figures. Each row names the account it came from. */
+      perSite: withWindow.map((w) => ({
+        accountId: w.accountId,
+        account: w.account,
+        entity: w.entity,
+        domain: w.domain,
+        visitors: w.window!.visitors,
+      })),
+      note:
+        "Visitors are de-duplicated per website over the window, so they " +
+        "cannot be added across sites: one person who read two of them is " +
+        "one visitor on each and one person in the world. No endpoint " +
+        "can join identity across websites, so there is no combined figure " +
+        "to fetch either. Quote them per site.",
+    },
+  };
+}
+
+umamiRoutes.get("/", (c) => {
+  const days = daysAsked(c.req.query("days"));
+  const websites = umamiSites(days);
+
   return c.json({
     websites,
-    portfolio: {
-      websites: websites.length,
-      answering: withWindow.length,
-      /** The whole portfolio's daily line. Pageviews and sessions add across
-       *  sites for the reason the window figures do; there is no portfolio
-       *  visitors line here either, and for the same reason. */
-      days: portfolioDays,
-      window: {
-        days: WINDOW_DAYS,
-        start: withWindow[0]?.window?.start ?? null,
-        end: withWindow[0]?.window?.end ?? null,
-        pageviews,
-        visits,
-        bounces,
-        totaltime,
-        bounceRate: bounceRate(bounces, visits),
-        avgVisitSeconds: avgVisitSeconds(totaltime, visits),
-      },
-      previous: { pageviews: prevPageviews, visits: prevVisits },
-      deltas: {
-        pageviews: delta(pageviews, prevPageviews),
-        visits: delta(visits, prevVisits),
-      },
-      /** THE ONE THAT IS NULL ON PURPOSE. See the header. */
-      visitors: {
-        combined: null,
-        /* A LIST RATHER THAN AN OBJECT KEYED BY WEBSITE ID, because two
-           instances can serve the same site and an object would silently keep
-           one of the two figures. Each row names the account it came from. */
-        perSite: withWindow.map((w) => ({
-          accountId: w.accountId,
-          account: w.account,
-          entity: w.entity,
-          domain: w.domain,
-          visitors: w.window!.visitors,
-        })),
-        note:
-          "Visitors are de-duplicated per website over the window, so they " +
-          "cannot be added across sites: one person who read two of them is " +
-          "one visitor on each and one person in the world. No Umami endpoint " +
-          "can join identity across websites, so there is no combined figure " +
-          "to fetch either. Quote them per site.",
-      },
-    },
+    portfolio: portfolioOf(websites, umamiDaysSince(days)),
     notes: {
       window:
         `The window figures are the last ${WINDOW_DAYS} COMPLETE days as the ` +

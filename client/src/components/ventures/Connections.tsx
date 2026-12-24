@@ -63,6 +63,7 @@ export function Connections({
   const suggestions = (doc?.suggestions ?? []).filter(
     (s) => !linked.has(`${s.plugin} ${s.entity}`),
   );
+  const bulk = suggestions.filter((s) => !s.review).length;
 
   const groups = useMemo(() => {
     const by = new Map<string, VentureLinks["links"]>();
@@ -239,7 +240,7 @@ export function Connections({
           <h2 className="text-[14px] font-medium">
             Suggested{suggestions.length ? ` · ${suggestions.length}` : ""}
           </h2>
-          {suggestions.length > 1 && (
+          {bulk > 1 && (
             <Button
               size="sm"
               variant="outline"
@@ -251,7 +252,9 @@ export function Connections({
             >
               {busy === "accept-all"
                 ? "Accepting…"
-                : `Accept all ${suggestions.length}`}
+                : bulk < suggestions.length
+                  ? `Accept ${bulk} sure ones`
+                  : `Accept all ${bulk}`}
             </Button>
           )}
         </div>

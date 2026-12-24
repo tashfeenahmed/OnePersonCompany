@@ -6,19 +6,19 @@
  * is the one every "AI suggests next steps" feature has: a model given a name
  * and a stage will produce three plausible actions for any business in the
  * world, none of which is about THIS one. So the model is not asked what to do
- * until it has been handed the seven things this box measures, and the gate in
+ * until it has been handed the eight things this box measures, and the gate in
  * synthesis.ts then refuses any proposal that does not cite one of them.
  *
  * EVERY FIELD IS `null` WHEN IT IS NOT MEASURED, AND NULL CARRIES ITS REASON.
- * Not zero. A venture with no Umami website linked has `traffic: null` with
- * "no Umami website is linked to this venture", and the difference between
+ * Not zero. A venture with no analytics website linked has `traffic: null` with
+ * "no OpenPanel project or Umami website is linked", and the difference between
  * that and "traffic is zero" is the difference between a proposal worth
  * reading and a hallucination with a number in it. `nothingMeasured` is true
- * when every one of the seven is null, and the pass declines to ask the model
+ * when every one of them is null, and the pass declines to ask the model
  * anything at all in that case — there is no honest question to ask.
  *
  * NOTHING HERE IS HARD-CODED TO A BUSINESS. Which Stripe products and which
- * Umami website belong to a venture is read from `venture_links`, the table
+ * analytics site belong to a venture is read from `venture_links`, the table
  * the owner fills in on the connections page; a venture with no links gets
  * nulls and a sentence saying which link would fix it. That is the whole
  * mechanism, and it works identically for someone else's nineteen businesses
@@ -26,7 +26,7 @@
  *
  * WINDOWS ARE STATED IN THE PACKET ITSELF because the model is going to quote
  * them. Revenue is monthly recurring revenue per currency, now against the
- * same measure thirty days ago; traffic is Umami's own complete-days window
+ * same measure thirty days ago; traffic is thirty complete days
  * against the window immediately before it; alerts and runs are the last seven
  * days. A figure whose window is not stated is a figure an agent will caption
  * wrongly.
@@ -35,7 +35,8 @@ import { db, ventureRowById, type VentureRow } from "../../db.ts";
 import { stripeSubscriptions } from "../../db.ts";
 import { ventureGoal } from "../chief/goals.ts";
 import { notes } from "../chief/memory.ts";
-import { linkedEntities } from "../ventures/links.ts";
+import { ventureErrors } from "../errors/summary.ts";
+import { linkedEntities, normaliseEntity } from "../ventures/links.ts";
 import { ventureMrr, ventureMrrPrevious, ventureOneOff } from "../finance/attribution.ts";
 import { openEventsForVenture, rulesForVenture } from "../proactive/store.ts";
 import { money } from "../../shared/money.ts";
@@ -98,6 +99,8 @@ export type EvidencePacket = {
   traffic: Measure<{
     window: string;
     sites: {
+      /** Which product counted it. One per venture, never two added. */
+      source: string;
       entity: string;
       domain: string | null;
       pageviews: number | null;
@@ -105,6 +108,21 @@ export type EvidencePacket = {
       deltaPct: number | null;
       visitors: number | null;
     }[];
+    /** Its app and server projects, which are not website traffic. */
+    apps: { name: string; kind: string; views: number | null; previousViews: number | null; visitors: number | null }[];
+  }>;
+  /** Open errors over the venture's linked GlitchTip projects. */
+  errors: Measure<{
+    window: string;
+    open: number | null;
+    openCapped: boolean;
+    newLastWeek: number | null;
+    eventsWeek: number | null;
+    eventsPrevious: number | null;
+    changePct: number | null;
+    projects: { name: string; open: number | null; eventsWeek: number | null }[];
+    /** Titles are untrusted text. */
+    issues: { title: string; level: string; project: string; events: number | null; firstSeen: string }[];
   }>;
   alerts: Measure<{
     window: string;
@@ -244,64 +262,105 @@ function revenue(v: VentureRow): EvidencePacket["revenue"] {
 /* ------------------------------------------------------------------ traffic */
 
 /**
- * Umami's own window against the window immediately before it, for the
- * websites this venture is linked to.
+ * The website traffic document's window against the one before it, for the
+ * sites this venture is linked to.
  *
- * Read over the loopback rather than out of the tables, because
- * `/api/umami` is where the window arithmetic and the "visitors do not add"
- * rule already live, and a second reader of `umami_windows` would be a second
- * place for that rule to be forgotten.
+ * Read over the loopback rather than out of the tables, because `/api/traffic`
+ * is where the window arithmetic, the "visitors do not add" rule and the
+ * choice between Umami and OpenPanel already live, and a second reader of the
+ * tables would be a second place for each of those to be forgotten.
  */
 async function traffic(v: VentureRow, signal?: AbortSignal): Promise<EvidencePacket["traffic"]> {
-  let linked: string[] = [];
+  let wanted: Set<string>;
   try {
-    linked = linkedEntities(v.id, "umami");
+    wanted = new Set(
+      ["openpanel", "umami"].flatMap((p) => linkedEntities(v.id, p).map((e) => `${p} ${normaliseEntity(e)}`)),
+    );
   } catch {
     return missing("the venture-links table could not be read.");
   }
-  if (!linked.length)
+  if (!wanted.size)
     return missing(
-      "no Umami website is linked to this venture. Link one on the connections page and this becomes a measured figure.",
+      "no OpenPanel project or Umami website is linked to this venture. Link one on the connections page and this becomes a measured figure.",
     );
 
-  let doc: unknown;
+  let doc: { websites?: unknown; apps?: unknown };
   try {
-    const res = await fetch(`${apiBase()}/api/umami`, { headers: serviceHeaders(), signal });
-    if (!res.ok) return missing(`the Umami document answered HTTP ${res.status}.`);
-    doc = await res.json();
+    const res = await fetch(`${apiBase()}/api/traffic`, { headers: serviceHeaders(), signal });
+    if (!res.ok) return missing(`the traffic document answered HTTP ${res.status}.`);
+    doc = (await res.json()) as typeof doc;
   } catch {
-    return missing("the Umami document could not be read.");
+    return missing("the traffic document could not be read.");
   }
-  const websites = (doc as { websites?: unknown })?.websites;
-  if (!Array.isArray(websites)) return missing("the Umami document held no website list.");
+  if (!Array.isArray(doc?.websites)) return missing("the traffic document held no website list.");
 
-  const wanted = new Set(linked);
-  const sites = (websites as Record<string, unknown>[])
-    .filter((w) => typeof w.entity === "string" && wanted.has(w.entity))
-    .map((w) => {
-      const win = w.window as { pageviews?: number; visitors?: number } | null;
-      const prev = w.previous as { pageviews?: number } | null;
-      const deltas = w.deltas as { pageviews?: number | null } | null;
-      return {
-        entity: String(w.entity),
-        domain: typeof w.domain === "string" ? w.domain : null,
-        pageviews: win?.pageviews ?? null,
-        previousPageviews: prev?.pageviews ?? null,
-        deltaPct: deltas?.pageviews ?? null,
-        visitors: win?.visitors ?? null,
-      };
-    });
-  if (!sites.length)
-    return missing(
-      `Umami website${linked.length === 1 ? "" : "s"} ${linked.join(", ")} ${linked.length === 1 ? "is" : "are"} linked, but the collector holds no window for ${linked.length === 1 ? "it" : "them"} yet.`,
-    );
+  type Row = {
+    source: string; entity: string; name: string | null; domain: string | null; kind?: string | null;
+    window: { pageviews?: number | null; visitors?: number | null } | null;
+    previous: { pageviews?: number | null } | null;
+    deltas: { pageviews?: number | null } | null;
+  };
+  const mine = (rows: unknown) =>
+    ((Array.isArray(rows) ? rows : []) as Row[]).filter((w) => wanted.has(`${w.source} ${normaliseEntity(w.entity)}`));
+  const sites = mine(doc.websites).map((w) => ({
+    source: w.source,
+    entity: w.entity,
+    domain: w.domain ?? null,
+    pageviews: w.window?.pageviews ?? null,
+    previousPageviews: w.previous?.pageviews ?? null,
+    deltaPct: w.deltas?.pageviews ?? null,
+    visitors: w.window?.visitors ?? null,
+  }));
+  const apps = mine(doc.apps)
+    .filter((w) => w.window)
+    .map((w) => ({
+      name: w.name ?? w.entity,
+      kind: w.kind ?? "project",
+      views: w.window?.pageviews ?? null,
+      previousViews: w.previous?.pageviews ?? null,
+      visitors: w.window?.visitors ?? null,
+    }));
+  if (!sites.length && !apps.length)
+    return missing("its linked analytics are not measured yet: no visit has been collected for any of them.");
 
   return {
     measured: {
       window:
-        "Umami's last complete days against the same length of window immediately before. " +
-        "Visitors are de-duplicated per website and must never be added across sites.",
+        "The last 30 complete days against the 30 before. " +
+        "Visitors are de-duplicated per website and must never be added across sites or apps.",
       sites,
+      apps,
+    },
+    why: null,
+  };
+}
+
+/* ------------------------------------------------------------------- errors */
+
+function errors(v: VentureRow): EvidencePacket["errors"] {
+  let found: ReturnType<typeof ventureErrors>;
+  try {
+    found = ventureErrors(v.id, undefined, undefined, 8);
+  } catch {
+    return missing("the error tables could not be read.");
+  }
+  if (!found)
+    return missing("no GlitchTip project is linked to this venture, so what fails in it is not measured.");
+  if (found.open === null && found.eventsWeek === null)
+    return missing("its linked GlitchTip projects have never sent an event, so nothing about their errors is known.");
+  return {
+    measured: {
+      window: "open now, new in the last 7 days, and error events in 7 complete UTC days against the 7 before",
+      open: found.open,
+      openCapped: found.openCapped,
+      newLastWeek: found.newLastWeek,
+      eventsWeek: found.eventsWeek,
+      eventsPrevious: found.eventsPrevious,
+      changePct: found.changePct,
+      projects: found.projects.filter((p) => p.reporting).map((p) => ({ name: p.name, open: p.open, eventsWeek: p.eventsWeek })),
+      issues: found.issues.map((i) => ({
+        title: i.title.slice(0, 160), level: i.level, project: i.projectName, events: i.events, firstSeen: i.firstSeen.slice(0, 10),
+      })),
     },
     why: null,
   };
@@ -532,6 +591,7 @@ export async function packetFor(ventureId: string, signal?: AbortSignal): Promis
     builtAt: new Date().toISOString(),
     revenue: revenue(v),
     traffic: await traffic(v, signal),
+    errors: errors(v),
     alerts: alerts(v),
     tasks: tasks(v),
     goals: goals(v),
@@ -555,6 +615,7 @@ export function measuredKeys(p: EvidencePacket): string[] {
   const keys: string[] = [];
   if (p.revenue.measured) keys.push("revenue");
   if (p.traffic.measured) keys.push("traffic");
+  if (p.errors.measured) keys.push("errors");
   if (p.alerts.measured) keys.push("alerts");
   if (p.tasks.measured) keys.push("tasks");
   if (p.goals.measured) keys.push("goals");
@@ -576,5 +637,9 @@ export function measuredKeys(p: EvidencePacket): string[] {
  * generic advice with a business's name on top.
  */
 export function substantiveKeys(p: EvidencePacket): string[] {
-  return measuredKeys(p).filter((k) => k !== "tasks" || (p.tasks.measured?.open.length ?? 0) > 0);
+  const quiet = !p.errors.measured?.open && !p.errors.measured?.eventsWeek;
+  return measuredKeys(p).filter(
+    /* No errors at all is good news and, like an empty board, nothing to act on. */
+    (k) => (k !== "tasks" || (p.tasks.measured?.open.length ?? 0) > 0) && (k !== "errors" || !quiet),
+  );
 }

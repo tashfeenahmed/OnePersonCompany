@@ -12,6 +12,8 @@ export type MetricSeries = {
   observedAt: string | null;
   completeThrough: string;
   unavailable?: string | null;
+  /** Only a rise is unusual, as with errors: a quiet day is not an alert. */
+  risesOnly?: boolean;
 };
 export type InsightSettings = {
   anomalyEnabled: boolean;
@@ -86,7 +88,7 @@ export function detectAnomaly(s: MetricSeries, config: InsightSettings, today: s
     const distance = Math.max(scale * config.sensitivity, Math.abs(center) * config.minChangePercent / 100, config.minAbsoluteChange);
     baseline = { center, scale, low: center - distance, high: center + distance, samples: history.length, from: history[0]!.day, through: history.at(-1)!.day };
   }
-  return { state: latest.value < baseline.low || latest.value > baseline.high ? "anomaly" : "normal", reason: null, day: latest.day, value: latest.value, baseline };
+  return { state: (!s.risesOnly && latest.value < baseline.low) || latest.value > baseline.high ? "anomaly" : "normal", reason: null, day: latest.day, value: latest.value, baseline };
 }
 
 export type Dormancy = { id: string; name: string; status: "active" | "dormant" | "unknown"; reasons: string[]; costs: { currency: string; amount: number }[]; costsComplete: boolean };

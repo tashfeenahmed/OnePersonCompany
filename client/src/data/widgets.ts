@@ -513,7 +513,9 @@ export type Widget = {
      *  password reset are different kinds of thing, and no builder below adds
      *  one to the other. One fetch, one clock, two blocks. */
     mail?: boolean;
-    /** Umami: the websites, their last thirty complete days, and the daily
+    /** GlitchTip: open issues, new ones, and errors per day. */
+    errors?: boolean;
+    /** Website traffic, from Umami or OpenPanel: the websites, their last thirty complete days, and the daily
      *  line. NO PORTFOLIO VISITOR FIGURE — see the source note. */
     umami?: boolean;
     /** Google Calendar: today, the week ahead, and merged busy hours. The one
@@ -1024,10 +1026,18 @@ export const SOURCES: Record<string, WidgetSource> = {
     grey P tiles is a board you have to read the label of every time. Calendar
     takes "31" for the reason Google's own icon does.
   */
-  umami: {
-    name: "Umami",
+  glitchtip: {
+    name: "GlitchTip",
     icon: null,
-    mono: "Um",
+    mono: "Gt",
+    tint: "#a8465a",
+    connected: true,
+  },
+  /* One source for two products. Each card's tag says which one counted. */
+  umami: {
+    name: "Website traffic",
+    icon: null,
+    mono: "Wt",
     tint: "#2f6f6a",
     connected: true,
   },
@@ -3293,8 +3303,47 @@ export const WIDGETS: Record<string, Widget> = {
     name: "Every website · 30d",
     kind: "table",
     live: { umami: true },
-    headers: ["Site", "Pageviews", "Change", "Visitors", "Bounce", "Avg visit"],
+    headers: ["Site", "Counted by", "Pageviews", "Change", "Visitors", "Bounce", "Avg visit"],
   },
+  /* OpenPanel's other projects. Their own card, because an app's screens are
+     not a website's pages and must not be added to them. */
+  "traffic.apps": {
+    src: "umami",
+    name: "Apps and servers · 30d",
+    kind: "table",
+    live: { umami: true },
+    headers: ["Project", "Kind", "Visitors", "Sessions", "Views", "Change"],
+  },
+
+  /* --------------------------------------------------------------- errors */
+  "glitchtip.open": {
+    src: "glitchtip",
+    name: "Open errors",
+    kind: "metric",
+    live: { errors: true },
+  },
+  "glitchtip.daily": {
+    src: "glitchtip",
+    name: "Errors per day · 30d",
+    kind: "daily",
+    live: { errors: true },
+    unit: "count",
+  },
+  "glitchtip.issues": {
+    src: "glitchtip",
+    name: "Errors to open first",
+    kind: "table",
+    live: { errors: true },
+    headers: ["Error", "Project", "Level", "Events", "First seen"],
+  },
+  "glitchtip.projects": {
+    src: "glitchtip",
+    name: "Errors by project",
+    kind: "table",
+    live: { errors: true },
+    headers: ["Project", "Open", "New this week", "Events this week", "Change"],
+  },
+
   "umami.pages": {
     src: "umami",
     name: "Top pages · 30d",
@@ -5934,7 +5983,7 @@ const HAND_PRESETS: DashboardPreset[] = [
   {
     id: "analytics",
     label: "Analytics",
-    note: "Umami's own counts, and the Bluesky accounts beside them",
+    note: "what Umami or OpenPanel counted, and the Bluesky accounts beside it",
     widgets: [
       "umami.pageviews",
       "umami.visitors",
@@ -5942,6 +5991,7 @@ const HAND_PRESETS: DashboardPreset[] = [
       "umami.avgVisit",
       "umami.daily",
       "umami.sites",
+      "traffic.apps",
       "umami.pages",
       "umami.referrers",
       "umami.events",
@@ -5974,6 +6024,12 @@ const HAND_PRESETS: DashboardPreset[] = [
       "fleet.containers",
       "fleet.boxes",
     ],
+  },
+  {
+    id: "errors",
+    label: "Errors",
+    note: "what is failing in each product, from GlitchTip",
+    widgets: ["glitchtip.open", "glitchtip.daily", "glitchtip.issues", "glitchtip.projects"],
   },
   /*
     OFF-SITE. Everything about a product that is written down somewhere else:

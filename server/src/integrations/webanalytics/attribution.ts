@@ -38,11 +38,12 @@
  * calendar month, which is stated rather than smoothed over.
  */
 import { db, metaCampaigns, ventureRows, type VentureRow } from "../../db.ts";
-import { hostOf, sameSite, ventureForHost } from "../../shared/host.ts";
+import { hostOf, ventureForHost } from "../../shared/host.ts";
 import { adDaysSince, campaignVentures, eventsOf, siteWindows, utmOf, type UtmRow } from "./store.ts";
 import { adCreatives, adSets } from "./store.ts";
 import { conversionEvents, revenueSources, unitFor } from "./settings.ts";
 import { isoDay, dayStart } from "../analytics/umami.ts";
+import { chosenSites, linkedSites, sitesOfVenture } from "../analytics/traffic.ts";
 
 /* ------------------------------------------------------------------ hosts */
 
@@ -134,8 +135,9 @@ export function suggestions(): CampaignSuggestion[] {
      the second, independent kind of evidence: not "this campaign mentions that
      host" but "that site was visited with this campaign's name on the link". */
   const tagsByVenture = new Map<string, Set<string>>();
+  const chosen = chosenSites();
   for (const v of ventures) {
-    const sites = linkedUmamiSites(v.id);
+    const sites = linkedSites(v.id, chosen).map((site) => site.website_id);
     if (!sites.length) continue;
     const tags = new Set<string>();
     for (const row of utmOf(sites, 30, 0)) if (row.utm_campaign) tags.add(row.utm_campaign);
@@ -202,34 +204,19 @@ export function suggestions(): CampaignSuggestion[] {
   return out;
 }
 
-/** The Umami website ids one venture is linked to, from `venture_links`. */
-export function linkedUmamiSites(ventureId: string): string[] {
-  return (
-    db
-      .prepare("SELECT entity FROM venture_links WHERE venture_id = ? AND plugin = 'umami' ORDER BY entity")
-      .all(ventureId) as { entity: string }[]
-  ).map((r) => r.entity);
-}
-
 /**
- * WHICH UMAMI WEBSITES ARE THIS VENTURE'S.
+ * WHICH ANALYTICS WEBSITES ARE THIS VENTURE'S, by the id its rows are keyed on.
  *
  * The links the owner confirmed first, because a confirmed link is a decision
  * and a host match is only evidence. Failing those, the sites whose own domain
  * is this venture's host — through `shared/host.ts`, so this asks the same
  * (one-directional) question the map, the listings check and the SEO property
  * match ask, and gets the same answer.
+ *
+ * ONE SOURCE. Umami and OpenPanel may both have the venture's site, and
+ * `analytics/traffic.ts` says which of the two counts.
  */
-export function ventureSites(v: VentureRow): string[] {
-  const linked = linkedUmamiSites(v.id);
-  if (linked.length) return linked;
-  const rows = db
-    .prepare("SELECT website_id, domain FROM umami_websites")
-    .all() as unknown as { website_id: string; domain: string | null }[];
-  return rows
-    .filter((r) => sameSite(v.host ?? v.website, r.domain))
-    .map((r) => r.website_id);
-}
+export const ventureSites = (v: VentureRow): string[] => sitesOfVenture(v).map((s) => s.website_id);
 
 /* --------------------------------------------------- conversion steps */
 
@@ -489,12 +476,12 @@ export function joinFor(venture: VentureRow, windowDays: number): VentureJoin {
   }
 
   /* ---- what the sites saw, joined BY NAME ---- */
-  const sites = linkedUmamiSites(venture.id);
+  const sites = linkedSites(venture.id).map((s) => s.website_id);
   let tagged: VentureJoin["tagged"] = [];
   let taggedViews: number | null = null;
   if (!sites.length)
     notes.push(
-      "No Umami website is linked to this venture, so there is no site traffic to join. Link one on the venture's map.",
+      "No analytics website is linked to this venture, so there is no site traffic to join. Link one on the venture's map.",
     );
   else {
     const utmWindow = windowDays <= 7 ? 7 : 30;
@@ -672,7 +659,7 @@ export async function blended(
   let siteReported: Blended["siteReported"] = null;
   const source = revenueSources().get(venture.slug.toLowerCase());
   if (source) {
-    const sites = linkedUmamiSites(venture.id);
+    const sites = linkedSites(venture.id).map((s) => s.website_id);
     if (sites.length) {
       const q = sites.map(() => "?").join(",");
       const rows = db

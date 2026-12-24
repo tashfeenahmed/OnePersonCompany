@@ -28,6 +28,7 @@ import {
   type BotInput,
   type Refusal,
 } from "./bots.ts";
+import { SOURCE_NAMES, sourceOfSite, type TrafficSource } from "../analytics/traffic.ts";
 import {
   dimensionsOf,
   findingsOf,
@@ -73,6 +74,8 @@ export type SegmentBlock = {
 
 export type SiteSegments = {
   websiteId: string;
+  /** Which product counted it. The two do not count the same population. */
+  source: TrafficSource;
   windowDays: number;
   compareWindow: { days: number; offset: number } | null;
   raw: {
@@ -97,6 +100,15 @@ export type SiteSegments = {
   segments: SegmentBlock[];
   notes: string[];
 };
+
+const sessionRefusals = (windowDays: number): Refusal[] =>
+  HEURISTICS.map((h) => ({
+    heuristic: h.id,
+    dimension: h.id.split("-")[0]!,
+    windowDays,
+    offsetDays: 0,
+    reason: "OpenPanel counts sessions per value, not visitors, and publishes no screen sizes.",
+  }));
 
 const key = (a: string | number, b: number, c: number) => `${a}:${b}:${c}`;
 
@@ -136,8 +148,11 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
      table: the table remembers WHEN, the rubric decides WHETHER, and a stored
      verdict is a verdict about last week's thresholds. */
   const input: BotInput = { windows, dimensions: byKey };
-  const found = findings(input);
-  const refused = refusals(input);
+  /* OpenPanel's rows count SESSIONS and it publishes no screen sizes. The
+     heuristics measure visitors and views, so none of them is run on it. */
+  const source = sourceOfSite(websiteId);
+  const found = source === "openpanel" ? [] : findings(input);
+  const refused = source === "openpanel" ? sessionRefusals(windowDays) : refusals(input);
   const firstSeen = new Map(
     findingsOf(websiteId).map((f) => [`${f.heuristic}|${f.fingerprint}`, f.first_seen]),
   );
@@ -156,7 +171,8 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
       : null;
     const counts = rows[0]!.counts;
     const isCapped = rows[0]!.capped === 1;
-    const siteTotal = counts === "visitors" ? (subject?.visitors ?? null) : null;
+    const siteTotal =
+      counts === "visitors" ? (subject?.visitors ?? null) : counts === "sessions" ? (subject?.visits ?? null) : null;
     segments.push({
       dimension,
       counts,
@@ -167,7 +183,7 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
       siteTotal,
       unattributed: isCapped || siteTotal === null ? null : siteTotal - total,
       gapReason: isCapped
-        ? `Umami answered exactly the row limit for this dimension, so these are the largest ` +
+        ? `${SOURCE_NAMES[source]} answered exactly the row limit for this dimension, so these are the largest ` +
           `${rows.length} values and there is a tail this box did not see. The difference between ` +
           `the site's figure and the total below is that MISSING TAIL, not sessions with no ` +
           `${dimension} — and every share here is against a short denominator.`
@@ -207,6 +223,7 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
 
   return {
     websiteId,
+    source,
     windowDays,
     compareWindow: compare,
     raw: {
@@ -225,7 +242,9 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
       visitors: adjust(subject?.visitors ?? null, "visitors", found, windowDays, 0),
       pageviews: null,
       note:
-        "The adjusted figure is published BESIDE the raw one and never instead of it. Nothing in this box's stored history has been reduced: /api/umami still reports exactly what Umami said.",
+        source === "openpanel"
+          ? "No adjustment is made to OpenPanel's figures: the bot heuristics need screen sizes and visitor counts it does not publish."
+          : "The adjusted figure is published BESIDE the raw one and never instead of it. Nothing in this box's stored history has been reduced: /api/umami still reports exactly what Umami said.",
     },
     findings: found.map((f) => ({
       ...f,
@@ -241,6 +260,7 @@ export function segmentsFor(websiteId: string, windowDays: 7 | 30): SiteSegments
 /** One site's reading as the every-site overview publishes it. */
 export type SiteOverview = {
   websiteId: string;
+  source: TrafficSource;
   raw: SiteSegments["raw"];
   adjusted: { value: number | null; excluded: number; heuristic: string | null };
   /** Each dimension's largest `keep` values, with the block's own total and
@@ -269,6 +289,7 @@ export type SiteOverview = {
 export function overviewOf(doc: SiteSegments, keep = 25): SiteOverview {
   return {
     websiteId: doc.websiteId,
+    source: doc.source,
     raw: doc.raw,
     adjusted: {
       value: doc.adjusted.visitors.value,

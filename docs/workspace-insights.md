@@ -15,7 +15,7 @@ Reusable widgets are available in every dashboard's widget picker: **At this pac
 
 ## Daily data contract
 
-`shared/insights.ts` owns the provider-neutral types and pure calculations. An integration can implement `IntegrationManifest.insightSources()` to return `MetricSeries[]` from its collected data. Adapters currently cover Umami traffic, product user/sign-up data and Stripe MRR. These adapters read stored results; opening Insights does not call providers.
+`shared/insights.ts` owns the provider-neutral types and pure calculations. An integration can implement `IntegrationManifest.insightSources()` to return `MetricSeries[]` from its collected data. Adapters currently cover Umami and OpenPanel traffic, GlitchTip errors, product user/sign-up data and Stripe MRR. A series can set `risesOnly` when a fall is not news, as errors do. These adapters read stored results; opening Insights does not call providers.
 
 Other tools can upsert a source using `POST /api/insights/sources` with the application's normal authentication, or paste the same JSON into Insights:
 

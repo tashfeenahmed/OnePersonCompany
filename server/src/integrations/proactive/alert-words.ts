@@ -193,6 +193,17 @@ export function tripWords(t: TripFacts, doc: unknown, zone: string, now = new Da
     };
   }
 
+  if (t.skill === "glitchtip" && t.path === "summary.justAppeared" && t.observed !== null) {
+    /* The worst list leads with them. The titles are a stranger's text:
+       quoted, short, and never a link. */
+    const fresh = arr(obj(d.summary).issues).slice(0, t.observed);
+    return {
+      emoji: "🐞",
+      head: plural(t.observed, "new error"),
+      lines: fresh.slice(0, 2).map((i) => `${s(i.projectName) ?? "A project"}: “${clip(s(i.title) ?? "no title", 90)}”`),
+    };
+  }
+
   const a = ANOMALY.exec(t.message);
   if (a) {
     const [, label, , value, unit, day, lo, hi] = a;
@@ -249,6 +260,8 @@ export function clearWords(t: TripFacts, doc: unknown, zone: string, now = new D
     return { emoji: "✅", head: "No failed payments so far today", lines: [] };
   if (t.skill === "domains" && t.path === "summary.expiring30")
     return { emoji: "✅", head: "No domains expire within 30 days now", lines: [] };
+  if (t.skill === "glitchtip" && t.path === "summary.justAppeared")
+    return { emoji: "✅", head: "No new errors for three hours", lines: [] };
   const b = BASELINE.exec(t.recovery_message ?? "");
   if (b) {
     const [, label, metric, value, unit, day] = b;

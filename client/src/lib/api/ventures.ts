@@ -40,7 +40,8 @@ export type Entity = {
 /** An entity plus the sentence that proposed it. Never stored: suggestions are
  *  recomputed on every read, so one about a zone deleted this morning stops
  *  being offered without anybody clearing a cache. */
-export type Suggestion = Entity & { why: string };
+/** `review`: too loose a match to accept in bulk, so it is accepted alone. */
+export type Suggestion = Entity & { why: string; review?: true };
 
 /** A stored edge: this venture owns this thing. */
 export type VentureLink = {

@@ -22,6 +22,8 @@ import { RuntimeJobsPanel } from "@/areas/runtime/JobsPanel";
 import { SearxngPanel } from "@/components/SearxngPanel";
 import { FreeLlmApiPanel } from "@/components/FreeLlmApiPanel";
 import { LocalModelsPanel, ProviderPolicyPanel } from "@/components/LocalModelsPanel";
+import { GlitchTipPanel } from "@/components/integrations/GlitchTipPanel";
+import { OpenPanelPanel } from "@/components/integrations/OpenPanelPanel";
 import { UmamiPanel } from "@/components/integrations/UmamiPanel";
 import { CalendarPanel } from "@/components/integrations/CalendarPanel";
 import { PypiPanel } from "@/components/integrations/PypiPanel";
@@ -52,6 +54,8 @@ import { WorkstationPanel } from "@/areas/security/WorkstationPanel";
  */
 const PANELS: Record<string, ComponentType<{ onCollected: () => void }>> = {
   umami: UmamiPanel,
+  openpanel: OpenPanelPanel,
+  glitchtip: GlitchTipPanel,
   calendar: CalendarPanel,
   pypi: PypiPanel,
   bluesky: BlueskyPanel,
