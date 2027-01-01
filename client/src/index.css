@@ -298,6 +298,11 @@
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* Half the ink, the default, is under 4.5:1 on a filled control. */
+  ::placeholder {
+    color: var(--muted-foreground);
+  }
 }
 
 /* ------------------------------------------------------------------------
