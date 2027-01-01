@@ -1,7 +1,12 @@
-import { ArtifactDownload } from "./ArtifactDownload";
-import { useMemo, useRef } from "react";
-import { Loader2, Square, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Download, Loader2, MoreHorizontal, Play, RotateCcw, Square, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Disclosure } from "@/components/Disclosure";
+import { InfoHint } from "@/components/InfoHint";
 import { Markdown } from "@/components/Markdown";
+import { Panel } from "@/components/Panel";
+import { ARTIFACTS_HINT, artifactsUrl } from "@/components/runs/artifacts";
 import { PaperFacts, PaperFrame, PaperLinks } from "@/components/runs/PaperView";
 import { ExportPdf } from "@/components/runs/ExportPdf";
 import { ReportFrame } from "@/components/runs/ReportFrame";
@@ -16,6 +21,7 @@ import {
 import { readCards, type RunDetail } from "@/lib/api/runs";
 import { cn } from "@/lib/utils";
 import { count, duration, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { isHtmlReport, reportText } from "@/lib/report";
 import { wordCount } from "@/lib/reportDocument";
 
@@ -29,8 +35,8 @@ import { wordCount } from "@/lib/reportDocument";
  * visible in it. `partial` is what says which state this is, and it is said in
  * words above the text rather than left for the reader to infer from a cursor.
  *
- * WHAT THE FOOTER LINE CLAIMS AND WHAT IT DOES NOT. Backend, model, duration,
- * tool count — four facts the server recorded. There is no cost here and there
+ * WHAT THE LINE UNDER THE TITLE CLAIMS AND WHAT IT DOES NOT. Backend, model,
+ * duration, and the tool count and run id in its hint — facts the server recorded. There is no cost here and there
  * will not be one: nothing on this box knows what a token cost on whichever
  * provider answered, and a number that looked like money would be believed.
  * Usage counts are on the wire and are also not drawn, for the smaller reason
@@ -79,6 +85,7 @@ export function RunReport({
   const live = run.status === "queued" || run.status === "running";
   const took = duration(run.ms, { nullText: "" }) || (run.status === "running" ? since(run.startedAt) : null);
   const reportRef = useRef<HTMLDivElement>(null);
+  const [exportSlot, setExportSlot] = useState<HTMLSpanElement | null>(null);
   const text = body.trim();
   /* WHICH RENDERER, decided on the text rather than on the kind — see
      `lib/report.ts`. The dossier writes a designed HTML document and goes in
@@ -86,154 +93,152 @@ export function RunReport({
      always went. */
   const html = useMemo(() => isHtmlReport(text), [text]);
 
+  const title = plain(run.title);
+  const artifacts = !live && !run.paper && ["research", "seo", "competitors", "demand", "geo", "serp", "aso"].includes(run.kind);
+
   return (
-    <div className="bg-card rounded-[14px] p-4.5">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <span
-          className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))}
-        />
-        <span className="text-[14.5px] font-medium tracking-tight">
-          {run.title}
-        </span>
-        <span className="text-muted-foreground text-[13px]">
-          {statusWord(run.status)}
-          {run.ventureName && ` · ${run.ventureName}`}
-          {took && ` · ${took}`}
-        </span>
-
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          {!live && !run.paper && ["research", "seo", "competitors", "demand", "geo", "serp", "aso"].includes(run.kind) && <ArtifactDownload runId={run.id} />}
-          {!live && onRetry && <button className="rounded-md px-2.5 py-1.5 text-xs bg-muted hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_6%)] transition-colors disabled:opacity-50" disabled={busy} onClick={onRetry}>Retry saved inputs</button>}
-          {run.canResume && onResume && <button className="rounded-md px-2.5 py-1.5 text-xs bg-muted hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_6%)] transition-colors disabled:opacity-50" disabled={busy} onClick={onResume}>Resume checkpoints</button>}
-          {live && (
-            <button
-              onClick={onCancel}
-              disabled={busy}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] disabled:opacity-50"
-            >
-              <Square className="size-3.5" strokeWidth={1.6} />
-              Stop
-            </button>
-          )}
-          {/* The paper's own three links replace this one when there is a
-              paper — for a paper the PDF is the document, and a second
-              "PDF" button beside `PaperLinks` would be a page arguing with
-              itself about which file that is. */}
-          {/* An HTML report carries its own Export above the frame: the print
-              call needs the frame's own window, so it can only live where the
-              frame does. This one builds a document out of the page's rendered
-              markdown, which an HTML report does not need — it already is
-              one. */}
-          {!live && !run.paper && text && !html && (
-            <ExportPdf
-              title={run.title}
-              subtitle={`${run.ventureName ? `for ${run.ventureName} · ` : ""}${statusWord(run.status)}`}
-              facts={[
-                { label: "Finished", value: when(run.finishedAt ?? run.startedAt ?? run.queuedAt, { year: true }) },
-                { label: "Took", value: took ?? "" },
-                { label: "Tool calls", value: run.steps.length ? count(run.steps.length) : "" },
-                { label: "Words", value: count(wordCount(reportText(text))) },
-                { label: "Model", value: backendPhrase(run) },
-              ]}
-              brief={Object.values(run.input).find((v) => v && v.trim()) ?? null}
-              footer={`${backendPhrase(run)} · ${run.id}`}
-              body={reportRef}
-            />
-          )}
-          {run.paper && <PaperLinks paper={run.paper} />}
-          {!live && (
-            <button
-              onClick={onDelete}
-              disabled={busy}
-              className="text-muted-foreground hover:bg-accent hover:text-destructive flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] disabled:opacity-50"
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.6} />
-              Delete
-            </button>
-          )}
-        </div>
-      </div>
-
-      {run.error && (
-        <p className="text-destructive mb-3 text-[13.5px] leading-relaxed">
-          {run.error}
-        </p>
-      )}
-
-      <RunSteps steps={run.steps} />
-
-      {/* --------------------------------------------------------- the paper */}
-      {run.paper && (
-        <div className="mb-4">
-          <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[15px] leading-snug font-medium tracking-tight">
-              {run.paper.title}
-            </span>
-            <PaperFacts paper={run.paper} />
+    <div className="dashboard-enter space-y-5">
+      <Panel as="article">
+        <div className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="type-card text-balance">{title}</h2>
+            <div className="type-small text-muted-foreground mt-0.5 flex items-start gap-1">
+              <p>
+                <span aria-hidden className={cn("mr-1.5 mb-px inline-block size-1.5 rounded-full align-middle", statusTone(run.status))} />
+                <span className="inline-block first-letter:uppercase">{statusWord(run.status)}</span>
+                {run.ventureName && ` · ${run.ventureName}`}
+                {took && ` · ${took}`}
+                {` · ${backendPhrase(run)}`}
+              </p>
+              <InfoHint label="About this run" className="-my-0.5">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                  <dt className="text-muted-foreground">Written by</dt><dd>{backendPhrase(run)}</dd>
+                  {run.steps.length > 0 && <><dt className="text-muted-foreground">Tool calls</dt><dd className="tabular-nums">{count(run.steps.length)}</dd></>}
+                  {run.outputChars > 0 && <><dt className="text-muted-foreground">Length</dt><dd className="tabular-nums">{count(run.outputChars)} characters</dd></>}
+                  <dt className="text-muted-foreground">Run</dt><dd className="break-all">{run.id}</dd>
+                </dl>
+              </InfoHint>
+            </div>
           </div>
-          {run.paper.thesis && (
-            <p className="text-muted-foreground mb-2 text-[13.5px] leading-relaxed">
-              {run.paper.thesis}
-            </p>
-          )}
-          {run.paper.contributions.length > 0 && (
-            <ul className="text-muted-foreground mb-2.5 list-disc pl-4 text-[13.5px] leading-relaxed">
-              {run.paper.contributions.map((c, i) => (
-                <li key={i}>{c}</li>
-              ))}
-            </ul>
-          )}
-          <PaperFrame paper={run.paper} />
-          <div className="text-muted-foreground mt-3 mb-1 text-[12px] tracking-[0.06em] uppercase">
-            How it was made
+
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+            {live && (
+              <Button size="sm" variant="outline" onClick={onCancel} disabled={busy}>
+                <Square className="size-3.5" strokeWidth={1.6} />
+                Stop
+              </Button>
+            )}
+            {run.canResume && onResume && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={onResume}>
+                <Play className="size-3.5" strokeWidth={1.7} />
+                Resume checkpoints
+              </Button>
+            )}
+            {/* The paper's own links replace this one when there is a paper —
+                for a paper the PDF is the document, and a second "PDF" button
+                beside `PaperLinks` would be a page arguing with itself about
+                which file that is.
+
+                An HTML report carries its own Export, which it draws into the
+                slot here: the print call needs the frame's own window. This one builds a document out of the page's rendered
+                markdown, which an HTML report does not need — it already is
+                one. */}
+            {html && <span ref={setExportSlot} />}
+            {!live && !run.paper && text && !html && (
+              <ExportPdf
+                variant="outline"
+                title={run.title}
+                subtitle={`${run.ventureName ? `for ${run.ventureName} · ` : ""}${statusWord(run.status)}`}
+                facts={[
+                  { label: "Finished", value: when(run.finishedAt ?? run.startedAt ?? run.queuedAt, { year: true }) },
+                  { label: "Took", value: took ?? "" },
+                  { label: "Tool calls", value: run.steps.length ? count(run.steps.length) : "" },
+                  { label: "Words", value: count(wordCount(reportText(text))) },
+                  { label: "Model", value: backendPhrase(run) },
+                ]}
+                brief={Object.values(run.input).find((v) => v && v.trim()) ?? null}
+                footer={`${backendPhrase(run)} · ${run.id}`}
+                body={reportRef}
+              />
+            )}
+            {!live && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon-sm" variant="ghost" disabled={busy} aria-label="More for this run"><MoreHorizontal className="size-4" strokeWidth={1.7} /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {artifacts && (
+                    <DropdownMenuItem asChild title={ARTIFACTS_HINT}>
+                      <a href={artifactsUrl(run.id)} download><Download strokeWidth={1.6} />All artifacts</a>
+                    </DropdownMenuItem>
+                  )}
+                  {onRetry && <DropdownMenuItem onSelect={onRetry}><RotateCcw strokeWidth={1.6} />Retry saved inputs</DropdownMenuItem>}
+                  <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 strokeWidth={1.6} />Delete</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
-      )}
 
-      {run.status === "queued" ? (
-        <p className="text-muted-foreground text-[14px]">
-          Waiting its turn. Runs execute one at a time on this box, so this one
-          starts when the one before it finishes — the tab can be closed and the
-          work carries on.
-        </p>
-      ) : text ? (
-        <>
-          {run.partial && (
-            <div className="text-muted-foreground mb-2 flex items-center gap-2 text-[12.5px]">
-              <Loader2 className="size-3 animate-spin" strokeWidth={1.8} />
-              Still being written — this is the report so far, not the finished
-              one.
+        {run.error && <p role="alert" className="type-body text-bad-ink mb-4">{run.error}</p>}
+
+        {/* --------------------------------------------------------- the paper */}
+        {run.paper && (
+          <div className="mb-5">
+            <h3 className="type-card">{run.paper.title}</h3>
+            <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <PaperFacts paper={run.paper} />
+              <span className="-ml-2.5 flex flex-wrap items-center"><PaperLinks paper={run.paper} /></span>
             </div>
-          )}
-          {html ? (
-            <ReportFrame html={text} title={run.title} fileName={run.title} />
-          ) : (
-            <div ref={reportRef}>
-              <Markdown text={body} />
-            </div>
-          )}
-        </>
-      ) : run.status === "running" ? (
-        <p className="text-muted-foreground flex items-center gap-2 text-[14px]">
-          <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-          Working. Nothing has been written yet.
-        </p>
-      ) : (
-        <p className="text-muted-foreground text-[14px]">
-          This run wrote nothing.
-        </p>
-      )}
+            {run.paper.thesis && <p className="type-body text-muted-foreground mt-2 max-w-[76ch]">{run.paper.thesis}</p>}
+            {run.paper.contributions.length > 0 && (
+              <ul className="type-body text-muted-foreground mt-2 max-w-[76ch] list-disc space-y-0.5 pl-4">
+                {run.paper.contributions.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-3"><PaperFrame paper={run.paper} /></div>
+          </div>
+        )}
 
-      {cards.length > 0 && <RunCards cards={cards} ventureId={run.ventureId} filedByServer={run.cardsFiled} />}
+        <RunSteps steps={run.steps} />
 
-      <div className="text-muted-foreground border-line-soft mt-3.5 border-t pt-2.5 text-[12.5px]">
-        {backendPhrase(run)}
-        {run.steps.length > 0 &&
-          ` · ${run.steps.length} ${run.steps.length === 1 ? "tool call" : "tool calls"}`}
-        {run.outputChars > 0 && ` · ${count(run.outputChars)} characters`}
-        {" · "}
-        {run.id}
-      </div>
+        {run.status === "queued" ? (
+          <p className="type-body text-muted-foreground">
+            Waiting its turn. Runs work one at a time, so this one starts when the one before it finishes. You can close the tab, and the work carries on.
+          </p>
+        ) : text ? (
+          <>
+            {run.partial && (
+              <p className="type-small text-muted-foreground mb-3 flex items-center gap-2">
+                <Loader2 className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />
+                Still being written. This is the report so far, not the finished one.
+              </p>
+            )}
+            {html ? (
+              <ReportFrame html={text} title={run.title} fileName={run.title} exportSlot={exportSlot} />
+            ) : run.paper ? (
+              <Disclosure summary="How it was made" defaultOpen>
+                <div ref={reportRef} className="max-w-[80ch]"><Markdown text={body} /></div>
+              </Disclosure>
+            ) : (
+              <div ref={reportRef} className="max-w-[80ch]">
+                <Markdown text={body} />
+              </div>
+            )}
+          </>
+        ) : run.status === "running" ? (
+          <p className="type-body text-muted-foreground flex items-center gap-2">
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />
+            Working. Nothing has been written yet.
+          </p>
+        ) : (
+          <p className="type-body text-muted-foreground">This run wrote nothing.</p>
+        )}
+      </Panel>
+
+      {cards.length > 0 && <RunCards className="mt-0" cards={cards} ventureId={run.ventureId} filedByServer={run.cardsFiled} />}
     </div>
   );
 }

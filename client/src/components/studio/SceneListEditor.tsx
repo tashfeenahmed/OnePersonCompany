@@ -1,8 +1,11 @@
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { useMemo, useState } from "react";
-import { Loader2, Play, Sparkles, Trash2 } from "lucide-react";
+import { Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/useApi";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { motionApi, type MotionReadiness, type PreviewDoc, type SpecDetail } from "@/lib/api/motion";
 
@@ -71,6 +74,7 @@ export function NewSceneListButton({ ventureId, onCreated }: { ventureId: string
     <>
       <Button
         variant="outline"
+        size="sm"
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -82,10 +86,10 @@ export function NewSceneListButton({ ventureId, onCreated }: { ventureId: string
             .finally(() => setBusy(false));
         }}
       >
-        {busy ? <Loader2 className="size-[14px] animate-spin" strokeWidth={1.8} /> : <Sparkles className="size-[14px]" strokeWidth={1.8} />}
+        {busy ? <Loader2 className="animate-spin" /> : <Plus />}
         New, from the example
       </Button>
-      {refused && <span className="text-destructive text-[12.5px]">{refused}</span>}
+      {refused && <span role="alert" className="type-small text-bad-ink">{plain(refused)}</span>}
     </>
   );
 }
@@ -107,12 +111,11 @@ export function MotionReadinessNote({ readiness }: { readiness: MotionReadiness 
   ].filter((c) => !c.ready);
   if (!missing.length) return null;
   return (
-    <div className="grid gap-1 text-[12.5px]">
+    <div className="type-small bg-warn-bg grid gap-1 rounded-lg px-3 py-2">
       {missing.map((c) => (
-        <div key={c.key} className="flex gap-2">
-          <span className="bg-warn mt-[6px] size-[7px] shrink-0 rounded-full" />
-          <span className="w-[86px] shrink-0">{c.label}</span>
-          <span className="text-muted-foreground">{c.note}</span>
+        <div key={c.key} className="flex gap-3">
+          <span className="text-warn-ink w-24 shrink-0 font-medium">{c.label}</span>
+          <span className="text-muted-foreground">{plain(c.note)}</span>
         </div>
       ))}
     </div>
@@ -166,22 +169,23 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
     setText(JSON.stringify(next, null, 2));
   }
 
-  if (doc.error) return <p className="text-destructive text-[13.5px]">{doc.error}</p>;
-  if (!detail) return <p className="text-muted-foreground text-[13.5px]">Reading the scene list…</p>;
+  if (doc.error) return <p role="alert" className="type-small text-bad-ink">{plain(doc.error)}</p>;
+  if (!detail) return <p role="status" className="type-small text-muted-foreground">Reading the scene list…</p>;
   if (!detail.readable)
-    return <p className="text-destructive text-[13.5px]">This spec is no longer readable as a scene list.</p>;
+    return <p className="type-small text-bad-ink">This spec is no longer readable as a scene list.</p>;
 
   return (
-    <div className={cn("border-line-soft grid gap-3 border-t pt-3.5", className)}>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
+    <div className={cn("grid gap-4 pt-1", className)}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Input
+          aria-label="Name of the scene list"
           value={name ?? detail.name}
           onChange={(e) => setName(e.target.value)}
-          className="border-line-soft rounded-[11px] border bg-transparent px-2.5 py-1.5 text-[14px]"
+          className="w-64 max-w-full"
         />
         {detail.cost && (
-          <span className="text-muted-foreground text-[12.5px]">
-            {detail.cost.frames} frames at {detail.cost.fps}/s · {detail.cost.sheets} browser launches,{" "}
+          <span className="type-meta text-muted-foreground">
+            {detail.cost.frames} frames at {detail.cost.fps}/s, {detail.cost.sheets} browser launches,{" "}
             {/* A BROWSER LAUNCH IS ABOUT TWO AND A HALF SECONDS ON THIS
                 MACHINE, measured. It is shown as a rough time because "24
                 browser launches" is not a unit anybody plans around, and it is
@@ -193,15 +197,15 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
 
       {/* --------------------------------------------- the per-scene form */}
       {parsed ? (
-        <div className="grid gap-1.5">
-          <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">The scenes</div>
+        <div className="grid gap-2 max-sm:gap-4">
+          <h4 className="type-card">The scenes</h4>
           {(parsed.scenes as Record<string, unknown>[]).map((scene, i) => (
-            <div key={i} className="border-line-soft flex flex-wrap items-center gap-2 border-l-2 py-1 pl-2.5">
-              <span className="text-muted-foreground w-[18px] text-[12.5px]">{i + 1}</span>
+            <div key={i} className="flex flex-wrap items-center gap-1.5">
+              <span className="type-small text-muted-foreground w-5 tabular-nums">{i + 1}</span>
               <SelectField aria-label="Scene type"
                 value={String(scene.kind ?? "")}
                 onValueChange={(value) => patchScene(i, "kind", value)}
-                className="border-line-soft rounded-[11px] border bg-transparent px-2 py-1 text-[13px]"
+                className="w-28"
               >
                 {["title", "stat", "compare", "list", "cta"].map((k) => (
                   <SelectOption key={k} value={k}>
@@ -209,63 +213,65 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
                   </SelectOption>
                 ))}
               </SelectField>
-              <label className="text-muted-foreground flex items-center gap-1 text-[12.5px]">
-                seconds
-                <input
+              <label className="type-small text-muted-foreground flex items-center gap-1.5">
+                <Input
                   type="number"
                   step="0.1"
                   value={typeof scene.seconds === "number" ? scene.seconds : ""}
                   onChange={(e) => patchScene(i, "seconds", Number(e.target.value))}
-                  className="border-line-soft w-[62px] rounded-[11px] border bg-transparent px-1.5 py-1 text-[13px]"
+                  className="h-8 w-16 px-2"
                 />
+                seconds
               </label>
-              <input
+              <Input
+                aria-label={`Kicker of scene ${i + 1}`}
                 value={typeof scene.kicker === "string" ? scene.kicker : ""}
                 onChange={(e) => patchScene(i, "kicker", e.target.value)}
                 placeholder="kicker"
-                className="border-line-soft w-[130px] rounded-[11px] border bg-transparent px-2 py-1 text-[13px]"
+                className="h-8 w-32 px-2.5"
               />
-              <input
+              <Input
+                aria-label={`What a narrator would read in scene ${i + 1}`}
                 value={typeof scene.say === "string" ? scene.say : ""}
                 onChange={(e) => patchScene(i, "say", e.target.value)}
                 placeholder="what a narrator would read"
-                className="border-line-soft min-w-[180px] flex-1 rounded-[11px] border bg-transparent px-2 py-1 text-[13px]"
+                className="h-8 min-w-44 flex-1 px-2.5"
               />
             </div>
           ))}
         </div>
       ) : (
-        <p className="text-warn text-[13px]">
+        <p className="type-small text-warn-ink">
           The JSON below is not currently valid, so the per-scene fields are hidden rather than
           rewriting what you are typing.
         </p>
       )}
 
       {/* ------------------------------------------------------- the JSON */}
-      <textarea
+      <Textarea
+        aria-label="The scene list as JSON"
         value={body}
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}
         rows={14}
-        className="border-line-soft rounded-[11px] border bg-transparent px-2.5 py-2 font-mono text-[12.5px] leading-[1.5]"
+        className="font-mono text-[12.5px]! leading-[1.5]"
       />
 
       {!!problems.length && (
-        <div className="border-line-soft grid gap-1 border-l-2 pl-2.5 text-[13px]">
-          <span className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-            What was changed on the way in
-          </span>
+        <div className="type-small grid gap-1">
+          <h4 className="type-card">What was changed on the way in</h4>
           {problems.map((p, i) => (
             <span key={i} className="text-muted-foreground">
-              {p}
+              {plain(p)}
             </span>
           ))}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Button
           variant="outline"
+          size="sm"
           disabled={busy !== null}
           onClick={() => {
             setBusy("save");
@@ -282,7 +288,7 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
               .update(id, { name: name ?? detail.name, spec: raw })
               .then((r) => {
                 setProblems(r.problems);
-                setSaid(r.problems.length ? "Saved — with the changes listed above." : "Saved.");
+                setSaid(r.problems.length ? "Saved, with the changes listed above." : "Saved.");
                 setText(r.spec ? JSON.stringify(r.spec, null, 2) : body);
                 doc.reload();
                 onChanged();
@@ -291,12 +297,13 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
               .finally(() => setBusy(null));
           }}
         >
-          {busy === "save" ? <Loader2 className="size-[14px] animate-spin" strokeWidth={1.8} /> : null}
+          {busy === "save" ? <Loader2 className="animate-spin" /> : null}
           Save
         </Button>
 
         <Button
           variant="outline"
+          size="sm"
           disabled={busy !== null}
           onClick={() => {
             setBusy("preview");
@@ -308,12 +315,14 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
               .finally(() => setBusy(null));
           }}
         >
-          {busy === "preview" ? <Loader2 className="size-[14px] animate-spin" strokeWidth={1.8} /> : <Play className="size-[14px]" strokeWidth={1.8} />}
+          {busy === "preview" ? <Loader2 className="animate-spin" /> : <Play />}
           Preview the scenes
         </Button>
 
         <Button
           variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
           disabled={busy !== null}
           onClick={() => {
             /* CONFIRMED, on the repo's own convention for anything that
@@ -328,40 +337,39 @@ export function SceneListEditor({ id, onChanged, onDeleted, className }: {
               .finally(() => setBusy(null));
           }}
         >
-          <Trash2 className="size-[14px]" strokeWidth={1.8} />
+          <Trash2 />
+          Delete
         </Button>
       </div>
 
-      {said && <p className="text-[13px]">{said}</p>}
+      {said && <p role="status" className="type-small">{plain(said)}</p>}
 
       {/* ---------------------------------------------------- the preview */}
       {preview && (
-        <div className="grid gap-1.5">
-          <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-            The first frame of each scene
-          </div>
-          {preview.error && <p className="text-destructive text-[13px]">{preview.error}</p>}
-          <div className="flex flex-wrap gap-2">
+        <div className="grid gap-2">
+          <h4 className="type-card">The first frame of each scene</h4>
+          {preview.error && <p role="alert" className="type-small text-bad-ink">{plain(preview.error)}</p>}
+          <div className="flex flex-wrap gap-3">
             {preview.frames.map((f) => (
               <div key={f.index} className="grid w-[128px] gap-1">
                 {f.image ? (
                   <img
                     src={f.image}
                     alt={`Scene ${f.index}, ${f.kind}`}
-                    className="border-line-soft w-full rounded-[8px] border bg-black"
+                    className="w-full rounded-lg bg-black"
                   />
                 ) : (
-                  <div className="border-line-soft text-muted-foreground grid h-[180px] place-items-center rounded-[8px] border px-1 text-center text-[11.5px]">
+                  <div className="bg-control type-meta text-muted-foreground grid h-[180px] place-items-center rounded-lg px-2 text-center">
                     {f.error ?? "not drawn"}
                   </div>
                 )}
-                <span className="text-muted-foreground text-[12px]">
-                  {f.index}. {f.kind} · {f.seconds}s
+                <span className="type-meta text-muted-foreground">
+                  {f.index}. {f.kind}, {f.seconds}s
                 </span>
               </div>
             ))}
           </div>
-          <p className="text-muted-foreground text-[12.5px]">{preview.note}</p>
+          <p className="type-meta text-muted-foreground">{plain(preview.note)}</p>
         </div>
       )}
     </div>

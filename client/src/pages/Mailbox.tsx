@@ -17,10 +17,12 @@ import {
   Send,
 } from "lucide-react";
 import { ago, bytes, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { HostMark } from "@/components/HostMark";
+import { hostKey } from "@/components/HostMark";
 import { Input } from "@/components/ui/input";
+import { VentureSelect } from "@/components/VentureSelect";
 import { useApi } from "@/hooks/useApi";
 import { useStore, type Venture } from "@/lib/store";
 import {
@@ -32,7 +34,7 @@ import {
 } from "@/lib/api";
 import { mailflowApi, type TriageThread } from "@/lib/api/mailflow";
 import { decodeEntities, deliveryLabel, mailTime, parseStamp, senderName } from "@/lib/mailText";
-import { Avatar, EmptyState, LinkButton, ToneChip, TriageChip, VentureTag } from "@/areas/mailflow/parts";
+import { Avatar, EmptyState, LinkButton, ToneChip, TriageChip, TriageMark } from "@/areas/mailflow/parts";
 
 /**
  * MAILBOX — every venture's mail in one list, and the reader beside it.
@@ -220,6 +222,20 @@ export function Mailbox({ mode = "inbox" }: { mode?: Mode }) {
     [domains, ventures],
   );
 
+  /* The same list as the venture menu wants it: a name, a mark, and the
+     address mail is sent to. Personal mail is last and only in the inbox. */
+  const personal = mode === "inbox" ? (chips.data?.gmail ?? null) : null;
+  const places = useMemo(
+    () => [
+      ...domains.map((m) => {
+        const owner = ventures.find((v) => v.host && hostKey(v.host) === hostKey(m.domain));
+        return { id: m.key, name: label(m.key), color: owner?.color ?? "var(--muted-foreground)", brand: owner?.brand, hint: m.domain ? `@${m.domain}` : undefined };
+      }),
+      ...(personal ? [{ id: "gmail", name: "Personal", color: "var(--muted-foreground)", hint: personal.address ?? "your Gmail address" }] : []),
+    ],
+    [domains, ventures, label, personal],
+  );
+
   /* ------------------------------------------------------------- states */
 
   if (chips.error)
@@ -250,68 +266,54 @@ export function Mailbox({ mode = "inbox" }: { mode?: Mode }) {
        widths, so the mark-read dwell cannot behave differently on a phone. */
     <div
       className={cn(
-        "min-h-0 w-full flex-col md:flex md:w-[380px] md:shrink-0 md:border-r lg:w-[420px]",
+        "min-h-0 w-full flex-col md:flex md:w-[380px] md:shrink-0 lg:w-[420px]",
         open ? "hidden" : "flex",
       )}
     >
       {/* The controls do not scroll with the rows. */}
-      <div className="shrink-0 border-b px-3 pt-2.5 pb-2">
-        <div className="flex items-center gap-1.5">
-          {mode === "inbox" ? (
-            <div className="relative min-w-0 flex-1">
-              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
-              <Input
-                value={typed}
-                onChange={(e) => {
-                  setTyped(e.target.value);
-                  setPage(null);
-                  setBack([]);
-                }}
-                placeholder="Search mail"
-                title='Works like Gmail search: from:someone, has:attachment, "exact words"'
-                className="h-8 pl-8 text-[13.5px]"
-                aria-label="Search mail"
-              />
-            </div>
-          ) : (
-            <p className="text-muted-foreground min-w-0 flex-1 truncate text-[12.5px]">
-              Newest first, from every product that sends email
-            </p>
-          )}
-          <Button variant="ghost" size="icon-sm" disabled={refreshing} aria-label="Refresh" title="Check for new mail" onClick={refreshMail}>
-            <RefreshCw className={cn("size-4", refreshing && "animate-spin")} />
-          </Button>
-        </div>
-        {mode === "inbox" && threads.data?.readAt && <p className="text-muted-foreground mt-1 text-[11px]" role="status">
-          {refreshing ? "Checking…" : `Checked ${ago(threads.data.readAt)}`}
-        </p>}
-
-        {/* Which venture's mail. Scrolls sideways rather than wrapping. */}
-        <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
-          <Chip active={!chip} onClick={() => put("mailbox", null)} label="All" />
-          {domains.map((m) => (
-            <Chip
-              key={m.key}
-              active={chip === m.key}
-              onClick={() => put("mailbox", chip === m.key ? null : m.key)}
-              label={label(m.key)}
-              host={m.domain}
-              title={m.domain ? `Mail sent to @${m.domain}` : undefined}
+      <div className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-2.5 md:pr-3 md:pl-7">
+        {mode === "inbox" && (
+          <div className="relative min-w-0 flex-1">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" strokeWidth={1.7} />
+            <Input
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value);
+                setPage(null);
+                setBack([]);
+              }}
+              placeholder="Search"
+              title='Works like Gmail search: from:someone, has:attachment, "exact words"'
+              className="h-8 pl-8.5"
+              aria-label="Search mail"
             />
-          ))}
-          {chips.data?.gmail && mode === "inbox" && (
-            <Chip
-              active={chip === "gmail"}
-              onClick={() => put("mailbox", chip === "gmail" ? null : "gmail")}
-              label="Personal"
-              title={`Mail sent to ${chips.data.gmail.address ?? "your Gmail address"}`}
-            />
-          )}
-        </div>
+          </div>
+        )}
+        {/* WHICH VENTURE'S MAIL, in the same menu the board filters with. */}
+        <VentureSelect
+          label="Show mail for"
+          ventures={places}
+          value={places.some((p) => p.id === chip) ? chip : null}
+          onChange={(id) => put("mailbox", id)}
+          none="All mail"
+          align="end"
+          className={mode === "inbox" ? "max-w-[46%] shrink-0" : undefined}
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={refreshing}
+          aria-label="Refresh"
+          title={threads.data?.readAt ? `Check for new mail. Checked ${ago(threads.data.readAt)}` : "Check for new mail"}
+          onClick={refreshMail}
+          className={cn("text-muted-foreground", mode === "sent" && "ml-auto")}
+        >
+          <RefreshCw className={cn("size-4", refreshing && "animate-spin")} strokeWidth={1.7} />
+        </Button>
       </div>
 
       {/* THE FIRST OF THE TWO SCROLLERS. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-18px),transparent)] md:pr-1 md:pl-4.5">
         {error ? (
           <ListNote
             title="Couldn't load your mail"
@@ -380,8 +382,14 @@ export function Mailbox({ mode = "inbox" }: { mode?: Mode }) {
       {/* Paging is a footer rather than an infinite scroll: Gmail's cursor is
           a "next" and never a "previous", so the stack behind the button is
           this page's memory and it should be visible that it exists. */}
-      {canPage && (back.length > 0 || nextPage) && (
-        <div className="text-muted-foreground flex shrink-0 items-center gap-2 border-t px-3 py-2 text-[12.5px]">
+      {((canPage && (back.length > 0 || nextPage)) || (mode === "inbox" && threads.data?.readAt)) && (
+        <div className="type-meta text-muted-foreground flex shrink-0 items-center gap-1 px-4 pt-1 pb-3 md:pr-3 md:pl-7">
+          <span className="mr-auto truncate tabular-nums" role="status">
+            {mode === "inbox" ? rows.length : sentRows.length} shown
+            {back.length ? `, page ${back.length + 1}` : ""}
+            {mode === "inbox" && threads.data?.readAt && (refreshing ? ". Checking…" : `. Checked ${ago(threads.data.readAt)}`)}
+          </span>
+          {canPage && (back.length > 0 || nextPage) && <>
           <button
             type="button"
             disabled={!back.length}
@@ -390,14 +398,10 @@ export function Mailbox({ mode = "inbox" }: { mode?: Mode }) {
               setBack((s) => s.slice(0, -1));
               setOpen(null);
             }}
-            className="hover:bg-accent disabled:pointer-events-none disabled:opacity-40 flex items-center gap-1 rounded-md px-1.5 py-1"
+            className="hover:bg-control hover:text-foreground flex items-center gap-1 rounded-md px-1.5 py-1 disabled:pointer-events-none disabled:opacity-40"
           >
             <ChevronLeft className="size-3.5" /> Newer
           </button>
-          <span className="tabular-nums">
-            {mode === "inbox" ? rows.length : sentRows.length} shown
-            {back.length ? ` · page ${back.length + 1}` : ""}
-          </span>
           <button
             type="button"
             disabled={!nextPage}
@@ -406,10 +410,11 @@ export function Mailbox({ mode = "inbox" }: { mode?: Mode }) {
               setPage(nextPage);
               setOpen(null);
             }}
-            className="hover:bg-accent disabled:pointer-events-none disabled:opacity-40 ml-auto flex items-center gap-1 rounded-md px-1.5 py-1"
+            className="hover:bg-control hover:text-foreground flex items-center gap-1 rounded-md px-1.5 py-1 disabled:pointer-events-none disabled:opacity-40"
           >
             Older <ChevronRight className="size-3.5" />
           </button>
+          </>}
         </div>
       )}
     </div>
@@ -549,54 +554,27 @@ function useDebounced(value: string, ms: number): string {
 /*  The list                                                              */
 /* ====================================================================== */
 
-function Chip({
-  active,
-  label,
-  title,
-  host,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  title?: string;
-  /** A venture domain: its favicon is drawn before the name. */
-  host?: string | null;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-pressed={active}
-      className={cn(
-        "text-muted-foreground hover:bg-accent hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-[3px] text-[12.5px] whitespace-nowrap",
-        active && "bg-foreground text-background border-foreground hover:bg-foreground hover:text-background",
-      )}
-    >
-      {host && <HostMark host={host} size={13} />}
-      {label}
-    </button>
-  );
-}
-
 /** Placeholder rows while the first page loads. */
 function ListSkeleton() {
   return (
     <div role="status" aria-label="Loading mail">
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex gap-3 border-b px-3 py-3">
-          <span className="bg-muted size-8 shrink-0 animate-pulse rounded-full" />
+        <div key={i} className="flex gap-3 px-2.5 py-2.5">
+          <span className="bg-control size-8 shrink-0 animate-pulse rounded-full" />
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="bg-muted h-3 w-1/3 animate-pulse rounded" />
-            <span className="bg-muted h-3 w-3/4 animate-pulse rounded" />
-            <span className="bg-muted/70 h-3 w-2/3 animate-pulse rounded" />
+            <span className="bg-control h-3 w-1/3 animate-pulse rounded" />
+            <span className="bg-control h-3 w-3/4 animate-pulse rounded" />
+            <span className="bg-control h-3 w-2/3 animate-pulse rounded" />
           </span>
         </div>
       ))}
     </div>
   );
 }
+
+/** A row in either list. Space and a tint on the open one, nothing between. */
+const ROW =
+  "hover:bg-control/60 focus-visible:ring-ring flex w-full items-start gap-3 rounded-xl px-2.5 py-2.5 text-left outline-none focus-visible:ring-2";
 
 function ThreadRow({
   thread: t,
@@ -622,47 +600,37 @@ function ThreadRow({
       type="button"
       onClick={onOpen}
       aria-current={active ? "true" : undefined}
-      className={cn(
-        "hover:bg-accent/60 flex w-full items-start gap-3 border-b px-3 py-2.5 text-left",
-        active && "bg-accent",
-      )}
+      className={cn(ROW, active && "bg-control hover:bg-control")}
     >
-      <Avatar name={name} address={t.from} size={34} className="mt-0.5" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <Avatar name={name} address={t.from} size={32} badge={venture?.host} className="mt-0.5" />
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex w-full items-baseline gap-2">
-          {unread && <span className="bg-primary size-2 shrink-0 self-center rounded-full" aria-label="Unread" />}
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate text-[13.5px]",
-              unread ? "text-foreground font-semibold" : "text-foreground/90",
-            )}
-            title={t.from}
-          >
+          <span className={cn("type-body min-w-0 flex-1 truncate", unread && "font-semibold")} title={t.from}>
             {name}
             {t.messages > 1 && (
-              <span className="text-muted-foreground font-normal"> · {t.messages}</span>
+              <span className="type-meta text-muted-foreground font-normal" title={`${t.messages} messages`}> {t.messages}</span>
             )}
+            {venture && <span className="sr-only">, to {venture.name}</span>}
           </span>
-          <span className={cn("shrink-0 text-[11.5px] tabular-nums", unread ? "text-foreground font-medium" : "text-muted-foreground")}>
+          <span className={cn("type-meta shrink-0 tabular-nums", unread ? "text-foreground font-medium" : "text-muted-foreground")}>
             {mailTime(t.at)}
           </span>
+          {unread && <span className="bg-primary size-2 shrink-0 self-center rounded-full" aria-label="Unread" role="img" />}
         </span>
-        <span className={cn("w-full truncate text-[13px]", unread ? "font-medium" : "text-foreground/80")}>
-          {t.subject || "(no subject)"}
+        <span className="flex w-full items-center gap-2">
+          <span className={cn("type-small min-w-0 flex-1 truncate", unread && "font-medium")}>
+            {t.subject || "(no subject)"}
+          </span>
+          {done ? (
+            <ToneChip tone="muted" title="You marked this done in Priority">
+              <Check /> Done
+            </ToneChip>
+          ) : (
+            sorted?.score && <TriageMark score={sorted.score} urgency={sorted.urgency} />
+          )}
         </span>
         {t.snippet && (
-          <span className="text-muted-foreground w-full truncate text-[12.5px]">{decodeEntities(t.snippet)}</span>
-        )}
-        {(sorted?.score || done || venture) && (
-          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
-            {sorted?.score && !done && <TriageChip score={sorted.score} urgency={sorted.urgency} />}
-            {done && (
-              <ToneChip tone="muted" title="You marked this done in Priority">
-                <Check /> Done
-              </ToneChip>
-            )}
-            {venture && <VentureTag host={venture.host} name={venture.name} />}
-          </span>
+          <span className="type-small text-muted-foreground w-full truncate">{decodeEntities(t.snippet)}</span>
         )}
       </span>
     </button>
@@ -687,28 +655,26 @@ function SentRow({
       type="button"
       onClick={onOpen}
       aria-current={active ? "true" : undefined}
-      className={cn(
-        "hover:bg-accent/60 flex w-full items-start gap-3 border-b px-3 py-2.5 text-left",
-        active && "bg-accent",
-      )}
+      className={cn(ROW, active && "bg-control hover:bg-control")}
     >
-      <Avatar name={senderName(null, to)} address={to} size={34} className="mt-0.5" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <Avatar name={senderName(null, to)} address={to} size={32} badge={venture.host} className="mt-0.5" />
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex w-full items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-[13.5px]" title={row.to.join(", ")}>
+          <span className="type-body min-w-0 flex-1 truncate" title={row.to.join(", ")}>
             <span className="text-muted-foreground">To </span>
             {to || "(no recipient)"}
             {row.to.length > 1 && <span className="text-muted-foreground"> +{row.to.length - 1}</span>}
+            <span className="sr-only">, from {venture.name}</span>
           </span>
-          <span className="text-muted-foreground shrink-0 text-[11.5px] tabular-nums">
+          <span className="type-meta text-muted-foreground shrink-0 tabular-nums">
             {mailTime(parseStamp(row.at))}
           </span>
         </span>
-        <span className="w-full truncate text-[13px]">{row.subject || "(no subject)"}</span>
-        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="flex w-full items-center gap-2">
+          <span className="type-small min-w-0 flex-1 truncate">{row.subject || "(no subject)"}</span>
           <ToneChip tone={status.tone}>{status.label}</ToneChip>
-          <VentureTag host={venture.host} name={venture.name} />
         </span>
+        <span className="type-small text-muted-foreground truncate">{venture.name}</span>
       </span>
     </button>
   );
@@ -830,34 +796,34 @@ function ThreadReader({
 
   return (
     <>
-      <header className="shrink-0 border-b px-3.5 pt-2.5 pb-2">
+      <header className="w-full max-w-[860px] shrink-0 px-4 pt-1 pb-3 md:px-7">
         <div className="flex items-start gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="hover:bg-accent text-muted-foreground -ml-1 shrink-0 rounded-md p-1 md:hidden"
+            className="hover:bg-control text-muted-foreground -ml-1.5 grid size-8 shrink-0 place-items-center rounded-full md:hidden"
             aria-label="Back to the list"
           >
             <ArrowLeft className="size-4" />
           </button>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] leading-snug font-normal tracking-[-0.01em] break-words">
+            <h2 className="type-page break-words">
               {shown.subject || "(no subject)"}
             </h2>
-            <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+            <p className="type-small text-muted-foreground mt-1.5 flex flex-wrap items-center gap-2">
               {sorted?.score && !isDone && <TriageChip score={sorted.score} urgency={sorted.urgency} />}
               {isDone && <ToneChip tone="muted"><Check /> Done</ToneChip>}
               <span>
                 {shown.messages.length} {shown.messages.length === 1 ? "message" : "messages"}
-                {shown.mailbox && shown.mailbox !== "gmail" && ` · to ${venture(shown.mailbox)}`}
+                {shown.mailbox && shown.mailbox !== "gmail" && `, to ${venture(shown.mailbox)}`}
               </span>
             </p>
+            {sorted?.reason && !isDone && (
+              <p className="type-small text-muted-foreground mt-1.5">{plain(sorted.reason)}</p>
+            )}
           </div>
         </div>
-        {sorted?.reason && !isDone && (
-          <p className="text-muted-foreground mt-1.5 text-[12.5px] italic">{sorted.reason}</p>
-        )}
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3.5 flex flex-wrap items-center gap-1.5 max-sm:gap-1 max-sm:[&_[data-slot=button]]:px-2.5 max-sm:[&_svg]:hidden">
           <Button size="sm" asChild>
             <Link to="/mail/outbox" state={{ reply }}>
               <Reply /> Reply
@@ -892,11 +858,11 @@ function ThreadReader({
             </a>
           </Button>
         </div>
-        {failed && <p role="alert" className="text-destructive mt-1.5 text-[12.5px]">{failed}</p>}
+        {failed && <p role="alert" className="type-small text-bad-ink mt-2">{failed}</p>}
       </header>
 
       {/* THE SECOND OF THE TWO SCROLLERS. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+      <div className="relative min-h-0 flex-1 overflow-y-auto"><div className="flex max-w-[860px] flex-col gap-6 px-4 pt-2 pb-10 md:px-7">
         {shown.messages.map((m, i) => (
           <MessageBlock
             key={m.id}
@@ -907,7 +873,7 @@ function ThreadReader({
             imagesBusy={doc.loading && images === m.id}
           />
         ))}
-      </div>
+      </div></div>
     </>
   );
 }
@@ -948,33 +914,33 @@ function SentReader({ domain, id, onBack }: { domain: string; id: string; onBack
 
   return (
     <>
-      <header className="flex shrink-0 items-start gap-2 border-b px-3.5 py-2.5">
+      <header className="flex w-full max-w-[860px] shrink-0 items-start gap-2 px-4 pt-1 pb-3 md:px-7">
         <button
           type="button"
           onClick={onBack}
-          className="hover:bg-accent text-muted-foreground -ml-1 shrink-0 rounded-md p-1 md:hidden"
+          className="hover:bg-control text-muted-foreground -ml-1.5 grid size-8 shrink-0 place-items-center rounded-full md:hidden"
           aria-label="Back to the list"
         >
           <ArrowLeft className="size-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <h2 className="text-[16px] leading-snug font-normal tracking-[-0.01em] break-words">
+          <h2 className="type-page break-words">
             {e.subject || "(no subject)"}
           </h2>
-          <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <p className="type-small text-muted-foreground mt-1.5 flex flex-wrap items-center gap-2">
             <ToneChip tone={status.tone}>{status.label}</ToneChip>
             <span>Sent automatically from {e.domain}</span>
           </p>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
+      <div className="relative min-h-0 flex-1 overflow-y-auto"><div className="flex max-w-[860px] flex-col gap-6 px-4 pt-2 pb-10 md:px-7">
         <MessageBlock
           message={asMessage}
           startFolded={false}
           onImages={() => setImages(true)}
           imagesBusy={email.loading}
         />
-      </div>
+      </div></div>
     </>
   );
 }
@@ -1008,31 +974,30 @@ function MessageBlock({
       <button
         type="button"
         onClick={() => setFolded(false)}
-        className="hover:bg-accent/60 mb-1.5 flex w-full items-baseline gap-2 rounded-lg border px-2.5 py-1.5 text-left"
+        aria-expanded={false}
+        className="hover:bg-control focus-visible:ring-ring -mx-2.5 -my-2 flex w-[calc(100%+1.25rem)] items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2"
       >
-        <span className="max-w-40 shrink-0 truncate text-[13px] font-medium">
-          {m.fromName || m.from}
-        </span>
-        <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">
+        <Avatar name={senderName(m.fromName, m.from)} address={m.from} size={28} />
+        <span className="type-card max-w-40 shrink-0 truncate">{m.fromName || m.from}</span>
+        <span className="type-small text-muted-foreground min-w-0 flex-1 truncate">
           {m.text.trim().split("\n").find(Boolean) ?? "(no text)"}
         </span>
-        <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
-          {mailTime(m.at)}
-        </span>
+        <span className="type-meta text-muted-foreground shrink-0 tabular-nums">{mailTime(m.at)}</span>
       </button>
     );
 
   return (
-    <article className="bg-card mb-3 rounded-lg p-3">
-      <header className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b pb-2">
-        <span className="text-[13.5px] font-medium" title={m.from}>
-          {m.fromName || m.from || "(no sender)"}
-        </span>
-        <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">
-          to {m.to || "(nobody named)"}
-          {m.cc && ` · cc ${m.cc}`}
-        </span>
-        <span className="text-muted-foreground shrink-0 font-mono text-[11.5px]">
+    <article className="min-w-0">
+      <header className="mb-3 flex items-center gap-3">
+        <Avatar name={senderName(m.fromName, m.from)} address={m.from} size={32} />
+        <div className="min-w-0 flex-1">
+          <p className="type-card truncate" title={m.from}>{m.fromName || m.from || "(no sender)"}</p>
+          <p className="type-meta text-muted-foreground truncate" title={`to ${m.to || "(nobody named)"}${m.cc ? `, cc ${m.cc}` : ""}`}>
+            to {m.to || "(nobody named)"}
+            {m.cc && `, cc ${m.cc}`}
+          </p>
+        </div>
+        <span className="type-meta text-muted-foreground shrink-0 tabular-nums">
           {when(m.at, { ...NOTHING, year: true })}
         </span>
       </header>
@@ -1043,16 +1008,16 @@ function MessageBlock({
         /* The plain path renders as react text nodes and nothing else. There is
            no markup route from a stranger's mail into this document at all,
            which is the point of having it. */
-        <pre className="text-foreground/90 font-sans text-[13.5px] leading-relaxed whitespace-pre-wrap">
+        <pre className="font-sans text-[15px] leading-relaxed whitespace-pre-wrap">
           {m.text.trim()}
         </pre>
       ) : (
-        <p className="text-muted-foreground text-[13px]">
+        <p className="type-small text-muted-foreground">
           This email is empty.
         </p>
       )}
 
-      <footer className="text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+      <footer className="type-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         {m.html && (
           <button
             type="button"
@@ -1092,7 +1057,7 @@ function MessageBlock({
           <span key={a.filename} className="flex items-center gap-1" title={a.mimeType}>
             <Paperclip className="size-3" strokeWidth={1.7} aria-hidden />
             {a.filename}
-            {a.size !== null && <span className="opacity-70">· {bytes(a.size, NOTHING)}</span>}
+            {a.size !== null && <span>({bytes(a.size, NOTHING)})</span>}
           </span>
         ))}
       </footer>
@@ -1158,7 +1123,10 @@ function HtmlFrame({ html, title }: { html: string; title: string }) {
          transparent canvas in dark mode is near-black text on a near-black
          card. Gmail's own dark mode makes the same call: the message sits on a
          white sheet inside a dark frame and reads as a document. */
-      className="w-full rounded-md border-0 bg-white"
+      /* The sheet stands directly on the page, with no card round it, and is
+         wider than the column by the margin the server writes inside it, so
+         the words line up with the sender's name above them. */
+      className="-mx-3.5 block w-[calc(100%+1.75rem)] rounded-xl border-0 bg-white"
     />
   );
 }
@@ -1182,12 +1150,12 @@ function ListNote({
 }) {
   return (
     <div className="px-3 py-6">
-      <p className="text-[13.5px] font-medium">{title}</p>
-      <p className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">{body}</p>
+      <p className="type-card">{title}</p>
+      <p className="type-small text-muted-foreground mt-1">{body}</p>
       {action && (
         <Link
           to={action.to}
-          className="hover:bg-accent mt-2.5 inline-block rounded-lg border px-2 py-1 text-[12.5px]"
+          className="bg-control hover:bg-control-hover type-small mt-2.5 inline-block rounded-lg px-2.5 py-1 font-medium"
         >
           {action.label}
         </Link>
@@ -1207,11 +1175,11 @@ function ReaderNote({
 }) {
   return (
     <>
-      <header className="flex shrink-0 items-center gap-2 border-b px-3.5 py-2.5 md:hidden">
+      <header className="flex shrink-0 items-center gap-2 px-4 py-2 md:hidden">
         <button
           type="button"
           onClick={onBack}
-          className="hover:bg-accent text-muted-foreground -ml-1 rounded-md p-1"
+          className="hover:bg-control text-muted-foreground -ml-1.5 grid size-8 place-items-center rounded-full"
           aria-label="Back to the list"
         >
           <ArrowLeft className="size-4" />
@@ -1219,8 +1187,8 @@ function ReaderNote({
       </header>
       <div className="flex flex-1 items-center justify-center px-6 text-center">
         <div className="max-w-[340px]">
-          <p className="text-[14.5px]">{title}</p>
-          {body && <p className="text-muted-foreground mt-1.5 text-[13px] leading-relaxed">{body}</p>}
+          <p className="type-section">{title}</p>
+          {body && <p className="text-muted-foreground type-body mt-1.5">{body}</p>}
         </div>
       </div>
     </>
@@ -1239,12 +1207,12 @@ function Center({
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6">
       <div className="max-w-[380px] text-center">
-        <h1 className="text-[20px] font-normal tracking-[-0.02em]">{title}</h1>
-        <p className="text-muted-foreground mt-1.5 text-[14px] leading-relaxed">{body}</p>
+        <h2 className="type-section">{title}</h2>
+        <p className="type-body text-muted-foreground mt-1.5">{body}</p>
         {action && (
           <Link
             to={action.to}
-            className="hover:bg-accent mt-4 inline-block rounded-lg border px-2.5 py-1.5 text-[13.5px]"
+            className="bg-control hover:bg-control-hover type-small mt-4 inline-block rounded-lg px-3 py-1.5 font-medium"
           >
             {action.label}
           </Link>

@@ -1,10 +1,18 @@
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { useState } from "react";
+import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/ui/state";
+import { Switch } from "@/components/ui/switch";
+import { DataCell, DataRow, DataTable, Field, Figure } from "@/components/DataPage";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { finance, type Expense } from "@/lib/api/finance";
-import { amount, currencies, parseAmount } from "./format";
+import { day } from "@/lib/format";
+import { amount, costName, currencies, parseAmount } from "./format";
 
 /**
  * THE LEDGER TABLE — every recurring cost, editable in place.
@@ -19,20 +27,29 @@ import { amount, currencies, parseAmount } from "./format";
  * owner has corrected wears a mark, because "will this be overwritten" is the
  * question somebody asks before they bother typing.
  *
- * A NULL PRICE IS A DASH AND A PROMPT, never a zero. See ./format.
+ * A NULL PRICE IS A PROMPT, never a zero. See ./format.
  */
 
 const CATEGORIES = ["server", "domain", "service", "subscription", "salary", "other"] as const;
 const PERIODS = ["monthly", "yearly", "once"] as const;
 
+/** What a select looks like in a row: the value, and a shade once pointed at. */
+const QUIET = "hover:bg-control data-[state=open]:bg-control relative -left-2 flex data-[size=default]:h-7 w-max gap-1 py-0 bg-transparent px-2 text-[14px] dark:bg-transparent dark:hover:bg-control [&>svg]:opacity-0 hover:[&>svg]:opacity-100 focus-visible:[&>svg]:opacity-100 max-md:[&>svg]:opacity-100";
+
 function Cell({
   value,
+  shown,
+  name,
   placeholder,
   owned,
   numeric,
   onSave,
 }: {
   value: string;
+  /** How the value reads while nobody is changing it. */
+  shown?: string;
+  /** What is being changed, for the field's accessible name. */
+  name: string;
   placeholder?: string;
   owned?: boolean;
   numeric?: boolean;
@@ -45,22 +62,25 @@ function Cell({
   if (!editing)
     return (
       <button
+        type="button"
+        aria-label={`${name}: ${(value && (shown ?? value)) || "not set"}. Change`}
         onClick={() => { setDraft(value); setEditing(true); }}
         className={cn(
-          "hover:bg-accent -mx-1 w-full rounded px-1 py-0.5 text-left text-[13.5px]",
-          numeric && "text-right tabular-nums",
+          "hover:bg-control focus-visible:ring-ring relative -left-1.5 inline-flex min-h-7 max-w-full items-center gap-1 rounded-md px-1.5 text-left outline-none focus-visible:ring-2",
+          numeric && "tabular-nums md:left-1.5",
           !value && "text-muted-foreground",
         )}
         title={owned ? "You typed this. A provider refresh will not overwrite it." : undefined}
       >
-        {value || placeholder || "—"}
-        {owned && <span className="text-muted-foreground ml-1 text-[11px]">✎</span>}
+        <span className={cn("min-w-0", name === "Name" ? "break-words" : "whitespace-nowrap")}>{(value && (shown ?? value)) || placeholder || "-"}</span>
+        {owned && <Pencil className="text-muted-foreground size-3 shrink-0" strokeWidth={1.7} role="img" aria-label="You typed this" />}
       </button>
     );
 
   return (
     <Input
       autoFocus
+      aria-label={name}
       value={draft}
       disabled={busy}
       onChange={(e) => setDraft(e.target.value)}
@@ -73,7 +93,7 @@ function Cell({
         setBusy(true);
         try { await onSave(draft); } finally { setBusy(false); setEditing(false); }
       }}
-      className={cn("h-7 px-1 text-[13.5px]", numeric && "text-right tabular-nums")}
+      className={cn("relative -left-1.5 h-7 rounded-md px-1.5", numeric ? "w-24 text-right tabular-nums md:left-1.5" : name !== "Name" && "w-28")}
     />
   );
 }
@@ -94,29 +114,38 @@ function Row({ e, onChange }: { e: Expense; onChange: () => void }) {
 
   return (
     <>
-      <tr className="border-line-soft border-b align-top">
-        <td className="py-1.5 pr-3">
-          <Cell value={e.label} owned={owned.has("label")} onSave={(v) => patch({ label: v })} />
-          <div className="text-muted-foreground mt-0.5 text-[12px]">
+      {/* On a phone a cost is three lines: its name and monthly price, then
+          what it is, then what was typed. The columns hold down the list. */}
+      <DataRow className="max-md:grid max-md:grid-cols-[5.75rem_minmax(0,1fr)_8.25rem] max-md:gap-x-2">
+        <DataCell className="max-md:col-span-2 max-md:min-w-0">
+          <Cell name="Name" value={e.label} shown={costName(e.label)} owned={owned.has("label")} onSave={(v) => patch({ label: v })} />
+          <span className="type-small text-muted-foreground inline-flex flex-wrap items-center gap-x-1.5 pl-0.5">
             {e.source === "manual" ? "typed" : e.source}
             {e.confidence ? ` · ${e.confidence}` : ""}
-            {e.archived ? " · archived" : ""}
-          </div>
-        </td>
-        <td className="py-1.5 pr-3">
-          <SelectField aria-label="Expense category"
-            value={e.category}
-            onValueChange={(value) => void patch({ category: value })}
-            className="bg-transparent text-[13.5px] outline-none"
-          >
+            {e.archived && <Badge variant="muted">archived</Badge>}
+          </span>
+        </DataCell>
+        <DataCell>
+          <SelectField aria-label="Expense category" value={e.category} onValueChange={(value) => void patch({ category: value })} className={QUIET}>
             {CATEGORIES.map((c) => <SelectOption key={c} value={c}>{c}</SelectOption>)}
           </SelectField>
-        </td>
-        <td className="py-1.5 pr-3 text-right">
+        </DataCell>
+        <DataCell className="max-md:min-w-0">{e.shared ? <span className="text-muted-foreground leading-7">shared</span> : <span className="leading-7">{e.venture}</span>}</DataCell>
+        <DataCell name="Renews">
+          <Cell
+            name="Renewal date"
+            value={e.renewalOn ?? ""}
+            shown={day(e.renewalOn, { year: "2-digit" })}
+            owned={owned.has("renewal_on")}
+            onSave={(v) => patch({ renewalOn: v.trim() || null })}
+          />
+        </DataCell>
+        <DataCell right>
           <Cell
             numeric
+            name="Amount"
             value={e.amount === null ? "" : String(e.amount)}
-            placeholder="— set a price"
+            placeholder="Set a price"
             owned={owned.has("amount")}
             /* A typo must not look like "the price is unknown" — see
                `parseAmount`, which carries the reason and the test. */
@@ -129,162 +158,141 @@ function Row({ e, onChange }: { e: Expense; onChange: () => void }) {
               return patch({ amount: parsed.amount });
             }}
           />
-        </td>
-        <td className="py-1.5 pr-3">
-          <Cell value={e.currency} owned={owned.has("currency")} onSave={(v) => patch({ currency: v })} />
-        </td>
-        <td className="py-1.5 pr-3">
-          <SelectField aria-label="Expense period"
-            value={e.period}
-            onValueChange={(value) => void patch({ period: value })}
-            className="bg-transparent text-[13.5px] outline-none"
-          >
+        </DataCell>
+        <DataCell>
+          <Cell name="Currency" value={e.currency} owned={owned.has("currency")} onSave={(v) => patch({ currency: v })} />
+        </DataCell>
+        <DataCell>
+          <SelectField aria-label="Expense period" value={e.period} onValueChange={(value) => void patch({ period: value })} className={QUIET}>
             {PERIODS.map((p) => <SelectOption key={p} value={p}>{p}</SelectOption>)}
           </SelectField>
-        </td>
-        <td className="py-1.5 pr-3 text-right tabular-nums text-[13.5px]">
+        </DataCell>
+        <DataCell right className="leading-7 max-md:col-start-3 max-md:row-start-1 max-md:text-right">
           {amount(e.monthly, e.currency)}
-        </td>
-        <td className="py-1.5 pr-3 text-[13.5px]">
-          {e.shared ? <span className="text-muted-foreground">shared</span> : e.venture}
-        </td>
-        <td className="py-1.5 text-[13.5px]">
-          <Cell
-            value={e.renewalOn ?? ""}
-            placeholder="—"
-            owned={owned.has("renewal_on")}
-            onSave={(v) => patch({ renewalOn: v.trim() || null })}
-          />
-        </td>
-      </tr>
+          <span className="type-small text-muted-foreground md:hidden"> / mo</span>
+        </DataCell>
+      </DataRow>
       {error && (
-        <tr><td colSpan={8} className="text-destructive pb-1.5 text-[12.5px]">{error}</td></tr>
+        <tr className="max-md:block"><td colSpan={8} role="alert" className="type-small text-bad-ink px-3 pb-2 max-md:block max-md:px-0">{error}</td></tr>
       )}
     </>
   );
 }
 
+const COLUMNS = [
+  { label: "Cost" },
+  { label: "Category" },
+  { label: "Venture" },
+  { label: "Renews" },
+  { label: "Amount", right: true },
+  { label: "Currency" },
+  { label: "Period" },
+  { label: "Per month", right: true },
+];
+
 export function Ledger() {
   const [showArchived, setShowArchived] = useState(false);
   const doc = useApi(() => finance.expenses({ archived: showArchived }), [showArchived]);
   const [adding, setAdding] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [draft, setDraft] = useState({ label: "", category: "service", currency: "EUR", period: "monthly", amount: "" });
   const [addError, setAddError] = useState<string | null>(null);
 
-  if (doc.error) return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Reading the ledger…</p>;
+  if (doc.error) return <p className="type-body text-muted-foreground">The API is not answering: {doc.error}</p>;
+  if (!doc.data) return <Loading what="the ledger" />;
   const d = doc.data;
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        <div>
-          <div className="text-[27px] font-normal tracking-[-0.03em] tabular-nums">{currencies(d.monthly)}</div>
-          <div className="text-muted-foreground mt-0.5 text-[12.5px]">
-            per month · {d.count} rows{d.monthly.unpriced ? ` · ${d.monthly.unpriced} with no price yet` : ""}
-          </div>
-        </div>
-        <div>
-          <div className="text-[27px] font-normal tracking-[-0.03em] tabular-nums">{currencies(d.annual)}</div>
-          <div className="text-muted-foreground mt-0.5 text-[12.5px]">per year, each bill at its own cadence</div>
-        </div>
-        <div className="ml-auto flex items-center gap-3">
-          <label className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
-            <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
-            show archived
-          </label>
-          <button
-            onClick={() => setAdding((v) => !v)}
-            className="hover:bg-accent rounded-lg border px-2.5 py-1 text-[13px]"
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+        <Figure value={currencies(d.monthly)}>
+          per month · {d.count} row{d.count === 1 ? "" : "s"}{d.monthly.unpriced ? ` · ${d.monthly.unpriced} with no price yet` : ""}
+        </Figure>
+        <Figure value={currencies(d.annual)}>per year, each bill at its own cadence</Figure>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 max-sm:ml-0">
+          <Button variant="ghost" size="sm" disabled={refreshing}
+            onClick={() => { setRefreshing(true); void finance.refresh().then(() => doc.reload()).finally(() => setRefreshing(false)); }}
+            title="Read the servers, volumes and domain renewals again now. Your own corrections are never overwritten."
           >
-            {adding ? "Cancel" : "Add a cost"}
-          </button>
-          <button
-            onClick={() => void finance.refresh().then(() => doc.reload())}
-            className="hover:bg-accent rounded-lg border px-2.5 py-1 text-[13px]"
-            title="Re-read the servers, volumes and domain renewals now. Your own corrections are never overwritten."
-          >
+            <RefreshCw className={cn("size-3.5", refreshing && "animate-spin motion-reduce:animate-none")} strokeWidth={1.7} />
             Refresh from providers
-          </button>
+          </Button>
+          <Button size="sm" variant={adding ? "outline" : "default"} aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+            {!adding && <Plus className="size-3.5" strokeWidth={1.8} />}
+            {adding ? "Cancel" : "Add a cost"}
+          </Button>
         </div>
       </div>
 
       {adding && (
-        <div className="bg-card mb-4 rounded-[14px] p-4">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-[12.5px]">
-              <div className="text-muted-foreground mb-1">What the bill is for</div>
-              <Input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} className="h-8 w-56 text-[13.5px]" />
-            </label>
-            <label className="text-[12.5px]">
-              <div className="text-muted-foreground mb-1">Category</div>
-              <SelectField aria-label="New expense category" value={draft.category} onValueChange={(value) => setDraft({ ...draft, category: value })} className="bg-card h-8 rounded-md px-3 text-[13.5px]">
+        <Panel aria-label="Add a cost">
+          <form className="flex flex-wrap items-end gap-3" onSubmit={async (ev) => {
+            ev.preventDefault();
+            setAddError(null);
+            try {
+              await finance.createExpense({
+                ...draft,
+                amount: draft.amount.trim() === "" ? null : Number(draft.amount),
+              });
+              setDraft({ label: "", category: "service", currency: "EUR", period: "monthly", amount: "" });
+              setAdding(false);
+              doc.reload();
+            } catch (err) {
+              setAddError(err instanceof Error ? err.message : String(err));
+            }
+          }}>
+            <Field label="What the bill is for" className="w-64 max-sm:w-full">
+              <Input autoFocus value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+            </Field>
+            <Field label="Category">
+              <SelectField aria-label="New expense category" value={draft.category} onValueChange={(value) => setDraft({ ...draft, category: value })} className="h-9 w-36">
                 {CATEGORIES.map((c) => <SelectOption key={c} value={c}>{c}</SelectOption>)}
               </SelectField>
-            </label>
-            <label className="text-[12.5px]">
-              <div className="text-muted-foreground mb-1">Amount</div>
-              <Input value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="leave empty if unknown" className="h-8 w-36 text-[13.5px]" />
-            </label>
-            <label className="text-[12.5px]">
-              <div className="text-muted-foreground mb-1">Currency</div>
-              <Input value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} className="h-8 w-20 text-[13.5px]" />
-            </label>
-            <label className="text-[12.5px]">
-              <div className="text-muted-foreground mb-1">Period</div>
-              <SelectField aria-label="New expense period" value={draft.period} onValueChange={(value) => setDraft({ ...draft, period: value })} className="bg-card h-8 rounded-md px-3 text-[13.5px]">
+            </Field>
+            <Field label="Amount" className="w-44">
+              <Input inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="Empty if unknown" />
+            </Field>
+            <Field label="Currency" className="w-20">
+              <Input value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })} />
+            </Field>
+            <Field label="Period">
+              <SelectField aria-label="New expense period" value={draft.period} onValueChange={(value) => setDraft({ ...draft, period: value })} className="h-9 w-28">
                 {PERIODS.map((p) => <SelectOption key={p} value={p}>{p}</SelectOption>)}
               </SelectField>
-            </label>
-            <button
-              onClick={async () => {
-                setAddError(null);
-                try {
-                  await finance.createExpense({
-                    ...draft,
-                    amount: draft.amount.trim() === "" ? null : Number(draft.amount),
-                  });
-                  setDraft({ label: "", category: "service", currency: "EUR", period: "monthly", amount: "" });
-                  setAdding(false);
-                  doc.reload();
-                } catch (err) {
-                  setAddError(err instanceof Error ? err.message : String(err));
-                }
-              }}
-              className="hover:bg-accent h-8 rounded-lg border px-3 text-[13px]"
-            >
-              Add
-            </button>
-          </div>
-          <p className="text-muted-foreground mt-2 text-[12px] leading-relaxed">
-            Leave the amount empty if you do not know the price. It will be listed, excluded from every total, and
-            counted as unpriced — which is the honest answer, and better than a guess that gets quoted back at you.
+            </Field>
+            <Button type="submit">Add</Button>
+          </form>
+          <p className="type-small text-muted-foreground mt-3 max-w-[72ch]">
+            Leave the amount empty if you do not know the price. The cost is then listed and counted as having no price, and no total includes it.
           </p>
-          {addError && <p className="text-destructive mt-1 text-[12.5px]">{addError}</p>}
-        </div>
+          {addError && <p role="alert" className="type-small text-bad-ink mt-1">{addError}</p>}
+        </Panel>
       )}
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] border-collapse">
-          <thead>
-            <tr className="text-muted-foreground border-b text-left text-[12px]">
-              <th className="pb-1.5 pr-3 font-normal">Cost</th>
-              <th className="pb-1.5 pr-3 font-normal">Category</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Amount</th>
-              <th className="pb-1.5 pr-3 font-normal">Cur</th>
-              <th className="pb-1.5 pr-3 font-normal">Period</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Per month</th>
-              <th className="pb-1.5 pr-3 font-normal">Venture</th>
-              <th className="pb-1.5 font-normal">Renews</th>
-            </tr>
-          </thead>
-          <tbody>
+      <Panel>
+        <PanelHeader
+          className="mb-3"
+          title="Costs"
+          info={<>
+            <p>Select a value to change it. Press Enter to save, or Escape to leave it as it was.</p>
+            <p>A cost with no price is in no total. It is counted as having no price yet.</p>
+            <p>A row that names a provider is read again from that provider. A pencil marks a value you corrected, and a refresh never overwrites it.</p>
+          </>}
+          actions={
+            <label className="type-small text-muted-foreground flex cursor-pointer items-center gap-2">
+              Show archived
+              <Switch size="sm" checked={showArchived} onCheckedChange={setShowArchived} />
+            </label>
+          }
+        />
+        {d.expenses.length ? (
+          <DataTable label="Costs" columns={COLUMNS} className="md:-mx-3 md:w-[calc(100%+1.5rem)]">
             {d.expenses.map((e) => <Row key={e.id} e={e} onChange={doc.reload} />)}
-          </tbody>
-        </table>
-      </div>
-
-      <p className="text-muted-foreground mt-4 border-t pt-2 text-[12px] leading-relaxed">{d.note}</p>
+          </DataTable>
+        ) : (
+          <p className="type-body text-muted-foreground">No costs yet. Add one, or connect a provider and refresh.</p>
+        )}
+      </Panel>
     </>
   );
 }

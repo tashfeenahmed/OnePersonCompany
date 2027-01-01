@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { RunStep } from "@/lib/api/runs";
 import { duration } from "@/lib/format";
+import { Disclosure } from "@/components/Disclosure";
 import { ToolActivityText } from "@/components/ToolActivityText";
 
 /**
@@ -81,7 +81,7 @@ function StepLine({ step }: { step: RunStep }) {
       </button>
 
       {open && (
-        <div className="text-muted-foreground border-line-soft mt-1 mb-1 ml-1.5 flex flex-col gap-0.5 border-l pl-3 text-[14.5px] leading-[1.6]">
+        <div className="text-muted-foreground mt-1 mb-2 ml-3 flex flex-col gap-0.5 text-[14.5px] leading-[1.6]">
           {step.label && (
             <p className="break-words whitespace-pre-wrap">{step.label}</p>
           )}
@@ -89,12 +89,12 @@ function StepLine({ step }: { step: RunStep }) {
           <p>
             {step.finishedAt
               ? `Finished ${at(step.finishedAt)}${took_ ? ` · ${took_}` : ""}`
-              : "No end recorded — the call was still going when the run stopped."}
+              : "No end recorded: the call was still going when the run stopped."}
           </p>
           <p className="break-all">Call {step.toolCallId}</p>
           {/* Said once rather than left as an empty section somebody concludes
               is broken. The agent's stream carries no tool result. */}
-          <p>The stream carries no result, so there is nothing else to show.</p>
+          <p>The result of a call is not kept, so there is nothing else to show.</p>
         </div>
       )}
     </div>
@@ -104,28 +104,17 @@ function StepLine({ step }: { step: RunStep }) {
 export function RunSteps({ steps }: { steps: RunStep[] }) {
   /* FOLDED BY DEFAULT: the report is what the page is for, and forty grey
      lines above it push it off the screen. One line says how many there were. */
-  const [open, setOpen] = useState(false);
   if (!steps.length) return null;
   const running = steps.filter((s) => !s.finishedAt).length;
   return (
-    <div className="mb-4">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="text-muted-foreground hover:text-foreground mb-1 flex items-center gap-1 text-[12px] tracking-[0.06em] uppercase"
-      >
-        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} strokeWidth={1.8} />
-        {steps.length} {steps.length === 1 ? "tool call" : "tool calls"}
-        {running > 0 && ` · ${running} still going`}
-      </button>
-      {open && (
-        <div className="flex flex-col gap-0.5">
-          {steps.map((s) => (
-            <StepLine key={s.toolCallId} step={s} />
-          ))}
-        </div>
-      )}
-    </div>
+    <Disclosure
+      className="mb-4"
+      bodyClassName="flex flex-col gap-0.5 pt-1"
+      summary={`${steps.length} ${steps.length === 1 ? "tool call" : "tool calls"}${running > 0 ? `, ${running} still going` : ""}`}
+    >
+      {steps.map((s) => (
+        <StepLine key={s.toolCallId} step={s} />
+      ))}
+    </Disclosure>
   );
 }

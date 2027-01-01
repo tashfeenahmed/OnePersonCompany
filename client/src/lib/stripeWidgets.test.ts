@@ -56,7 +56,7 @@ test("quick ratio is gained over lost, with both sides in money", () => {
   const p = build("stripe.quickRatio", { window: 30, ...stripe(churnRow(30)) })!;
   assert.equal(p.value, "4.00×");
   assert.equal(p.tone, "ok");
-  assert.match(p.sub!, /US\$160 new MRR in, US\$40 churned out/);
+  assert.match(p.sub!, /\$160 new MRR in, \$40 churned out/);
   assert.match(p.sub!, /at or above the 4× healthy line/);
   assert.match(p.sub!, /upgrades and downgrades not counted/);
 });
@@ -125,7 +125,7 @@ test("at-risk MRR names the money and how many cards failed", () => {
     mrr: [{ currency: "USD", amount: 137.5 }],
     note: "",
   }))!;
-  assert.equal(p.value, "US$138");
+  assert.equal(p.value, "$138");
   assert.equal(p.tone, "bad");
   assert.match(p.sub!, /3 subscriptions failed to collect/);
   assert.match(p.sub!, /not in MRR until it collects/);
@@ -254,12 +254,12 @@ test("feedback prints human, money-first, every bucket kept", () => {
     ),
   })!;
   assert.deepEqual(p.rows, [
-    ["Too expensive", "US$50/mo · 1 sub"],
-    ["Card failed or disputed", "US$20/mo · 2 subs"],
-    ["No feedback given", "US$20/mo · 1 sub"],
-    ["Missing features", "US$10/mo · 1 sub"],
+    ["Too expensive", "$50/mo · 1 sub"],
+    ["Card failed or disputed", "$20/mo · 2 subs"],
+    ["No feedback given", "$20/mo · 1 sub"],
+    ["Missing features", "$10/mo · 1 sub"],
   ]);
-  assert.match(p.caption!, /5 churned subs · US\$100\/mo · 30d/);
+  assert.match(p.caption!, /5 churned subs · \$100\/mo · 30d/);
 });
 
 test("the newest survey comment closes the rows, quoted and cut short", () => {
@@ -290,5 +290,5 @@ test("an unknown feedback code is shown readable, never dropped", () => {
     window: 30,
     ...stripe(churnRow(30, { churnedMrr: 40, churnedSubs: 1, byFeedback: [{ feedback: "new_code", mrr: 40, subscriptions: 1 }] })),
   })!;
-  assert.deepEqual(p.rows, [["new code", "US$40/mo · 1 sub"]]);
+  assert.deepEqual(p.rows, [["new code", "$40/mo · 1 sub"]]);
 });

@@ -1,11 +1,13 @@
-import { Download, Film, Loader2 } from "lucide-react";
+import { Download, Loader2, Send } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { publishingApi } from "@/areas/publishing/api";
 import { useStore } from "@/lib/store";
 import { bytes } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { useApi } from "@/hooks/useApi";
 import { videoApi, type VideoJob } from "@/lib/api/video";
 import { CarouselResult } from "@/components/studio/CarouselResult";
@@ -58,133 +60,114 @@ const CHOSEN_BY: Record<string, string> = {
   transcript: "chosen from the site's own timed subtitles",
   words: "chosen from a transcript timed word by word on this machine",
   speech: "chosen from a transcript with no timestamps",
-  density: "found by arithmetic on the word timings — not a judgement about what is interesting",
-  scenes: "starts at a real scene change — a clean cut, not a chosen moment",
-  spacing: "cut at an even interval — not chosen from content",
+  density: "found by arithmetic on the word timings, not a judgement about what is interesting",
+  scenes: "starts at a real scene change: a clean cut, not a chosen moment",
+  spacing: "cut at an even interval, not chosen from content",
 };
 
 export function VideoPanel({ job }: { job: VideoJob }) {
   const faceless = job.format === "faceless";
+  const title = job.file
+    ? (job.script?.title ?? (faceless ? "Faceless video" : "Video"))
+    : job.clips.length ? `${job.clips.length} clips` : faceless ? "Faceless video" : "Video";
   return (
-    <div className="bg-card mb-4 rounded-[14px] p-4.5">
-      <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <Film className="size-[15px] shrink-0" strokeWidth={1.8} />
-        <span className="text-[14.5px] font-medium tracking-tight">
-          {job.file
-            ? (job.script?.title ?? (faceless ? "Faceless video" : "Video"))
-            : `${job.clips.length} clips`}
-        </span>
-        <span className="text-muted-foreground text-[13px]">
-          {job.width && job.height ? `${job.width}×${job.height}` : job.aspect}
-          {job.durationS !== null && ` · ${job.durationS.toFixed(1)}s`}
-          {job.bytes !== null && ` · ${bytes(job.bytes)}`}
-        </span>
-      </div>
+    <Panel className="mb-4">
+      <PanelHeader
+        className="mb-3"
+        title={title}
+        meta={[
+          job.width && job.height ? `${job.width}×${job.height}` : job.aspect,
+          job.durationS !== null && `${job.durationS.toFixed(1)}s`,
+          job.bytes !== null && bytes(job.bytes),
+        ].filter(Boolean).join(", ")}
+      />
 
       {/* ------------------------------------------------------ the player */}
       {job.file && job.onDisk ? (
-        <div className="grid gap-2">
+        <div className="grid gap-3">
           <video
             src={job.file}
             controls
             preload="metadata"
-            className="border-line-soft mx-auto max-h-[540px] w-auto rounded-[11px] border bg-black"
+            className="mx-auto max-h-[540px] w-auto max-w-full rounded-xl bg-black"
           />
-          <a
-            href={job.file}
-            download
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 justify-self-center text-[13px]"
-          >
-            <Download className="size-[13px]" strokeWidth={1.8} />
-            Download the file
-          </a>
-          <QueueVideo key={job.runId} job={job} />
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <QueueVideo key={job.runId} job={job} />
+            <Button asChild variant="ghost" size="sm">
+              <a href={job.file} download><Download /> Download the file</a>
+            </Button>
+          </div>
         </div>
       ) : job.clips.length ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-x-4 gap-y-7 sm:grid-cols-2">
           {job.clips.map((c) => (
-            <div key={c.index} className="grid gap-1.5">
+            <div key={c.index} className="grid content-start gap-1.5">
               {c.file && c.onDisk ? (
                 <video
                   src={c.file}
                   controls
                   preload="metadata"
-                  className="border-line-soft max-h-[420px] w-full rounded-[11px] border bg-black"
+                  className="mb-1 max-h-[420px] w-full rounded-xl bg-black"
                 />
               ) : (
-                <p className="text-muted-foreground text-[13.5px]">
+                <p className="bg-control type-small text-muted-foreground mb-1 rounded-xl px-4 py-8 text-center">
                   Clip {c.index} was written to a file that is no longer on disk.
                 </p>
               )}
-              <div className="text-[13.5px]">{c.title}</div>
-              <div className="text-muted-foreground text-[12.5px]">
-                {stamp(c.startS)}–{stamp(c.endS)}
-                {c.durationS !== null && ` · ${c.durationS.toFixed(1)}s`}
-                {" · "}
+              <h4 className="type-card">{c.title}</h4>
+              <p className="type-meta text-muted-foreground">
+                {stamp(c.startS)} to {stamp(c.endS)}
+                {c.durationS !== null && `, ${c.durationS.toFixed(1)}s`}
+                {", "}
                 {/* THE HONESTY LINE. `spacing` is not highlight selection and
                     is never drawn as though it were — see the migration. */}
-                {CHOSEN_BY[c.chosenBy] ?? "cut at an even interval — not chosen from content"}
-              </div>
+                {CHOSEN_BY[c.chosenBy] ?? CHOSEN_BY.spacing}
+              </p>
               {/* HOW THE FRAME WAS CHOSEN, and the fixed case carries its own
                   limitation. A tracked crop and a centre crop are not the same
                   product and a page that drew them identically would be
                   claiming this box followed a subject it never looked for. */}
               {c.framing && (
-                <div
-                  className={
-                    c.framing.mode === "tracked"
-                      ? "text-muted-foreground text-[12.5px]"
-                      : "text-warn border-line-soft border-l-2 pl-2 text-[12.5px]"
-                  }
-                >
+                <p className={c.framing.mode === "tracked" ? "type-meta text-muted-foreground" : "type-meta text-warn-ink"}>
                   {c.framing.mode === "tracked"
-                    ? `Tracked crop — followed measured motion across ${c.framing.samples ?? 0} sampled frames, travelling ${c.framing.driftPx ?? 0}px. Not face detection.`
-                    : `Fixed centre crop — anything outside the middle of the source is not in this clip. ${c.framing.note ?? ""}`}
-                </div>
+                    ? `Tracked crop. It followed measured motion across ${c.framing.samples ?? 0} sampled frames, travelling ${c.framing.driftPx ?? 0}px. Not face detection.`
+                    : `Fixed centre crop. Anything outside the middle of the source is not in this clip. ${plain(c.framing.note ?? "")}`}
+                </p>
               )}
-              {c.reason && (
-                <div className="text-muted-foreground text-[12.5px] italic">{c.reason}</div>
-              )}
-              {c.file && (
-                <a
-                  href={c.file}
-                  download
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-[12.5px]"
-                >
-                  <Download className="size-[12px]" strokeWidth={1.8} />
-                  Download clip {c.index}
-                </a>
-              )}
-              {c.file && c.onDisk && <QueueVideo key={`${job.runId}:${c.index}`} job={job} clipIndex={c.index} />}
+              {c.reason && <p className="type-meta text-muted-foreground">{plain(c.reason)}</p>}
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {c.file && c.onDisk && <QueueVideo key={`${job.runId}:${c.index}`} job={job} clipIndex={c.index} />}
+                {c.file && (
+                  <Button asChild variant="ghost" size="sm">
+                    <a href={c.file} download><Download /> Download clip {c.index}</a>
+                  </Button>
+                )}
+              </div>
             </div>
           ))}
         </div>
       ) : (
-        <p className="text-muted-foreground text-[13.5px]">
-          This run wrote no file. {job.error ?? "Its report says which step stopped it."}
+        <p className="type-body text-muted-foreground">
+          This run wrote no file. {plain(job.error ?? "Its report says which step stopped it.")}
         </p>
       )}
 
       {/* ------------------------------------------------------ the script */}
       {faceless && !!job.script?.beats?.length && (
-        <div className="mt-4">
-          <div className="text-muted-foreground mb-1.5 text-[12px] tracking-[0.06em] uppercase">
-            The script
-          </div>
-          <div className="flex flex-col gap-2">
+        <div className="mt-6">
+          <h4 className="type-card mb-2">The script</h4>
+          <div className="grid gap-3">
             {job.script.beats.map((b, i) => (
-              <div key={i} className="border-line-soft flex gap-2.5 border-l-2 pl-2.5">
-                <span className="text-muted-foreground w-[74px] shrink-0 text-[12.5px]">
-                  {b.role === "hook" ? "Hook" : b.role === "cta" ? "Call to action" : `Beat ${i}`}
-                  <br />
-                  {b.seconds.toFixed(1)}s
+              <div key={i} className="grid gap-x-3 sm:grid-cols-[104px_minmax(0,1fr)]">
+                <span className="type-meta text-muted-foreground pt-0.5">
+                  {b.role === "hook" ? "Hook" : b.role === "cta" ? "Call to action" : `Beat ${i}`}, {b.seconds.toFixed(1)}s
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14px]">{b.caption}</span>
+                <span className="min-w-0">
+                  <span className="type-body block">{b.caption}</span>
                   {b.voiceover !== b.caption && (
-                    <span className="text-muted-foreground block text-[13px]">{b.voiceover}</span>
+                    <span className="type-small text-muted-foreground block">{b.voiceover}</span>
                   )}
-                  <span className="text-muted-foreground block text-[12.5px]">
+                  <span className="type-meta text-muted-foreground block">
                     searched: {b.terms.join(", ")}
                   </span>
                 </span>
@@ -196,40 +179,29 @@ export function VideoPanel({ job }: { job: VideoJob }) {
 
       {/* ----------------------------------------------------- the credits */}
       {!!job.assets.length && (
-        <div className="mt-4">
-          <div className="text-muted-foreground mb-1.5 text-[12px] tracking-[0.06em] uppercase">
-            Footage — credit these with the video
-          </div>
-          <div className="flex flex-col gap-px">
+        <div className="mt-6">
+          <h4 className="type-card mb-1">Footage to credit with the video</h4>
+          <ul>
             {job.assets.map((a, i) => (
-              <div key={i} className="flex flex-wrap items-baseline gap-x-2 py-0.5 text-[13px]">
-                <a
-                  href={a.page}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-foreground text-muted-foreground underline decoration-dotted"
-                >
-                  {a.width}×{a.height}, {a.duration}s
-                </a>
-                <a
-                  href={a.authorUrl || a.page}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-foreground"
-                >
+              <li key={i} className="type-small flex flex-wrap items-baseline gap-x-2 py-1">
+                <a href={a.authorUrl || a.page} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">
                   {a.author}
                 </a>
-                <span className="text-muted-foreground text-[12.5px]">
-                  {a.licence} · found by “{a.term}”
+                <span className="text-muted-foreground">{a.licence}</span>
+                <span className="type-meta text-muted-foreground sm:ml-auto">
+                  found by “{a.term}”,{" "}
+                  <a href={a.page} target="_blank" rel="noreferrer" className="hover:text-foreground tabular-nums underline underline-offset-2">
+                    {a.width}×{a.height}, {a.duration}s
+                  </a>
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
 
       {/* --------------------------------------------------- what was done */}
-      <div className="text-muted-foreground mt-3.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]">
+      <p className="type-meta text-muted-foreground mt-6 flex flex-wrap gap-x-4 gap-y-1">
         <span>
           Captions:{" "}
           {job.format === "motion"
@@ -238,7 +210,7 @@ export function VideoPanel({ job }: { job: VideoJob }) {
             ? "typeset and composited"
             : job.captions === "drawtext"
               ? "burned in by ffmpeg"
-              : "none — nothing on this box could draw them"}
+              : "none, nothing on this box could draw them"}
         </span>
         <span>
           Sound:{" "}
@@ -249,10 +221,10 @@ export function VideoPanel({ job }: { job: VideoJob }) {
               : "no narration in this video"}
         </span>
         <span>Nothing has been published anywhere.</span>
-      </div>
+      </p>
 
-      {job.error && <p className="text-destructive mt-2 text-[13px]">{job.error}</p>}
-    </div>
+      {job.error && (job.file || job.clips.length > 0) && <p className="type-small bg-bad-bg text-bad-ink mt-3 rounded-lg px-3 py-2">{plain(job.error)}</p>}
+    </Panel>
   );
 }
 
@@ -271,17 +243,17 @@ function QueueVideo({ job, clipIndex }: { job: VideoJob; clipIndex?: number }) {
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); }
   }
-  return <div className="grid gap-2">
+  return <>
     {!job.ventureId && !queued && <SelectField aria-label="Publishing venture" value={ventureId} onValueChange={setVentureId} disabled={busy}>
       <SelectOption value="">Choose a venture</SelectOption>
       {state.ventures.map(v => <SelectOption key={v.id} value={v.id}>{v.name}</SelectOption>)}
     </SelectField>}
-    {queued ? <Link to={`/social/studio/publishing?venture=${state.ventures.find(v => v.id === ventureId)?.slug ?? "all"}`} className="text-[13px] underline decoration-dotted">{queued} · Open Publishing</Link>
+    {queued ? <Link to={`/social/studio/publishing?venture=${state.ventures.find(v => v.id === ventureId)?.slug ?? "all"}`} className="type-small px-1 underline underline-offset-2">{queued}. Open Publishing</Link>
       : <Button variant="outline" size="sm" disabled={!ventureId || busy} onClick={() => void queue()}>
-        {busy && <Loader2 className="size-3.5 animate-spin" />} Add {clipIndex ? `clip ${clipIndex}` : "video"} to Publishing
+        {busy ? <Loader2 className="animate-spin" /> : <Send />} Add {clipIndex ? `clip ${clipIndex}` : "video"} to Publishing
       </Button>}
-    {error && <p className="text-destructive text-[13px]">{error}</p>}
-  </div>;
+    {error && <p role="alert" className="type-small text-bad-ink basis-full">{plain(error)}</p>}
+  </>;
 }
 
 const stamp = (s: number) =>

@@ -91,7 +91,7 @@ export function PersonAvatar({
     <div
       style={{ ...style, fontSize: letterPx(size) }}
       className={cn(
-        "bg-muted text-foreground grid shrink-0 place-items-center rounded-full font-semibold",
+        "bg-control text-foreground grid shrink-0 place-items-center rounded-full font-semibold",
         className,
       )}
     >

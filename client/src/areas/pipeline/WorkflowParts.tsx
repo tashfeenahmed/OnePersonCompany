@@ -1,29 +1,32 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   Brain,
   CheckCircle2,
   ChevronDown,
   Circle,
+  Cog,
   Database,
-  ExternalLink,
   LayoutList,
+  Lightbulb,
   Loader2,
   Mail,
   MinusCircle,
   Newspaper,
   Search,
   ShieldCheck,
-  Sparkles,
   TimerOff,
   Users,
   XCircle,
 } from "lucide-react";
+import { Disclosure } from "@/components/Disclosure";
 import { Markdown } from "@/components/Markdown";
 import { RoleIcon } from "@/components/org/RoleIcon";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { VentureMark } from "@/components/VentureChrome";
 import { useApi } from "@/hooks/useApi";
+import { plain } from "@/lib/plain";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { runPage } from "../../../../shared/runRoutes";
@@ -64,7 +67,7 @@ const KIND_ICON: Record<string, ComponentType<{ className?: string; strokeWidth?
   collect: Database,
   alerts: ShieldCheck,
   triage: Mail,
-  synthesis: Sparkles,
+  synthesis: Lightbulb,
   board: LayoutList,
   "seo-ops": Search,
   relationships: Users,
@@ -74,11 +77,11 @@ const KIND_ICON: Record<string, ComponentType<{ className?: string; strokeWidth?
 
 /** The picture for a step: the sub-agent's own artwork, or an icon for the kind. */
 export function StepGlyph({ step, size = "md" }: { step: StepInfo; size?: "sm" | "md" }) {
-  const box = size === "sm" ? "size-6 rounded-md" : "size-9 rounded-xl";
+  const box = size === "sm" ? "size-6 rounded-[7px]" : "size-9 rounded-[10px]";
   if (step.role) return <RoleIcon role={step.role} className={size === "sm" ? "size-6" : "size-9"} />;
-  const Icon = (step.kind && KIND_ICON[step.kind]) || Sparkles;
+  const Icon = (step.kind && KIND_ICON[step.kind]) || Cog;
   return (
-    <span className={cn("bg-muted text-muted-foreground flex shrink-0 items-center justify-center", box)}>
+    <span className={cn("bg-control text-muted-foreground flex shrink-0 items-center justify-center", box)}>
       <Icon className={size === "sm" ? "size-3.5" : "size-4.5"} strokeWidth={1.6} />
     </span>
   );
@@ -88,36 +91,42 @@ export function StepGlyph({ step, size = "md" }: { step: StepInfo; size?: "sm" |
 
 export function ToneIcon({ tone, className }: { tone: Tone | "pending"; className?: string }) {
   const c = cn("size-4 shrink-0", className);
-  if (tone === "ok") return <CheckCircle2 className={cn(c, "text-ok")} strokeWidth={1.8} aria-label="done" />;
-  if (tone === "fail") return <XCircle className={cn(c, "text-destructive")} strokeWidth={1.8} aria-label="failed" />;
-  if (tone === "warn") return <TimerOff className={cn(c, "text-warn")} strokeWidth={1.8} aria-label="out of time" />;
+  if (tone === "ok") return <CheckCircle2 className={cn(c, "text-ok-ink")} strokeWidth={1.8} aria-label="done" />;
+  if (tone === "fail") return <XCircle className={cn(c, "text-bad-ink")} strokeWidth={1.8} aria-label="failed" />;
+  if (tone === "warn") return <TimerOff className={cn(c, "text-warn-ink")} strokeWidth={1.8} aria-label="out of time" />;
   if (tone === "skip") return <MinusCircle className={cn(c, "text-muted-foreground")} strokeWidth={1.8} aria-label="not needed" />;
-  if (tone === "running") return <Loader2 className={cn(c, "animate-spin text-blue-400")} strokeWidth={1.8} aria-label="running" />;
-  return <Circle className={cn(c, "text-muted-foreground/50")} strokeWidth={1.8} aria-label="waiting" />;
+  if (tone === "running") return <Loader2 className={cn(c, "text-foreground animate-spin")} strokeWidth={1.8} aria-label="running" />;
+  return <Circle className={cn(c, "text-muted-foreground/60")} strokeWidth={1.8} aria-label="waiting" />;
 }
 
-const BADGE: Record<string, { label: string; cls: string }> = {
-  healthy: { label: "Healthy", cls: "bg-ok-bg text-ok" },
-  attention: { label: "Needs attention", cls: "bg-warn/15 text-warn" },
-  failing: { label: "Failing", cls: "bg-destructive/10 text-destructive" },
-  running: { label: "Running now", cls: "bg-blue-500/10 text-blue-400" },
-  off: { label: "Off", cls: "bg-muted text-muted-foreground" },
-  new: { label: "Not run yet", cls: "bg-muted text-muted-foreground" },
-};
+const BADGE = {
+  healthy: { label: "Healthy", variant: "ok" },
+  attention: { label: "Needs attention", variant: "warn" },
+  failing: { label: "Failing", variant: "destructive" },
+  running: { label: "Running now", variant: "muted" },
+  off: { label: "Off", variant: "muted" },
+  new: { label: "Not run yet", variant: "muted" },
+} as const;
 
 export type Health = keyof typeof BADGE;
 
 export function HealthBadge({ health, className }: { health: Health; className?: string }) {
-  const b = BADGE[health]!;
+  const b = BADGE[health];
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium", b.cls, className)}>
-      {health === "running" ? (
-        <Loader2 className="size-3 animate-spin" />
-      ) : (
-        <span className="size-1.5 rounded-full bg-current" />
-      )}
+    <Badge variant={b.variant} className={className}>
+      {health === "running" && <Loader2 className="animate-spin" />}
       {b.label}
-    </span>
+    </Badge>
+  );
+}
+
+/** One small fact with its name above it. */
+export function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="type-meta text-muted-foreground">{label}</dt>
+      <dd className="type-body mt-0.5">{children}</dd>
+    </div>
   );
 }
 
@@ -129,7 +138,7 @@ export function HealthBadge({ health, className }: { health: Health; className?:
  */
 export function HistoryStrip({ runs, max = 14, className }: { runs: Run[]; max?: number; className?: string }) {
   const shown = runs.slice(0, max).reverse();
-  if (!shown.length) return <p className="text-muted-foreground text-[12.5px]">No runs yet.</p>;
+  if (!shown.length) return <p className="type-small text-muted-foreground">No runs yet.</p>;
   return (
     <div className={cn("flex items-end gap-1", className)} aria-label="Run history, oldest first">
       {shown.map((r) => {
@@ -138,9 +147,9 @@ export function HistoryStrip({ runs, max = 14, className }: { runs: Run[]; max?:
           <Link
             key={r.id}
             to={`/workflows/runs?run=${encodeURIComponent(r.id)}`}
-            title={`${humanWhen(r.startedAt)} — ${runHeadline(r)}`}
+            title={`${humanWhen(r.startedAt)}: ${runHeadline(r)}`}
             aria-label={`${humanWhen(r.startedAt)}: ${runHeadline(r)}`}
-            className={cn("h-5 w-3.5 rounded-[3px] transition-transform hover:scale-y-110", TONE_FILL[tone])}
+            className={cn("focus-visible:ring-ring h-5 w-3.5 rounded-[3px] outline-none hover:opacity-75 focus-visible:ring-2 focus-visible:ring-offset-1", TONE_FILL[tone])}
           />
         );
       })}
@@ -156,7 +165,7 @@ export function Legend({ className }: { className?: string }) {
     ["skip", "Not needed"],
   ];
   return (
-    <div className={cn("text-muted-foreground flex flex-wrap items-center gap-3 text-[12px]", className)}>
+    <div className={cn("type-meta text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1", className)}>
       {items.map(([t, l]) => (
         <span key={t} className="flex items-center gap-1.5">
           <span className={cn("size-2.5 rounded-[2px]", TONE_FILL[t])} />
@@ -194,8 +203,8 @@ export function RunTimeline({
     return () => clearInterval(t);
   }, [reload, finished]);
 
-  if (doc.error) return <p className="text-destructive text-[13.5px]">{doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[13.5px]">Reading the run…</p>;
+  if (doc.error) return <p role="alert" className="type-small text-bad-ink">{plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-small text-muted-foreground">Reading the run…</p>;
   const data = doc.data;
   const info = stepInfoFrom(data, lookup);
   const results = new Map(data.stages.map((s) => [s.stageId, s]));
@@ -217,9 +226,9 @@ export function RunTimeline({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       {data.run.note && (
-        <p className="bg-warn/10 text-warn rounded-xl px-3 py-2 text-[13px]">{humaniseText(data.run.note)}</p>
+        <p className="type-small bg-warn-bg text-warn-ink rounded-lg px-3 py-2">{plain(humaniseText(data.run.note))}</p>
       )}
       {phases.map((p, pi) => (
         <PhaseBlock key={p.key} phase={p.key} label={p.label} about={p.about} index={pi + 1} rows={p.rows}>
@@ -235,14 +244,13 @@ export function RunTimeline({
           ))}
         </PhaseBlock>
       ))}
-      {!phases.length && <p className="text-muted-foreground text-[13.5px]">This run recorded no steps.</p>}
+      {!phases.length && <p className="type-small text-muted-foreground">This run recorded no steps.</p>}
       {data.run.summary && (
-        <details className="border-line-soft rounded-xl border px-3 py-2">
-          <summary className="text-muted-foreground cursor-pointer text-[12.5px]">The summary sent to chat</summary>
-          <div className="mt-2 text-[13px]">
+        <Disclosure summary="The summary sent to chat" lazy>
+          <div className="type-body max-w-[72ch]">
             <Markdown text={humaniseText(data.run.summary)} />
           </div>
-        </details>
+        </Disclosure>
       )}
     </div>
   );
@@ -267,18 +275,18 @@ function PhaseBlock({
   const late = rows.filter((r) => r.tone === "warn").length;
   return (
     <section>
-      <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <span className="bg-muted text-muted-foreground flex size-5 items-center justify-center rounded-full text-[11px] font-medium">
-          {index}
-        </span>
-        <h3 className="text-[14px] font-medium">{label}</h3>
-        <span className="text-muted-foreground text-[12.5px]">{about}</span>
-        <span className="text-muted-foreground ml-auto text-[12px]">
-          {done}/{rows.length} fine{bad ? ` · ${bad} failed` : ""}
-          {late ? ` · ${late} out of time` : ""}
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h3 className="type-card">
+          <span className="text-muted-foreground mr-1.5 tabular-nums">{index}</span>
+          {label}
+        </h3>
+        <span className="type-meta text-muted-foreground max-sm:order-last max-sm:basis-full">{about}</span>
+        <span className="type-meta text-muted-foreground ml-auto">
+          {done} of {rows.length} fine{bad ? `, ${bad} failed` : ""}
+          {late ? `, ${late} out of time` : ""}
         </span>
       </div>
-      <ol className="border-line-soft ml-2.5 flex flex-col border-l pl-4">{children}</ol>
+      <ol className="mt-1.5 flex flex-col">{children}</ol>
     </section>
   );
 }
@@ -299,7 +307,7 @@ function StepRow({
   const { info, result, tone } = row;
   const { state } = useStore();
   const [open, setOpen] = useState(false);
-  const said = result
+  const said = plain(result
     ? humaniseText(
         result.outcome === "failed"
           ? (result.error ?? result.note ?? "It failed without saying why.")
@@ -312,79 +320,79 @@ function StepRow({
     : tone === "running"
       ? "Working on it now…"
       : finishedRun
-        ? "Never reached — the run stopped before this step."
-        : "Waiting for the steps before it.";
+        ? "Never reached: the run stopped before this step."
+        : "Waiting for the steps before it.");
   const out = info.kind ? KIND_OUTPUT[info.kind] : undefined;
   const ms = result?.ms ?? null;
   const word = result ? OUTCOME_WORD[result.outcome as StepOutcome] ?? result.outcome : tone === "running" ? "Running" : "Waiting";
 
   return (
-    <li className="relative py-2">
-      <span className="bg-background absolute top-2.5 -left-[25px] rounded-full">
-        <ToneIcon tone={tone} />
-      </span>
+    <li className="py-1.5">
       <div className="flex items-start gap-3">
         <StepGlyph step={info} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="text-[13.5px] font-medium">{info.title}</span>
-            <span className={cn("text-[12px] font-medium", TONE_TEXT[tone === "pending" ? "none" : tone])}>{word}</span>
-            <span className="text-muted-foreground ml-auto flex items-center gap-2 text-[12px] tabular-nums">
+          <div className="flex min-h-6 items-center gap-x-2">
+            <span className="type-card min-w-0 truncate max-sm:whitespace-normal">{info.title}</span>
+            <span className={cn("type-meta flex shrink-0 items-center gap-1", TONE_TEXT[tone === "pending" ? "none" : tone])}>
+              <ToneIcon tone={tone} className="size-3.5" />
+              <span className={cn(tone === "ok" && "max-sm:sr-only")}>{word}</span>
+            </span>
+            <span className="type-meta text-muted-foreground ml-auto flex shrink-0 items-center gap-2 tabular-nums">
               {result && result.ms !== null && result.ms > 0 && (
-                <span className="bg-muted hidden h-1.5 w-20 overflow-hidden rounded-full sm:block" aria-hidden>
+                <span className="bg-control hidden h-1.5 w-20 overflow-hidden rounded-full sm:block" aria-hidden>
                   <span
-                    className={cn("block h-full rounded-full", TONE_FILL[tone === "pending" ? "none" : tone])}
+                    className="bg-muted-foreground/60 block h-full rounded-full"
                     style={{ width: `${Math.max(4, Math.round(((ms ?? 0) / slowest) * 100))}%` }}
                   />
                 </span>
               )}
-              {result && (result.ms ?? 0) > 0 ? took(result.ms) : ""}
+              <span className="min-w-8 text-right">{result && (result.ms ?? 0) > 0 ? ((result.ms ?? 0) < 1000 ? "<1s" : took(result.ms)) : ""}</span>
             </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground -mr-1 shrink-0"
+              onClick={() => setOpen((v) => !v)}
+              aria-expanded={open}
+              aria-label={`Technical details of ${info.title}`}
+              title="Technical details"
+            >
+              <ChevronDown className={cn("transition-transform duration-150", open && "rotate-180")} />
+            </Button>
           </div>
-          <p className="text-muted-foreground mt-0.5 text-[12.5px] leading-relaxed break-words">{said}</p>
-          {(jobs.length > 0 || (out && result?.outcome === "completed")) && (
+          <p className="type-small text-muted-foreground max-w-[84ch] break-words first-letter:uppercase">
+            {said}
+            {out && result?.outcome === "completed" && (
+              <>
+                {" "}
+                <Link to={out.to} className="text-foreground underline underline-offset-2">
+                  {out.label}
+                </Link>
+              </>
+            )}
+          </p>
+          {jobs.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {jobs.map((j) => {
                 const v = state.ventures.find((x) => x.id === j.venture_id);
                 return (
-                  <Link
-                    key={j.agent_run_id}
-                    to={runPage(j.kind, j.agent_run_id)}
-                    className="border-line-soft hover:bg-accent flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px]"
-                  >
-                    {v && <VentureMark venture={v} size={14} />}
-                    <span>{j.venture_name ?? j.venture_id ?? "Report"}</span>
-                    <span className={cn("text-[11.5px]", jobTone(j.status))}>{jobWord(j.status)}</span>
-                    <ArrowRight className="text-muted-foreground size-3" />
-                  </Link>
+                  <Button key={j.agent_run_id} asChild variant="outline" size="xs" className="max-w-full">
+                    <Link to={runPage(j.kind, j.agent_run_id)}>
+                      {v && <VentureMark venture={v} size={14} />}
+                      <span className="truncate">{j.venture_name ?? j.venture_id ?? "Report"}</span>
+                      <span className={cn("font-normal", jobTone(j.status))}>{jobWord(j.status)}</span>
+                    </Link>
+                  </Button>
                 );
               })}
-              {out && result?.outcome === "completed" && (
-                <Link
-                  to={out.to}
-                  className="border-line-soft hover:bg-accent text-muted-foreground flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[12px]"
-                >
-                  {out.label}
-                  <ExternalLink className="size-3" />
-                </Link>
-              )}
             </div>
           )}
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            className="text-muted-foreground hover:text-foreground mt-1 flex items-center gap-1 text-[11.5px]"
-          >
-            <ChevronDown className={cn("size-3 transition-transform", open && "rotate-180")} />
-            Technical details
-          </button>
           {open && (
-            <dl className="bg-muted/40 mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-lg px-3 py-2 text-[11.5px]">
+            <dl className="type-meta mt-2 mb-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="text-muted-foreground">What it does</dt>
-              <dd>{(info.kind && KIND_PLAIN[info.kind]) || "—"}</dd>
+              <dd>{(info.kind && KIND_PLAIN[info.kind]) || "-"}</dd>
               <dt className="text-muted-foreground">Step id</dt>
-              <dd className="font-mono">{info.id}</dd>
+              <dd className="font-mono break-all">{info.id}</dd>
               {info.kind && (
                 <>
                   <dt className="text-muted-foreground">Kind</dt>
@@ -396,7 +404,7 @@ function StepRow({
                   <dt className="text-muted-foreground">Started</dt>
                   <dd>{humanWhen(result.startedAt)}</dd>
                   <dt className="text-muted-foreground">Finished</dt>
-                  <dd>{result.finishedAt ? humanWhen(result.finishedAt) : "—"}</dd>
+                  <dd>{result.finishedAt ? humanWhen(result.finishedAt) : "-"}</dd>
                   <dt className="text-muted-foreground">Took</dt>
                   <dd>
                     {took(result.ms)}
@@ -407,19 +415,19 @@ function StepRow({
                   {result.note && (
                     <>
                       <dt className="text-muted-foreground">Note</dt>
-                      <dd className="break-words">{humaniseText(result.note)}</dd>
+                      <dd className="break-words">{plain(humaniseText(result.note))}</dd>
                     </>
                   )}
                   {result.reason && (
                     <>
                       <dt className="text-muted-foreground">Reason</dt>
-                      <dd className="break-words">{humaniseText(result.reason)}</dd>
+                      <dd className="break-words">{plain(humaniseText(result.reason))}</dd>
                     </>
                   )}
                   {result.error && (
                     <>
                       <dt className="text-muted-foreground">Error</dt>
-                      <dd className="text-destructive break-words whitespace-pre-wrap">{result.error}</dd>
+                      <dd className="text-bad-ink break-words whitespace-pre-wrap">{result.error}</dd>
                     </>
                   )}
                   {Object.keys(result.counts).length > 0 && (
@@ -428,12 +436,12 @@ function StepRow({
                       <dd>
                         {Object.entries(result.counts)
                           .map(([k, v]) => `${v} ${k}`)
-                          .join(" · ")}
+                          .join(", ")}
                       </dd>
                     </>
                   )}
                   <dt className="text-muted-foreground">Cost</dt>
-                  <dd>{result.usd === null ? "not priced on this box" : `$${result.usd.toFixed(4)}`}</dd>
+                  <dd>{result.usd === null ? "not priced here" : `$${result.usd.toFixed(4)}`}</dd>
                 </>
               )}
             </dl>
@@ -453,9 +461,9 @@ function jobWord(status: string | null): string {
   return "record gone";
 }
 function jobTone(status: string | null): string {
-  if (status === "done") return "text-ok";
-  if (status === "failed") return "text-destructive";
-  if (status === "cancelled") return "text-warn";
+  if (status === "done") return "text-ok-ink";
+  if (status === "failed") return "text-bad-ink";
+  if (status === "cancelled") return "text-warn-ink";
   return "text-muted-foreground";
 }
 
@@ -468,23 +476,26 @@ export function RunLine({ run, open, onToggle }: { run: Run; open: boolean; onTo
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="hover:bg-accent/40 flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left text-[13.5px]"
+      className={cn(
+        "hover:bg-control/60 focus-visible:ring-ring flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2",
+        open && "bg-control",
+      )}
     >
       <ToneIcon tone={tone} />
-      <span className="w-36 shrink-0 font-medium capitalize">{humanWhen(run.startedAt)}</span>
-      <span className="text-muted-foreground w-32 shrink-0 text-[12.5px]">{triggerWord(run)}</span>
-      <span className={cn("min-w-0 flex-1 truncate", tone === "ok" ? "" : TONE_TEXT[tone])}>{runHeadline(run)}</span>
+      <span className="type-card w-36 shrink-0 first-letter:uppercase max-sm:flex-1">{humanWhen(run.startedAt)}</span>
+      <span className="type-small text-muted-foreground w-32 shrink-0 max-sm:order-2 max-sm:w-auto">{triggerWord(run)}</span>
+      <span className={cn("type-small min-w-0 flex-1 truncate max-sm:order-1 max-sm:basis-[calc(100%-7.5rem)] max-sm:pl-7", tone === "ok" ? "" : TONE_TEXT[tone])}>{runHeadline(run)}</span>
       {run.steps && run.steps.length > 0 && (
         <span className="hidden items-center gap-0.5 md:flex" aria-hidden>
           {run.steps.map((s, i) => (
-            <span key={`${s.stageId}-${i}`} className={cn("h-3 w-1.5 rounded-[1.5px]", TONE_FILL[outcomeTone(s.outcome)])} />
+            <span key={`${s.stageId}-${i}`} className={cn("h-3 w-1.5 rounded-[2px]", TONE_FILL[outcomeTone(s.outcome)])} />
           ))}
         </span>
       )}
-      <span className="text-muted-foreground w-16 shrink-0 text-right text-[12.5px] whitespace-nowrap tabular-nums">
+      <span className="type-small text-muted-foreground w-16 shrink-0 text-right whitespace-nowrap tabular-nums max-sm:w-auto">
         {run.finishedAt ? ((run.ms ?? 0) < 1000 && run.ms !== null ? "<1s" : took(run.ms)) : "running"}
       </span>
-      <ChevronDown className={cn("text-muted-foreground size-4 shrink-0 transition-transform", open && "rotate-180")} />
+      <ChevronDown className={cn("text-muted-foreground size-4 shrink-0 transition-transform duration-150", open && "rotate-180")} />
     </button>
   );
 }

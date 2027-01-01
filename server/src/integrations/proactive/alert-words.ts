@@ -101,6 +101,36 @@ function generic(t: TripFacts): Words {
   return { emoji: "⚠️", head, lines };
 }
 
+const SIDE: Record<string, string> = { ">": "above", ">=": "at or above", "<": "below", "<=": "at or below", "==": "exactly", "!=": "away from" };
+
+/**
+ * THE ENGINE'S SENTENCE WITHOUT ITS PATH, for a screen that lists alerts away
+ * from the rule: the action inbox, a board's alert list, the activity feed.
+ *
+ * It rewrites the stored text rather than the engine, so an alert raised last
+ * week reads the same way as one raised now, and the exact sentence stays on
+ * the record for the Alerts page. A message in any other shape is passed
+ * through untouched.
+ */
+export function plainMessage(message: string): string {
+  const m = /^(?:(.+?): |(Tested) — )?(\S+) is (-?[\d.]+) — (.+)$/s.exec(message);
+  if (!m) return message;
+  const [, rule, tested, path, value, tail] = m;
+  const unit = /percent$|pct$/i.test(path!) ? "%" : "";
+  const fig = (raw: string) => `${num(Number(raw), 2)}${unit}`;
+  const line = /^the rule trips when it is (<=?|>=?|==|!=) (-?[\d.]+), and it is( not)?\.$/.exec(tail!);
+  const moved = /^it was (-?[\d.]+) at the previous reading\.$/.exec(tail!);
+  const change = /^(up|down) ([\d.]+)% from (-?[\d.]+) recorded at \S+ \(the rule watches for a (drop|rise) of ([\d.]+)% or more\)\.$/.exec(tail!);
+  let said: string;
+  if (line) {
+    const [, op, limit, not] = line;
+    said = `It's at ${fig(value!)}, ${not ? "inside" : SIDE[op!]} your limit of ${fig(limit!)}.`;
+  } else if (moved) said = `It went from ${fig(moved[1]!)} to ${fig(value!)}.`;
+  else if (change) said = `${change[1] === "up" ? "Up" : "Down"} ${change[2]}%, from ${fig(change[3]!)} to ${fig(value!)}. Your limit is a ${change[4]} of ${change[5]}%.`;
+  else return message;
+  return `${rule ? `${rule}. ` : tested ? "Tested. " : ""}${said}`;
+}
+
 /**
  * A trip, as a headline and at most a line or two of detail.
  *

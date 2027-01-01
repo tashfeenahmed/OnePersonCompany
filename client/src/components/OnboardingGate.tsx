@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Problem } from "@/components/ventures/PageBody";
 const Onboarding = lazy(() =>
   import("@/pages/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
@@ -44,20 +46,17 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
     };
   }, []);
   const loading = (
-    <div className="flex h-dvh items-center justify-center gap-3 bg-background text-muted-foreground">
+    <div className="type-body bg-background text-muted-foreground flex h-dvh items-center justify-center gap-2.5">
       <Loader2 className="size-4 animate-spin" /> Opening your workspace…
     </div>
   );
   if (error)
     return (
-      <div className="flex h-dvh flex-col items-center justify-center gap-4">
-        <p>{error}</p>
-        <button
-          className="rounded-lg border px-4 py-2"
-          onClick={() => void load()}
-        >
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 px-4">
+        <Problem>{error}</Problem>
+        <Button variant="outline" onClick={() => void load()}>
           Try again
-        </button>
+        </Button>
       </div>
     );
   if (!status) return loading;
@@ -79,14 +78,11 @@ export function OnboardingGate({ children }: { children: ReactNode }) {
   // Existing workspaces bypass onboarding entirely, including after a schema upgrade.
   if (window.location.pathname === "/onboarding")
     return (
-      <div className="flex h-dvh flex-col items-center justify-center gap-4">
-        <h1 className="text-2xl">Your workspace is already set up.</h1>
-        <a
-          className="rounded-lg bg-foreground px-5 py-3 text-background"
-          href="/dashboards/overview"
-        >
-          Open workspace
-        </a>
+      <div className="flex h-dvh flex-col items-center justify-center gap-5 px-4 text-center">
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em]">Your workspace is already set up</h1>
+        <Button asChild size="lg">
+          <a href="/dashboards/overview">Open workspace</a>
+        </Button>
       </div>
     );
   return children;

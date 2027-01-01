@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { Switch } from "@/components/ui/switch";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import type { Run } from "./api";
 import { OUTCOME_WORD, TONE_FILL, humanWhen, outcomeTone, type StepOutcome } from "./explain";
@@ -25,8 +28,8 @@ export function RunsTab() {
     setParams(next, { replace: true });
   };
 
-  if (doc.error) return <p className="text-destructive text-[14.5px]">{doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14.5px]">Reading the runs…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">{plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-body text-muted-foreground">Reading the runs…</p>;
   const data = doc.data;
 
   /* Real runs from the history, plus the previews among the recent runs when
@@ -41,37 +44,39 @@ export function RunsTab() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <section className="border-line-soft bg-card rounded-2xl p-4 sm:p-5">
-        <RunActions doc={data} onDone={reload} />
-      </section>
+    <div className="flex flex-col gap-8">
+      <RunActions doc={data} onDone={reload} />
 
       <StepGrid runs={history.slice(0, 14)} lookup={lookup} />
 
       <section>
-        <div className="mb-2 flex flex-wrap items-baseline gap-3">
-          <h2 className="text-[15px] font-medium">All runs</h2>
-          <span className="text-muted-foreground text-[12.5px]">Open one to see what each step did.</span>
-          <label className="text-muted-foreground ml-auto flex items-center gap-1.5 text-[12.5px]">
-            <input type="checkbox" checked={previews} onChange={(e) => setPreviews(e.target.checked)} />
-            Show previews
-          </label>
-        </div>
+        <SectionHeading
+          className="mb-2"
+          meta="Open one to see what each step did."
+          actions={
+            <label className="type-small text-muted-foreground flex items-center gap-2">
+              Show previews
+              <Switch checked={previews} onCheckedChange={setPreviews} />
+            </label>
+          }
+        >
+          All runs
+        </SectionHeading>
         {runs.length === 0 ? (
-          <p className="text-muted-foreground text-[13.5px]">No runs yet.</p>
+          <p className="type-small text-muted-foreground">No runs yet.</p>
         ) : (
-          <div className="border-line-soft bg-card divide-line-soft divide-y overflow-hidden rounded-2xl border">
+          <Panel as="div" className="px-2 py-2 sm:px-2.5 sm:py-2.5">
             {runs.map((r) => (
               <div key={r.id}>
                 <RunLine run={r} open={open === r.id} onToggle={() => toggle(r.id)} />
                 {open === r.id && (
-                  <div className="bg-background/40 px-4 pt-2 pb-4 sm:pl-11">
+                  <div className="px-2.5 pt-3 pb-6 sm:pl-9.5">
                     <RunTimeline id={r.id} lookup={lookup} maxMinutesOf={maxMinutesOf} />
                   </div>
                 )}
               </div>
             ))}
-          </div>
+          </Panel>
         )}
       </section>
     </div>
@@ -80,6 +85,12 @@ export function RunsTab() {
 
 /** Steps down the side, runs across (oldest on the left), one square each. */
 function StepGrid({ runs, lookup }: { runs: Run[]; lookup: (id: string) => StepInfo | undefined }) {
+  /* The newest run is at the right, so that is the end a narrow screen opens on. */
+  const scroller = useRef<HTMLDivElement>(null);
+  const width = runs.length;
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollLeft = scroller.current.scrollWidth;
+  }, [width]);
   const cols = [...runs].reverse().filter((r) => r.steps && r.steps.length);
   if (!cols.length) return null;
   const ids: string[] = [];
@@ -88,19 +99,19 @@ function StepGrid({ runs, lookup }: { runs: Run[]; lookup: (id: string) => StepI
   const rows = current.length ? current : ids;
 
   return (
-    <section className="border-line-soft bg-card rounded-2xl p-4 sm:p-5">
-      <div className="mb-3 flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[15px] font-medium">Each step, run by run</h2>
-        <span className="text-muted-foreground text-[12.5px]">Last {cols.length} runs, oldest on the left.</span>
-        <Legend className="ml-auto" />
-      </div>
-      <div className="overflow-x-auto">
-        <table className="border-separate border-spacing-y-1 text-[13px]">
+    <section>
+      <SectionHeading className="mb-2" meta={`Last ${cols.length} runs, oldest on the left.`}>
+        Each step, run by run
+      </SectionHeading>
+      <Panel as="div">
+      <Legend className="mb-3" />
+      <div ref={scroller} tabIndex={0} role="region" aria-label="Each step, run by run" className="focus-visible:ring-ring overflow-x-auto rounded-md outline-none focus-visible:ring-2">
+        <table className="type-small border-separate border-spacing-x-0 border-spacing-y-1">
           <thead>
             <tr>
-              <th />
+              <th className="bg-card sticky left-0 z-10"><span className="sr-only">Step</span></th>
               {cols.map((r) => (
-                <th key={r.id} className="text-muted-foreground px-0.5 pb-1 text-center text-[10.5px] font-normal whitespace-nowrap">
+                <th key={r.id} title={humanWhen(r.startedAt)} className="type-meta text-muted-foreground px-[3px] pb-1 text-center font-normal whitespace-nowrap tabular-nums">
                   {new Date(r.startedAt).getDate()}
                 </th>
               ))}
@@ -111,8 +122,8 @@ function StepGrid({ runs, lookup }: { runs: Run[]; lookup: (id: string) => StepI
               const info = lookup(id) ?? { id, title: id, kind: null, role: null };
               return (
                 <tr key={id}>
-                  <td className="pr-4">
-                    <span className="flex items-center gap-2 whitespace-nowrap">
+                  <td className="bg-card sticky left-0 z-10 pr-5">
+                    <span className="flex items-center gap-2.5 whitespace-nowrap max-sm:w-36 max-sm:whitespace-normal">
                       <StepGlyph step={info} size="sm" />
                       {info.title}
                     </span>
@@ -120,10 +131,10 @@ function StepGrid({ runs, lookup }: { runs: Run[]; lookup: (id: string) => StepI
                   {cols.map((r) => {
                     const o = r.steps!.find((s) => s.stageId === id)?.outcome;
                     return (
-                      <td key={r.id} className="px-0.5">
+                      <td key={r.id} className="px-[3px]">
                         <span
                           title={`${info.title}, ${humanWhen(r.startedAt)}: ${o ? OUTCOME_WORD[o as StepOutcome] ?? o : "not in this run"}`}
-                          className={cn("block size-4 rounded-[3px]", o ? TONE_FILL[outcomeTone(o)] : "bg-muted/50")}
+                          className={cn("block size-5 rounded-[5px]", o ? TONE_FILL[outcomeTone(o)] : "bg-control/50")}
                         />
                       </td>
                     );
@@ -134,6 +145,7 @@ function StepGrid({ runs, lookup }: { runs: Run[]; lookup: (id: string) => StepI
           </tbody>
         </table>
       </div>
+      </Panel>
     </section>
   );
 }

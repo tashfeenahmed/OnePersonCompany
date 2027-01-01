@@ -6,7 +6,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { integrations, type VentureMap } from "@/lib/api/integrations";
@@ -76,7 +75,7 @@ export function EntityLinks({
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
       {linked.map(({ edge, venture }) => (
         <Link
           key={venture!.id}
@@ -86,7 +85,7 @@ export function EntityLinks({
               ? `Linked to ${venture!.name} by hand`
               : `Suggested from a hostname and accepted for ${venture!.name}`
           }
-          className="hover:border-line-strong inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px] transition-colors"
+          className="bg-control hover:bg-control-hover type-meta inline-flex h-[22px] items-center gap-1.5 rounded-sm px-1.5 transition-colors"
         >
           <span
             className="size-1.5 shrink-0 rounded-full"
@@ -100,16 +99,15 @@ export function EntityLinks({
         <DropdownMenu>
           <DropdownMenuTrigger
             disabled={busy}
-            className="text-muted-foreground hover:bg-accent hover:text-foreground inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[12px] disabled:opacity-50"
+            className="text-muted-foreground hover:bg-control hover:text-foreground type-meta -ml-1.5 inline-flex h-[22px] items-center gap-1 rounded-sm px-1.5 disabled:opacity-50"
           >
             <Link2 className="size-3" strokeWidth={1.6} />
-            {linked.length ? "Link to another venture…" : "Link to venture…"}
+            {linked.length ? "Link to another venture" : "Link to venture"}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-[200px]">
-            <DropdownMenuLabel className="text-[12px] font-normal">
+            <DropdownMenuLabel className="type-meta text-muted-foreground font-normal">
               This is part of…
             </DropdownMenuLabel>
-            <DropdownMenuSeparator />
             {available.map((v) => (
               <DropdownMenuItem key={v.id} onSelect={() => void link(v.slug)}>
                 <span
@@ -123,7 +121,7 @@ export function EntityLinks({
         </DropdownMenu>
       )}
 
-      {problem && <span className="text-destructive text-[12px]">{problem}</span>}
+      {problem && <span className="text-bad-ink type-meta">{problem}</span>}
     </div>
   );
 }

@@ -169,9 +169,9 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
     const pin: SidebarPin = { type: "page", path };
     if (path === "/dashboards" && accordion) return <SidebarDashboards pinned={pinnedKeys.has(pinKey(pin))} onTogglePin={() => togglePinned(pin)} />;
     if (path === "/outputs" && accordion) return <SidebarOutputs pinned={pinnedKeys.has(pinKey(pin))} onTogglePin={() => togglePinned(pin)} />;
-    return <div className={cn("sidebar-row flex min-w-0 items-center gap-0.5 rounded-lg pr-1 transition-colors focus-within:bg-accent", active ? "bg-accent font-medium" : "hover:bg-accent")}>
+    return <div className={cn("sidebar-row flex min-w-0 items-center gap-0.5 rounded-lg pr-1 transition-colors focus-within:bg-control", active ? "bg-control text-foreground font-medium" : "text-muted-foreground hover:bg-control hover:text-foreground")}>
       <Link to={path} aria-current={active ? "page" : undefined} title={label} draggable={false}
-        className="flex min-w-0 flex-1 items-center gap-2 py-1 pl-1.5 text-[13.5px] outline-none"
+        className="flex h-8 min-w-0 flex-1 items-center gap-2.5 pl-2 text-[13.5px] outline-none"
       >
         <ModuleIcon path={path} />
         <span className="truncate">{label}</span>
@@ -197,7 +197,7 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
     if (!item) return null;
     const active = isHere(path);
     const label = item.label;
-    const className = cn("relative flex size-10 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground");
+    const className = cn("relative flex size-10 items-center justify-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring", active ? "bg-control text-foreground" : "text-muted-foreground hover:bg-control hover:text-foreground");
     const hasAlert = path === "/dashboards" && (dashboardAlerts.total.count > 0 || dashboardAlerts.error);
     const contents = <>
       <ModuleIcon path={path} className="size-[18px]" />
@@ -239,24 +239,25 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
   }
 
   return (
-    <aside aria-label="Main navigation" data-collapsed={collapsed} className={cn("app-sidebar bg-sidebar border-sidebar-border flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r pt-3.5 pb-2.5", collapsed ? "w-16 px-2" : "w-[252px] px-2.5")}>
-      <div className="relative flex min-h-11 items-start px-1 pb-3.5">
-        <div aria-hidden={collapsed || undefined} className="sidebar-brand sidebar-detail flex h-7 min-w-0 flex-1 items-center gap-2 pr-9"><div className="bg-primary text-primary-foreground grid size-[22px] shrink-0 place-items-center rounded-[9px] text-[12px] font-semibold tracking-tight">
+    <aside aria-label="Main navigation" data-collapsed={collapsed} className={cn("app-sidebar bg-sidebar flex h-full min-h-0 shrink-0 flex-col overflow-hidden pt-4 pb-3", collapsed ? "w-16 px-2" : "w-[248px] px-3")}>
+      <div className="relative flex min-h-11 items-start px-1 pb-4">
+        <div aria-hidden={collapsed || undefined} className="sidebar-brand sidebar-detail flex h-7 min-w-0 flex-1 items-center gap-2 pr-9"><div className="bg-primary text-primary-foreground grid size-6 shrink-0 place-items-center rounded-[7px] text-[12.5px] font-semibold tracking-tight">
           1
         </div>
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium tracking-tight">
+        <span className="type-card min-w-0 flex-1 truncate">
           One Person Company
         </span></div>
         <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon-xs"
-          className={cn("sidebar-collapse-button absolute top-0 hidden shrink-0 text-muted-foreground md:inline-flex", collapsed ? "left-1/2 -translate-x-1/2" : "right-1")}
+          className={cn("sidebar-collapse-button text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-control absolute top-0 hidden shrink-0 md:inline-flex", collapsed ? "left-1/2 -translate-x-1/2" : "right-1")}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!collapsed} aria-controls="app-sidebar-content"
           onClick={() => onCollapsedChange(!collapsed)}>
-          <span aria-hidden="true" className="sidebar-collapse-mark bg-primary text-primary-foreground absolute grid size-[22px] place-items-center rounded-[9px] text-[12px] font-semibold">1</span>
+          <span aria-hidden="true" className="sidebar-collapse-mark bg-primary text-primary-foreground absolute grid size-6 place-items-center rounded-[7px] text-[12.5px] font-semibold">1</span>
           <ChevronLeft aria-hidden="true" className="sidebar-collapse-icon size-[18px]" strokeWidth={1.75} />
         </Button></TooltipTrigger><TooltipContent side={collapsed ? "right" : "bottom"}>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</TooltipContent></Tooltip>
       </div>
 
+      <div className={cn("mb-4 flex", collapsed ? "flex-col items-center gap-1" : "gap-1.5")}>
       <NewMenu collapsed={collapsed} />
 
       {/* SEARCH IS EVERYTHING, NOT THE SESSION FILTER BELOW. That field narrows
@@ -266,13 +267,12 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
       <Button
         type="button" variant="ghost" onClick={openSpotlight}
         aria-label="Search" aria-keyshortcuts="Meta+K Control+K"
-        className={cn("mb-3 h-9 overflow-hidden text-[13.5px] font-normal text-muted-foreground", collapsed ? "mx-auto w-10 justify-center gap-0 p-0" : "w-full justify-start gap-2.5 px-3")}
+        className={cn("text-muted-foreground shrink-0 p-0", collapsed ? "size-10" : "size-9 rounded-[10px]")}
       >
-        <Search className="size-[14px]" strokeWidth={1.8} />
-        {!collapsed && <><span className="sidebar-detail min-w-0 flex-1 text-left">Search</span>
-        <span aria-hidden="true" className="sidebar-detail ml-auto font-mono text-[11.5px] opacity-70">{SEARCH_KEYS}</span></>}
+        <Search className="size-4" strokeWidth={1.7} />
       </Button>
-      </TooltipTrigger>{collapsed && <TooltipContent side="right" sideOffset={8}>Search · {SEARCH_KEYS}</TooltipContent>}</Tooltip>
+      </TooltipTrigger><TooltipContent side={collapsed ? "right" : "bottom"} sideOffset={8}>Search everything · {SEARCH_KEYS}</TooltipContent></Tooltip>
+      </div>
 
       <ScrollArea id="app-sidebar-content" data-sidebar-scroll className="-mx-1 min-h-0 flex-1 px-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
       <div key={collapsed ? "compact" : "expanded"} className="sidebar-content-enter">
@@ -282,8 +282,8 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
       {/* Only when there is something pinned: an empty heading with a hint
           under it is a section asking to be used, and the pin on every row
           already says how. */}
-      {pinnedRows.length > 0 && <section aria-label="Pinned" className="mb-2 border-b border-line-soft pb-2">
-        <h2 className="px-2 py-2 text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Pinned</h2>
+      {pinnedRows.length > 0 && <section aria-label="Pinned" className="mb-4">
+        <h2 className="type-meta text-muted-foreground px-2 pb-1">Pinned</h2>
         <SortableList items={pinnedRows} onReorder={reorderPinned} describedAs="pin" renderItem={item => {
           if (item.pin.type === "page") return renderPage(item.pin.path);
           if (item.pin.type === "dashboard") {
@@ -303,22 +303,22 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
         {below.length > 0 && <button
           type="button"
           aria-expanded={more.open}
-          className="mt-0.5 flex w-full items-center gap-2 rounded-lg py-1 pl-1.5 pr-2 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-8 w-full items-center gap-2.5 rounded-lg pl-2 pr-2 text-[13.5px] text-muted-foreground transition-colors hover:bg-control hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setMore({ pathname, open: !more.open })}
         >
-          <ChevronDown aria-hidden="true" className={cn("sidebar-more-chevron ml-1 size-3.5 shrink-0", more.open && "open")} strokeWidth={1.75} />
+          <ChevronDown aria-hidden="true" className={cn("sidebar-more-chevron size-4 shrink-0", more.open && "open")} strokeWidth={1.75} />
           {more.open ? "See less" : `See more (${below.length})`}
         </button>}
       </nav>
 
-      <section aria-label="Sessions" className="border-line-soft mt-3.5 border-t pt-3 pb-3">
+      <section aria-label="Sessions" className="mt-5 pb-3">
         <div className="flex items-center justify-between px-2 pb-0.5">
-          <span className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
+          <span className="type-meta text-muted-foreground">
             Sessions
           </span>
           <button
-            className="text-muted-foreground hover:bg-accent hover:text-foreground grid place-items-center rounded-[9px] p-1"
-            title="Search sessions"
+            className="text-muted-foreground hover:bg-control hover:text-foreground grid size-6 place-items-center rounded-md"
+            title="Search sessions" aria-label="Search sessions"
             onClick={() => { setSearching(v => !v); setSearch(""); setSessionLimit(SESSION_PAGE_SIZE); }}
             aria-expanded={searching}
           >
@@ -326,7 +326,7 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
           </button>
         </div>
 
-        {searching && <input autoFocus aria-label="Search sessions" placeholder="Search by title or venture…" value={search} onChange={e => { setSearch(e.target.value); setSessionLimit(SESSION_PAGE_SIZE); }} className="m-1 w-[95%] rounded border p-2 text-sm" />}
+        {searching && <input autoFocus aria-label="Search sessions" placeholder="Search by title or venture…" value={search} onChange={e => { setSearch(e.target.value); setSessionLimit(SESSION_PAGE_SIZE); }} className="bg-control focus-visible:ring-ring my-1 h-8 w-full rounded-lg px-2.5 text-[13.5px] outline-none focus-visible:ring-2" />}
         <div id="sidebar-session-list" className="flex flex-col gap-px pt-1">
           {!visibleSessions.length && <p className="px-2 py-1.5 text-[12.5px] leading-relaxed text-muted-foreground" role="status">
             {search.trim() ? "No matching sessions." : state.sessions.length ? "All sessions are pinned above." : "No conversations yet. Start a chat to see it here."}
@@ -338,7 +338,7 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
           aria-controls="sidebar-session-list"
           aria-label={`Show ${Math.min(SESSION_PAGE_SIZE, remainingSessions)} more sessions`}
           onClick={() => setSessionLimit(limit => limit + SESSION_PAGE_SIZE)}
-          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-1 flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[13.5px] text-muted-foreground transition-colors hover:bg-control hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
           Show more
@@ -350,17 +350,17 @@ export function AppSidebar({ collapsed = false, onCollapsedChange }: {
 
       {/* The whole row is the trigger — the standalone theme button moved into
           Appearance, so there is one place a preference is changed. */}
-      <div className="border-line-soft shrink-0 border-t pt-1.5">
+      <div className="sidebar-foot relative shrink-0 pt-1">
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label={`${state.workspace.owner} · Workspace menu`} title={collapsed ? `${state.workspace.owner} · Workspace menu` : undefined} className={cn("text-muted-foreground hover:bg-accent data-[state=open]:bg-accent flex w-full items-center rounded-lg py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed ? "justify-center px-0" : "gap-2.5 px-2")}>
-            <div className="bg-muted text-foreground grid size-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-semibold">
+          <DropdownMenuTrigger aria-label={`${state.workspace.owner} · Workspace menu`} title={collapsed ? `${state.workspace.owner} · Workspace menu` : undefined} className={cn("text-muted-foreground hover:bg-control data-[state=open]:bg-control flex w-full items-center rounded-xl py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed ? "justify-center px-0" : "gap-2.5 px-2")}>
+            <div className="bg-control text-foreground grid size-7 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold">
               {state.workspace.owner.trim()[0]?.toUpperCase() ?? "?"}
             </div>
             {!collapsed && <><div className="min-w-0">
-              <div className="text-foreground truncate text-[13.5px]">
+              <div className="type-card text-foreground truncate">
                 {state.workspace.owner}
               </div>
-              <div className="truncate text-[12px]">{state.workspace.name}</div>
+              <div className="type-meta truncate">{state.workspace.name}</div>
             </div>
             <ChevronsUpDown
               className="ml-auto size-[13px] shrink-0"

@@ -1,27 +1,26 @@
 import { useParams } from "react-router-dom";
+import { PageBody, PageTabs } from "@/components/DataPage";
+import { PageHeader } from "@/components/PageHeader";
 import { Journal } from "./Journal";
-import { SubTabs } from "@/components/TabStrip";
-import { PageShell } from "@/components/PageShell";
 import { Feed } from "./Feed";
 import { Users } from "./Users";
 import { UserProduct } from "./UserProduct";
 import { Today } from "./Today";
 
 /**
- * ACTIVITY — one rail row, three tabs, and they are three tabs rather than
- * three rail rows on purpose.
+ * ACTIVITY — one rail row, five tabs, and they are tabs rather than rail rows
+ * on purpose.
  *
- * They are the same question at three distances. Activity is what happened.
+ * They are the same question at several distances. Activity is what happened.
  * Users is who arrived. Today is what it cost. A reader who opens one of them
- * usually wants the next, and three rows in the rail would have made three
+ * usually wants the next, and a row in the rail for each would have made
  * separate errands out of one.
  *
  * THE URL IS THE SELECTION, the way Apps and Dashboards do it — /activity,
  * /activity/users, /activity/users/<product>, /activity/today — so every tab is
- * a real address somebody can keep. It is `SubTabs` rather than `TabStrip`
+ * a real address somebody can keep. It is not a `TabStrip`
  * because TabStrip's tabs are DRAGGABLE into an order the store remembers, and
- * these three have a fixed one: what happened, who arrived, what it cost, in
- * that order because that is the order they are read in.
+ * these have a fixed one.
  *
  * THE WINDOW IS FIXED PER TAB rather than being a control. The feed's fourteen
  * days is "the last fortnight", the leakage window's thirty is the one every
@@ -42,26 +41,29 @@ const TABS = [
 ];
 
 const SUB: Record<string, string> = {
-  infrastructure: "Server, container, disk and GPU transitions, timestamped when observed.",
+  infrastructure: "Changes to servers, containers, disks and GPUs, with the time each was seen.",
   journal: "A record of your work, one day at a time.",
-  feed: "Updates from your connected services in one timeline. Events label estimated dates.",
-  users: "Signups and user totals reported by your products.",
+  feed: "Updates from your connected services in one timeline. An event with no exact time says “all day”.",
+  users: "Signups and user totals, as your products report them.",
   today: "Failed payments, refunds and disputes that may need your attention.",
 };
 
 export function ActivityPage() {
   const { tab, product } = useParams();
-  const key = tab === "infrastructure" ? "infrastructure" : tab === "journal" ? "journal" : tab === "users" ? "users" : tab === "today" ? "today" : "feed";
+  const key = tab && tab in SUB ? tab : "feed";
 
   return (
-    <PageShell title="Activity" sub={SUB[key]} wide>
-      <SubTabs tabs={TABS} activeKey={key} />
-      {key === "journal" && <Journal />}
-      {key === "infrastructure" && <Feed days={90} onlyKind="infrastructure" />}
-
-      {key === "feed" && <Feed days={FEED_DAYS} />}
-      {key === "users" && (product ? <UserProduct product={product} /> : <Users />)}
-      {key === "today" && <Today days={LEAKAGE_DAYS} />}
-    </PageShell>
+    <>
+      <PageHeader title="Activity" info={<p>{SUB[key]}</p>}>
+        <PageTabs tabs={TABS} activeKey={key} />
+      </PageHeader>
+      <PageBody key={`${key}/${product ?? ""}`}>
+        {key === "journal" && <Journal />}
+        {key === "infrastructure" && <Feed days={90} onlyKind="infrastructure" />}
+        {key === "feed" && <Feed days={FEED_DAYS} />}
+        {key === "users" && (product ? <UserProduct product={product} /> : <Users />)}
+        {key === "today" && <Today days={LEAKAGE_DAYS} />}
+      </PageBody>
+    </>
   );
 }

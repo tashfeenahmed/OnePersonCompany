@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { Loader2, Pencil, Trash2, Undo2, Wand2 } from "lucide-react";
+import { Loader2, Merge, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/useApi";
 import { memoryApi, type MemoryNote } from "@/lib/api/chief";
+import { plain } from "@/lib/plain";
 
 /**
  * WHAT THE ASSISTANT KNOWS, WITH THE OWNER'S HAND ON IT.
@@ -50,36 +52,26 @@ export function MemoryTab() {
       });
   };
 
-  if (doc.error) return <p className="text-destructive text-[14.5px]">{doc.error}</p>;
-  if (!doc.data)
-    return <p className="text-muted-foreground text-[14.5px]">Reading the memory…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">{plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-body text-muted-foreground">Reading the memory…</p>;
 
   const { notes, total, limits, passes, canUndo } = doc.data;
   const lastPass = passes[0] ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="text-muted-foreground text-[13.5px]">
-        The newest {limits.injectedIntoChat} relevant notes go into the agent's
-        system turn on every conversation; the rest are counted for it rather
-        than hidden. This is the dashboard's own memory, shared by whichever
-        backend is answering — a managed Hermes keeps its own MEMORY.md as well,
-        and that one goes with the agent.
-      </p>
-
+    <div className="flex flex-col gap-8">
       {/* ------------------------------------------------------------ write */}
-      <div className="border-line-soft bg-card rounded-[14px] p-5">
+      <Panel as="div">
         <Textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={2}
-          placeholder="Something durable: a decision, a constraint, a thing that turned out not to work. Not a figure — those go stale."
-          className="text-[14px]"
+          aria-label="Something to remember"
+          placeholder="Something durable: a decision, a constraint, a thing that turned out not to work. Not a figure, those go stale."
         />
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2.5 flex items-center gap-3">
           <Button
             size="sm"
-            variant="outline"
             disabled={busy !== null || !text.trim()}
             onClick={async () => {
               if (await run("add", memoryApi.add(text.trim())))
@@ -88,25 +80,45 @@ export function MemoryTab() {
           >
             Remember this
           </Button>
-          <span className="text-muted-foreground text-[12.5px]">
-            {total} note{total === 1 ? "" : "s"}, cap {limits.maxNotes}
-          </span>
         </div>
-      </div>
+      </Panel>
 
+      <section>
       {/* -------------------------------------------------------- the passes */}
-      <div className="border-line-soft bg-card flex flex-wrap items-center gap-2 rounded-[14px] p-4">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      <div className="min-w-0">
+      <SectionHeading
+        info={
+          <>
+            <p>
+              The newest {limits.injectedIntoChat} relevant notes go into the agent's system turn on every conversation.
+              The rest are counted for it rather than hidden.
+            </p>
+            <p>
+              This is the dashboard's own memory, shared by whichever backend is answering. A managed Hermes keeps its
+              own MEMORY.md as well, and that one goes with the agent.
+            </p>
+          </>
+        }
+        meta={`${total} of at most ${limits.maxNotes}`}
+      >
+        Notes
+      </SectionHeading>
+      <p className="type-small text-muted-foreground">
+        {lastPass
+          ? `Last pass ${lastPass.week}: ${lastPass.notes_before} notes became ${lastPass.notes_after}` +
+            (lastPass.error ? `. ${plain(lastPass.error)}` : "")
+          : "No pass has run yet. One merges and tidies the notes automatically each week."}
+      </p>
+      </div>
+      <div className="flex gap-1.5">
         <Button
           size="sm"
           variant="outline"
           disabled={busy !== null}
           onClick={() => run("consolidate", memoryApi.consolidate(true))}
         >
-          {busy === "consolidate" ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Wand2 className="size-3.5" strokeWidth={1.6} />
-          )}
+          {busy === "consolidate" ? <Loader2 className="animate-spin" /> : <Merge />}
           Consolidate now
         </Button>
         <Button
@@ -115,29 +127,23 @@ export function MemoryTab() {
           disabled={busy !== null || !canUndo}
           onClick={() => run("undo", memoryApi.undo())}
         >
-          <Undo2 className="size-3.5" strokeWidth={1.6} />
+          <Undo2 />
           Undo the last pass
         </Button>
-        <span className="text-muted-foreground text-[12.5px]">
-          {lastPass
-            ? `Last pass ${lastPass.week}: ${lastPass.notes_before} → ${lastPass.notes_after} notes` +
-              (lastPass.error ? ` — ${lastPass.error}` : "")
-            : "No pass has run yet. One runs automatically each week."}
-        </span>
+      </div>
       </div>
 
-      {said && <p className="text-muted-foreground text-[13.5px]">{said}</p>}
-      {failure && <p className="text-destructive text-[13.5px]">{failure}</p>}
+      {said && <p role="status" className="type-small mb-3">{plain(said)}</p>}
+      {failure && <p role="alert" className="type-small bg-bad-bg text-bad-ink mb-3 rounded-lg px-3 py-2">{plain(failure)}</p>}
 
       {/* --------------------------------------------------------- the notes */}
       {notes.length === 0 ? (
-        <p className="text-muted-foreground text-[14.5px]">
+        <p className="type-body text-muted-foreground">
           Nothing is remembered yet. The agent writes here through the{" "}
-          <code className="text-[13px]">memory</code> skill as it learns things;
-          you can type one above.
+          <code>memory</code> skill as it learns things. You can type one above.
         </p>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <Panel as="div" className="flex flex-col gap-4">
           {notes.map((n) => (
             <NoteRow
               key={n.id}
@@ -147,8 +153,9 @@ export function MemoryTab() {
               onDelete={() => run(`del-${n.id}`, memoryApi.remove(n.id))}
             />
           ))}
-        </div>
+        </Panel>
       )}
+      </section>
     </div>
   );
 }
@@ -168,7 +175,7 @@ function NoteRow({
   const [text, setText] = useState(note.text);
 
   return (
-    <div className="border-line-soft bg-card rounded-[14px] px-4 py-3">
+    <div>
       {editing ? (
         <>
           <Textarea
@@ -176,20 +183,19 @@ function NoteRow({
             disabled={busy}
             onChange={(e) => setText(e.target.value)}
             rows={2}
-            className="text-[14px]"
+            aria-label="Edit note"
           />
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex gap-1.5">
             <Button
-              size="xs"
-              variant="outline"
+              size="sm"
               disabled={busy || !text.trim()}
               onClick={async () => {
                 if (await onSave(text.trim())) setEditing(false);
               }}
             >
-              Save — this becomes your note
+              Save as your note
             </Button>
-            <Button size="xs" variant="ghost" disabled={busy} onClick={() => (setText(note.text), setEditing(false))}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => (setText(note.text), setEditing(false))}>
               Cancel
             </Button>
           </div>
@@ -197,25 +203,25 @@ function NoteRow({
       ) : (
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] leading-snug">{note.text}</p>
-            <p className="text-muted-foreground mt-1 text-[12.5px]">
+            <p className="type-body max-w-[84ch]">{note.text}</p>
+            <p className="type-meta text-muted-foreground mt-0.5">
               {/* THE PROVENANCE AND THE AGE, ALWAYS. Without them this is a
                   list of assertions about the owner. */}
-              {note.source === "owner" ? "You told it" : "It noticed"} ·{" "}
+              {note.source === "owner" ? "You told it" : "It noticed"},{" "}
               {note.ageDays === 0
                 ? "confirmed today"
                 : note.ageDays === 1
                   ? "confirmed yesterday"
                   : `confirmed ${note.ageDays} days ago`}
-              {note.ventureName && ` · ${note.ventureName}`}
-              {note.scope === "venture" && !note.ventureName && " · venture since deleted"}
+              {note.ventureName && `, ${note.ventureName}`}
+              {note.scope === "venture" && !note.ventureName && ", venture since deleted"}
             </p>
           </div>
-          <Button size="icon-sm" variant="ghost" aria-label="Edit note" disabled={busy} onClick={() => { setText(note.text); setEditing(true); }}>
-            <Pencil className="size-3.5" strokeWidth={1.6} />
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label="Edit note" disabled={busy} onClick={() => { setText(note.text); setEditing(true); }}>
+            <Pencil />
           </Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Delete note" disabled={busy} onClick={onDelete}>
-            <Trash2 className="size-3.5" strokeWidth={1.6} />
+          <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink -ml-1" aria-label="Delete note" disabled={busy} onClick={onDelete}>
+            <Trash2 />
           </Button>
         </div>
       )}

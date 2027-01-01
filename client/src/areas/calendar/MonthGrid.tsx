@@ -5,8 +5,8 @@ import { clockLabel, dot, eventKey, isoDay, sameDay, tint, titleOf, WEEKDAYS } f
 
 /**
  * Month view: is anything on, and roughly when. Up to three entries per day
- * (all-day ones as filled bars, timed ones as a dot and a clock), then
- * "+2 more", which opens the day. Phones get dots instead of titles — a
+ * (all-day ones as filled bars, timed ones as a dot, with the clock beside it
+ * where there is width for both), then "+2 more", which opens the day. Phones get dots instead of titles — a
  * seventh of a phone is not wide enough for a word.
  */
 
@@ -38,19 +38,16 @@ export function MonthGrid({
   onPickDay: (day: string) => void;
 }) {
   return (
-    <div className="bg-card overflow-hidden rounded-[14px]">
-      <div className="border-line-soft grid grid-cols-7 border-b">
+    <div className="flex min-h-0 flex-col lg:flex-1 lg:overflow-y-auto">
+      <div className="bg-background sticky top-0 z-10 grid grid-cols-7 gap-x-1">
         {WEEKDAYS.map((w) => (
-          <div
-            key={w}
-            className="text-muted-foreground px-2 py-2 text-[11px] tracking-[0.06em] uppercase"
-          >
+          <div key={w} className="type-small text-muted-foreground px-2.5 pb-1.5 max-sm:px-0 max-sm:text-center">
             {w}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7">
-        {days.map((date, i) => {
+      <div className="grid flex-1 auto-rows-fr grid-cols-7 gap-1">
+        {days.map((date) => {
           const day = isoDay(date);
           const events = byDay.get(day) ?? [];
           const inMonth = date.getMonth() === month.getMonth();
@@ -61,10 +58,8 @@ export function MonthGrid({
             <div
               key={day}
               className={cn(
-                "border-line-soft flex min-h-[64px] min-w-0 flex-col gap-0.5 p-1 sm:min-h-[112px]",
-                i % 7 !== 0 && "border-l",
-                i >= 7 && "border-t",
-                !inMonth && "bg-muted/35",
+                "flex min-h-[60px] min-w-0 flex-col gap-0.5 rounded-xl p-1 max-sm:items-center sm:min-h-[104px]",
+                inMonth ? "bg-card" : "bg-card/45",
               )}
             >
               <button
@@ -72,16 +67,16 @@ export function MonthGrid({
                 onClick={() => onPickDay(day)}
                 aria-label={`Open ${day}`}
                 className={cn(
-                  "hover:bg-accent grid size-7 place-items-center self-start rounded-full text-[12.5px] tabular-nums",
+                  "type-small hover:bg-control focus-visible:ring-ring grid size-7 place-items-center rounded-full tabular-nums outline-none focus-visible:ring-2 sm:self-start",
                   !inMonth && "text-muted-foreground",
-                  isToday && "bg-primary text-primary-foreground hover:bg-primary/85 font-medium",
+                  isToday && "bg-foreground text-background hover:bg-foreground/85 font-medium",
                 )}
               >
                 {date.getDate()}
               </button>
 
               {!held && (
-                <span className="text-muted-foreground/70 hidden px-1 text-[10.5px] sm:block">not read</span>
+                <span className="type-meta text-muted-foreground hidden px-1.5 sm:block">not read</span>
               )}
 
               {/* Phones: one dot per entry, up to four. */}
@@ -105,12 +100,14 @@ export function MonthGrid({
                       key={eventKey(e)}
                       type="button"
                       onClick={(ev) => onOpen(e, ev)}
+                      title={start ? `${clockLabel(start)} ${titleOf(e)}` : titleOf(e)}
                       style={e.allDay ? { backgroundColor: tint(color, dark) } : undefined}
                       className={cn(
-                        "hover:bg-accent flex min-w-0 items-center gap-1 rounded-[4px] px-1 py-px text-left text-[11.5px] leading-tight",
-                        e.allDay && !color && "bg-muted",
+                        "focus-visible:ring-ring flex min-w-0 items-center gap-1.5 rounded-md px-1.5 py-[3px] text-left text-[12px] leading-tight outline-none focus-visible:ring-2",
+                        !e.allDay && "hover:bg-control",
+                        e.allDay && !color && "bg-control",
                         active && "ring-ring ring-2",
-                        (e.status === "cancelled" || e.response === "declined") && "opacity-50",
+                        (e.status === "cancelled" || e.response === "declined") && "text-muted-foreground",
                         e.status === "cancelled" && "line-through",
                       )}
                     >
@@ -121,9 +118,9 @@ export function MonthGrid({
                         />
                       )}
                       {start && (
-                        <span className="text-muted-foreground shrink-0 tabular-nums">{clockLabel(start)}</span>
+                        <span className="text-muted-foreground shrink-0 tabular-nums max-2xl:hidden">{clockLabel(start)}</span>
                       )}
-                      <span className="truncate font-medium">{titleOf(e)}</span>
+                      <span className="truncate">{titleOf(e)}</span>
                     </button>
                   );
                 })}
@@ -131,7 +128,7 @@ export function MonthGrid({
                   <button
                     type="button"
                     onClick={() => onPickDay(day)}
-                    className="text-muted-foreground hover:text-foreground px-1 text-left text-[11px]"
+                    className="type-meta text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-md px-1.5 text-left outline-none focus-visible:ring-2"
                   >
                     +{more} more
                   </button>

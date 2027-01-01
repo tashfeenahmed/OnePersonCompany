@@ -1127,7 +1127,10 @@ export function IdeaCall({ venture, onClose }: Props): JSX.Element {
 
       <footer className="ic-foot">
         <button type="button" className="ic-jump" onClick={toLive} tabIndex={behind ? 0 : -1}>
-          ↓ &nbsp;return to live
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M6 13l6 6 6-6" />
+          </svg>
+          Return to live
         </button>
 
         <div className={`ic-dock${fieldOpen ? " ic-open" : ""}`} ref={dockRef} tabIndex={-1}>

@@ -16,9 +16,9 @@ export function SidebarDashboardRow({ board, nested = false }: { board: Dashboar
   if (!to) return null;
   const active = pathname === to;
   const pinned = sidebarPins(state).some(pin => pin.type === "dashboard" && pin.dashboardId === board.id);
-  return <div className={cn("sidebar-row flex min-w-0 items-center gap-0.5 rounded-lg pr-1 transition-colors focus-within:bg-accent", active ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>
+  return <div className={cn("sidebar-row flex min-w-0 items-center gap-0.5 rounded-lg pr-1 transition-colors focus-within:bg-control", active ? "bg-control font-medium text-foreground" : "text-muted-foreground hover:bg-control hover:text-foreground")}>
     <Link to={to} aria-current={active ? "page" : undefined} title={board.name} draggable={false}
-      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-1.5 text-[13px] outline-none">
+      className="flex h-[30px] min-w-0 flex-1 items-center gap-2 pl-2 text-[13px] outline-none">
       {!nested && <ModuleIcon path="/dashboards" />}
       <span className="truncate">{board.name}</span>
       {alerts.byBoard[board.id] && <AlertBadge summary={alerts.byBoard[board.id]} stale={!!alerts.error} className="ml-auto" />}

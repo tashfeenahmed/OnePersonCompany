@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CalendarOff, Eye, Loader2, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { pipelineApi, type PipelineDoc } from "./api";
 import { humanDay } from "./explain";
@@ -33,7 +34,7 @@ export function RunActions({ doc, onDone, className }: { doc: PipelineDoc; onDon
   };
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("flex flex-col gap-2", className)}>
       <div className="flex flex-wrap items-center gap-2">
         {running ? (
           <Button
@@ -47,7 +48,7 @@ export function RunActions({ doc, onDone, className }: { doc: PipelineDoc; onDon
               })
             }
           >
-            {busy === "stop" ? <Loader2 className="size-3.5 animate-spin" /> : <Square className="size-3.5" strokeWidth={1.6} />}
+            {busy === "stop" ? <Loader2 className="animate-spin" /> : <Square />}
             Stop the run
           </Button>
         ) : (
@@ -61,7 +62,7 @@ export function RunActions({ doc, onDone, className }: { doc: PipelineDoc; onDon
               })
             }
           >
-            {busy === "run" ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" strokeWidth={1.6} />}
+            {busy === "run" ? <Loader2 className="animate-spin" /> : <Play />}
             Run now
           </Button>
         )}
@@ -76,7 +77,7 @@ export function RunActions({ doc, onDone, className }: { doc: PipelineDoc; onDon
             })
           }
         >
-          {busy === "plan" ? <Loader2 className="size-3.5 animate-spin" /> : <Eye className="size-3.5" strokeWidth={1.6} />}
+          {busy === "plan" ? <Loader2 className="animate-spin" /> : <Eye />}
           Preview
         </Button>
         <Button
@@ -90,17 +91,17 @@ export function RunActions({ doc, onDone, className }: { doc: PipelineDoc; onDon
             })
           }
         >
-          <CalendarOff className="size-3.5" strokeWidth={1.6} />
+          <CalendarOff />
           {schedule.skipTonight ? `Don't skip ${humanDay(schedule.skipTonight.day)}` : "Skip the next run"}
         </Button>
       </div>
-      <p className="text-muted-foreground text-[12px]">
+      <p className="type-meta text-muted-foreground">
         {doc.workflowSaved
           ? "Preview checks what would run and spends nothing. Run now does the real work on your selected model."
           : "Save the steps in the Steps & schedule tab before previewing or running them."}
       </p>
-      {said && <p className="text-[13px]">{said}</p>}
-      {failure && <p className="text-destructive text-[13px]">{failure}</p>}
+      {said && <p role="status" className="type-small">{plain(said)}</p>}
+      {failure && <p role="alert" className="type-small text-bad-ink">{plain(failure)}</p>}
     </div>
   );
 }

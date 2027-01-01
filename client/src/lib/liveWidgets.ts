@@ -490,6 +490,36 @@ function across(n: number | undefined): string {
 const also = (a: string, b: string) => [a, b].filter(Boolean).join(" · ");
 
 /**
+ * A LIST WHOSE ANSWERS ARE SENTENCES, each under its own question.
+ *
+ * The `rows` kind sets an answer on one line beside its label, which is right
+ * for a figure and wrong for a sentence: a long one pushed the label out of
+ * the card and then ran off the edge itself, so neither could be read.
+ */
+const asSentences = (rows: readonly (readonly [string, string])[]): Partial<Widget> => ({
+  kind: "feed",
+  feed: rows.map(([asked, answer]) => ({ title: startCase(asked), text: startCase(answer) })),
+});
+/** A capital on a sentence, and not on a name somebody has to type as it is:
+ *  "no, ..." becomes "No, ...", while `purchase_roas` stays what it is. */
+const startCase = (text: string) => text.replace(/^[a-z]+(?=[\s,.;:]|$)/, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+
+/** "Dec 2026" out of a ledger's "2026-12", or the key itself when it is not one. */
+function monthShort(month: string): string {
+  const d = new Date(`${month}-01T00:00:00Z`);
+  return Number.isNaN(d.getTime())
+    ? month
+    : d.toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** Where a count of linking sites came from, by the name its card uses. */
+const LINK_SOURCES: Record<string, string> = { verify: "our own check", bing: "Bing", commoncrawl: "Common Crawl" };
+const linkSource = (source: string) => LINK_SOURCES[source] ?? source;
+
+/** "week 52" out of a download counter's ISO "2026-W52". */
+const weekWord = (week: string) => `week ${Number(week.split("-W")[1]) || week}`;
+
+/**
  * "30 days", or what was ACTUALLY held when that is the smaller truth.
  *
  * `asked` is the route's own `window.days` — what it clamped the request
@@ -556,7 +586,7 @@ function delegationWord(state: CloudflareAlignment["state"]): string {
     case "aligned":
       return "here";
     case "off-cloudflare":
-      return "ELSEWHERE";
+      return "elsewhere";
     case "elsewhere-on-cloudflare":
       return "other CF";
     case "unknown":
@@ -772,10 +802,8 @@ export const LIVE_BUILDERS: Record<
       chart: [{ label: "Fleet mean CPU", points }],
       unit: "percent",
       caption:
-        `mean across the ${boxes} box${boxes === 1 ? "" : "es"} reporting, ` +
-        `${span(points)} at fifteen-minute grain — a mean and not a total, ` +
-        `because adding percentages of differently sized machines gives a ` +
-        `number in no unit`,
+        `Average of the ${boxes} box${boxes === 1 ? "" : "es"} reporting, a reading every ` +
+        `15 minutes over ${span(points)}. Not a total: the machines differ in size.`,
     };
   },
 
@@ -824,7 +852,7 @@ export const LIVE_BUILDERS: Record<
         { label: "In", points: inn },
       ],
       unit: "bytes",
-      caption: `summed across the fleet, ${span(out)} — bytes a second, which do add up`,
+      caption: `Added up across every server, in bytes a second, over ${span(out)}`,
     };
   },
 
@@ -834,7 +862,7 @@ export const LIVE_BUILDERS: Record<
     return {
       chart: [{ label: "Written", points }],
       unit: "bytes",
-      caption: `throughput, not capacity — Hetzner measures the disk from outside the guest, so how FULL it is is not knowable from here`,
+      caption: `Speed, not space. Hetzner measures the disk from outside the server, so it cannot say how full it is.`,
     };
   },
 
@@ -1105,7 +1133,7 @@ Object.assign(LIVE_BUILDERS, {
           d.registrar,
           dateWord(d.expiresAt),
           untilWord(d.expiresInDays),
-          yesNo(d.autoRenew, "auto", "OFF"),
+          yesNo(d.autoRenew, "auto", "off"),
           yesNo(d.locked, "locked", "OPEN"),
         ]),
     };
@@ -1173,7 +1201,7 @@ Object.assign(LIVE_BUILDERS, {
       .map(([k, n]) => [k, String(n)] as [string, string]);
     const silent = domains.length - withNs.length;
     if (silent)
-      rows.push([`${silent} not reported`, "—"] as [string, string]);
+      rows.push(["Not reported", String(silent)] as [string, string]);
     return { rows };
   },
 
@@ -1342,11 +1370,9 @@ Object.assign(LIVE_BUILDERS, {
         },
       ],
       caption:
-        `summed across the ${githubDoc!.summary.trafficRepos} repos with traffic, ` +
-        `over the ${days.length} days every one of them was measured — today is ` +
-        `left off because GitHub's counts lag its own clock, and so are the odd ` +
-        `earlier days it hands back for a quiet repo · uniques are counted per ` +
-        `repo per day and do not add up the way views do`,
+        `The ${githubDoc!.summary.trafficRepos} repos with traffic, over the ${days.length} days that all of ` +
+        `them were measured. Today is left out because GitHub counts late. Unique ` +
+        `visitors are counted per repo and per day, so they do not add up like views.`,
     };
   },
 
@@ -1526,8 +1552,9 @@ Object.assign(LIVE_BUILDERS, {
         ROLLING seven days ending yesterday and would disagree with this by a
         few percent for no reason anybody could find later.
       */
+      name: "npm downloads",
       sub: also(
-        `${s.lastCompleteWeek.week}, downloads not installs`,
+        `last full week (${weekWord(s.lastCompleteWeek.week)}), downloads not installs`,
         current ? `${count(current.downloads)} so far this week` : "",
       ),
       series: weeks.length > 1 ? weeks.map((w) => w.downloads) : undefined,
@@ -1570,11 +1597,11 @@ Object.assign(LIVE_BUILDERS, {
         },
       ],
       caption:
-        `ISO weeks, Monday to Sunday, across ${npmDoc!.summary.configured} ` +
-        `package${npmDoc!.summary.configured === 1 ? "" : "s"} · downloads are ` +
-        `tarball fetches, so CI and mirrors are in here with people` +
+        `Weeks run Monday to Sunday, across ${npmDoc!.summary.configured} ` +
+        `package${npmDoc!.summary.configured === 1 ? "" : "s"} · build servers and ` +
+        `mirrors are counted with people` +
         (current
-          ? ` · ${current.week} is still running and is not drawn`
+          ? ` · ${weekWord(current.week)} is still running and is not drawn`
           : ""),
     };
   },
@@ -1778,10 +1805,11 @@ Object.assign(LIVE_BUILDERS, {
     };
   },
 
-  "openrouter.spend": ({ points, costs: COSTS }: LiveInputs) => {
+  "openrouter.spend": ({ points, costs: COSTS, window: W }: LiveInputs) => {
     const a = COSTS?.openrouter.activity;
     if (!a || a.usd === null) return null;
     return {
+      name: `OpenRouter · ${windowLabel(W ?? 30)}`,
       value: usd(a.usd),
       tag: "metered",
       sub:
@@ -1906,10 +1934,11 @@ Object.assign(LIVE_BUILDERS, {
     };
   },
 
-  "replicate.compute": ({ costs: COSTS }: LiveInputs) => {
+  "replicate.compute": ({ costs: COSTS, window: W }: LiveInputs) => {
     const r = COSTS?.replicate;
     if (!r?.runs) return null;
     return {
+      name: `Compute · ${windowLabel(W ?? 30)}`,
       value: hoursMinutes(r.predictSeconds),
       tag: "measured",
       /*
@@ -1918,7 +1947,7 @@ Object.assign(LIVE_BUILDERS, {
         account runs are billed per output rather than per second in any case.
         So this is compute, and it is not money, and the card says which.
       */
-      sub: "predict time · Replicate publishes no rate, so no cost follows",
+      sub: "run time only, Replicate publishes no price",
     };
   },
 
@@ -1938,7 +1967,7 @@ Object.assign(LIVE_BUILDERS, {
       caption:
         `${costDays(COSTS!, W)} · predict time, biggest first` +
         (r.models.length > top.length ? ` · top ${top.length} of ${r.models.length} models` : "") +
-        " · Replicate publishes no rate, so no cost follows",
+        " · Replicate publishes no price, so there is no cost",
     };
   },
 
@@ -1992,9 +2021,9 @@ Object.assign(LIVE_BUILDERS, {
       rather than take "Replicate has no billing API" on trust — and so the day
       Replicate ships one, the card that changes is this one.
     */
-    const rows: [string, string][] = r.cannot.asked.map((a) => [a.asked, a.answer]);
+    const rows: [string, string][] = r.cannot.asked.map((a) => [a.asked, a.answer === "404" ? "No such page (404)" : a.answer]);
     rows.push(["Checked", dateWord(r.cannot.checkedOn)]);
-    return { rows };
+    return asSentences(rows);
   },
 
   /* ------------------------------------------------------------ costs */
@@ -2083,7 +2112,7 @@ Object.assign(LIVE_BUILDERS, {
       /* Under "all" the name says "all time" and the span that actually
          backs it — the charged days the exports hold — is said here. */
       sub: also(
-        `${parts.map((p) => p.name).join(" + ")} · Replicate is not in this: it reports no spend`,
+        `${parts.map((p) => p.name).join(" + ")} · Replicate reports no spend, so it is not in here`,
         isAll(W) ? costDays(COSTS, W) : "",
       ),
     };
@@ -2196,7 +2225,7 @@ Object.assign(LIVE_BUILDERS, {
       rows.push(["Replicate · what it cost", "no billing endpoint at all"]);
     if (summary)
       rows.push(["Hetzner · added to the dollars", "no — euro, and no dated rate"]);
-    return rows.length ? { rows } : null;
+    return rows.length ? asSentences(rows) : null;
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
 
@@ -2418,7 +2447,7 @@ Object.assign(LIVE_BUILDERS, {
       */
       sub: also(
         `first-time downloads · ${spanOf(d.from, d.to)}` +
-          (d.daysAbsent ? ` · ${d.daysAbsent} day(s) not generated yet` : ""),
+          (d.daysAbsent ? ` · ${d.daysAbsent} day${d.daysAbsent === 1 ? " is" : "s are"} not in yet` : ""),
         across(a.accounts),
       ),
       series: points.length > 1 ? points.map((p) => p.value) : undefined,
@@ -2439,9 +2468,9 @@ Object.assign(LIVE_BUILDERS, {
       ],
       unit: "count" as const,
       caption:
-        `${d.daysZero} of these days Apple reported no sales at all, which is a zero and is drawn` +
+        (d.daysZero ? `${d.daysZero} day${d.daysZero === 1 ? "" : "s"} had no sales at all and ${d.daysZero === 1 ? "is" : "are"} drawn as zero` : "Every day had sales") +
         (d.daysAbsent
-          ? ` · ${d.daysAbsent} day(s) Apple has not generated are left out rather than drawn as zero`
+          ? ` · ${d.daysAbsent} day${d.daysAbsent === 1 ? "" : "s"} Apple has not reported yet ${d.daysAbsent === 1 ? "is" : "are"} left out`
           : ""),
     };
   },
@@ -2461,7 +2490,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!rows.length)
       rows.push(["No paid units in the window", "every unit was a free download"]);
     rows.push(...noTotalRow(a.estimated.currencies));
-    rows.push(["This is not the payout", "Apple's own estimate, before settlement"]);
+    rows.push(["The payout comes later", "this is Apple's estimate"]);
     return { rows };
   },
 
@@ -2471,7 +2500,7 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     for (const m of a.payout.months)
       for (const c of m.currencies)
-        rows.push([`${m.month} · ${c.currency}`, money(c.amount, c.currency)]);
+        rows.push([`${monthShort(m.month)} · ${c.currency}`, money(c.amount, c.currency)]);
 
     if (!rows.length) {
       /*
@@ -2483,8 +2512,8 @@ Object.assign(LIVE_BUILDERS, {
       rows.push([`Months asked for`, String(a.payout.monthsAsked)]);
       rows.push(["Financial reports issued", "none"]);
       rows.push([
-        "Read that as zero?",
-        "no — the same 404 covers a settled month and one in the future",
+        "Does that mean zero?",
+        "no, Apple answers the same for a future month",
       ]);
       return { rows };
     }
@@ -2532,6 +2561,7 @@ Object.assign(LIVE_BUILDERS, {
     const a = M?.appstore;
     if (!a?.apps.length) return null;
     return {
+      headers: ["App", "State", "Downloads", "Updates", "Rating"],
       table: a.apps.map((app) => [
         app.name ?? app.bundleId ?? app.id,
         whereItIs(app.state, app.onStore),
@@ -2549,7 +2579,7 @@ Object.assign(LIVE_BUILDERS, {
   "appstore.limits": ({ mobile: M }: LiveInputs) => {
     const a = M?.appstore;
     if (!a?.connected) return null;
-    return { rows: a.cannot.map((c) => [c.asked, c.answer] as [string, string]) };
+    return asSentences(a.cannot.map((c) => [c.asked, c.answer]));
   },
 
   /* ---------------------------------------------------------- google play */
@@ -2585,7 +2615,7 @@ Object.assign(LIVE_BUILDERS, {
         },
       ],
       unit: "count" as const,
-      caption: `device installs across ${p.packages.length} package${p.packages.length === 1 ? "" : "s"} · ${spanOf(p.installs.from, p.installs.to)}, which is as far as Google's export goes`,
+      caption: `Device installs across ${p.packages.length} package${p.packages.length === 1 ? "" : "s"} · ${spanOf(p.installs.from, p.installs.to)}, as far as Google's export goes`,
     };
   },
 
@@ -2608,7 +2638,7 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     for (const m of p.payout.months)
       for (const c of m.currencies)
-        rows.push([`${m.month} · ${c.currency}`, money(c.net, c.currency)]);
+        rows.push([`${monthShort(m.month)} · ${c.currency}`, money(c.net, c.currency)]);
     if (p.payout.months.length > 1)
       for (const c of p.payout.currencies)
         rows.push([`${c.currency} · all ${p.payout.months.length} settled months`, money(c.amount, c.currency)]);
@@ -2622,7 +2652,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!latest?.currencies.length) return null;
     const rows: [string, string][] = [];
     for (const c of latest.currencies) {
-      rows.push([`Charged · ${latest.month}`, money(c.charged, c.currency)]);
+      rows.push([`Charged · ${monthShort(latest.month)}`, money(c.charged, c.currency)]);
       if (c.refunds) rows.push(["Refunded", money(c.refunds, c.currency)]);
       /*
         GOOGLE'S FEE IS A ROW IN THE EXPORT, NOT A RATE APPLIED TO A TOTAL.
@@ -2653,11 +2683,11 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     for (const m of running)
       for (const c of m.currencies)
-        rows.push([`${m.month} · ${c.currency}`, money(c.amount, c.currency)]);
+        rows.push([`${monthShort(m.month)} · ${c.currency}`, money(c.amount, c.currency)]);
     if (!rows.length) return null;
     rows.push([
       "What will land",
-      "less — this is gross of tax and Google's fee, and unsettled",
+      "less: tax and Google's fee come off this",
     ]);
     return { rows };
   },
@@ -2675,7 +2705,7 @@ Object.assign(LIVE_BUILDERS, {
         packages cannot be weighted — the card says how many packages are in it
         rather than implying a population.
       */
-      sub: `${p.rating.packages} package${p.rating.packages === 1 ? " reports" : "s report"} one · as of ${p.rating.at ? dayShort(p.rating.at) : "—"} · the export carries no rating count`,
+      sub: `${p.rating.packages} package${p.rating.packages === 1 ? " reports" : "s report"} one · as of ${p.rating.at ? dayShort(p.rating.at) : "—"} · Google's export gives no rating count`,
     };
   },
 
@@ -2683,6 +2713,7 @@ Object.assign(LIVE_BUILDERS, {
     const p = M?.play;
     if (!p?.packages.length) return null;
     return {
+      headers: ["Package", "Installs", "Active devices", "Rating", "Paid out"],
       table: p.packages.map((pkg) => [
         shortPackage(pkg.package),
         count(pkg.installs),
@@ -2699,7 +2730,7 @@ Object.assign(LIVE_BUILDERS, {
   "play.limits": ({ mobile: M }: LiveInputs) => {
     const p = M?.play;
     if (!p?.connected) return null;
-    return { rows: p.cannot.map((c) => [c.asked, c.answer] as [string, string]) };
+    return asSentences(p.cannot.map((c) => [c.asked, c.answer]));
   },
 
   /* ------------------------------------------------------------ both stores */
@@ -2732,7 +2763,7 @@ Object.assign(LIVE_BUILDERS, {
     if (M.play.connected) {
       const latest = M.play.payout.months.at(-1);
       rows.push([
-        `Play · payout${latest ? `, ${latest.month}` : ""}`,
+        `Play · payout${latest ? `, ${monthShort(latest.month)}` : ""}`,
         latest
           ? latest.currencies.map((c) => money(c.net, c.currency)).join(" · ")
           : "no settled month yet",
@@ -2741,7 +2772,7 @@ Object.assign(LIVE_BUILDERS, {
       const charged = running.flatMap((m) => m.currencies);
       if (running.length)
         rows.push([
-          `Play · charged to buyers, ${running.map((m) => m.month).join(", ")}`,
+          `Play · charged to buyers, ${running.map((m) => monthShort(m.month)).join(", ")}`,
           /* Up to three currencies fit as amounts; nine — which is what one
              month of this account looks like — do not, and a row that tried
              would be unreadable rather than informative. */
@@ -2753,8 +2784,8 @@ Object.assign(LIVE_BUILDERS, {
 
     if (!rows.length) return null;
     rows.push([
-      "One total across both stores",
-      `not offered — ${M.currency.seen.length} currencies, and an estimate is not a payout`,
+      "One total for both stores",
+      "no, one is an estimate",
     ]);
     return { rows };
   },
@@ -2977,8 +3008,7 @@ Object.assign(LIVE_BUILDERS, {
       subscriptions over ninety days, the great majority never collected a
       penny: checkouts that expired before they activated, and free trials that
       were cancelled. Neither lost any revenue, because neither ever earned
-      any — counting them cost $415 of a reported $430 monthly churn on the system
-      this replaces.
+      any, and counting them makes a small churn look many times larger.
       They are two different problems in two different parts of the funnel, so
       they are two rows and not one.
     */
@@ -2998,7 +3028,7 @@ Object.assign(LIVE_BUILDERS, {
     ];
     if (c.involuntary)
       rows.push([
-        "Of the real churn, involuntary",
+        "Real churn, not by choice",
         `${count(c.involuntary)} · a card failed or was disputed`,
       ]);
     if (S?.subscriptions.unresolvedCancellations)
@@ -3006,7 +3036,7 @@ Object.assign(LIVE_BUILDERS, {
         "Not yet checked for a payment",
         `${count(S.subscriptions.unresolvedCancellations)} · counted as real churn until they are`,
       ]);
-    return { ...(isAll(W) ? { name: `What is not churn · ${days}d` } : {}), rows };
+    return { ...(isAll(W) ? { name: `What is not churn · ${days}d` } : {}), ...asSentences(rows) };
   },
 
   /*
@@ -3103,8 +3133,8 @@ Object.assign(LIVE_BUILDERS, {
         account sells $3,000 research studies beside a $19 subscription.
       */
       caption:
-        `succeeded charges ${span} · one-off payments included, so this is ` +
-        `not MRR · refunds are not deducted here`,
+        `Successful charges ${span} · one-off payments are in here, so this is ` +
+        `not MRR · refunds are not taken off`,
     };
   },
 
@@ -3135,8 +3165,8 @@ Object.assign(LIVE_BUILDERS, {
     ]);
     if (r.taxWithheld)
       rows.push([
-        "Withheld sales tax",
-        `${money(r.taxWithheld)} · remitted onward, not a cost`,
+        "Sales tax, passed on",
+        money(r.taxWithheld),
       ]);
     return { rows };
   },
@@ -3155,7 +3185,7 @@ Object.assign(LIVE_BUILDERS, {
       bars: products.map((p) => p.mrr),
       labels:
         `${products.length} product${products.length === 1 ? "" : "s"} · ` +
-        `subscriptions only, one-off payments are not in these`,
+        `subscriptions only, without one-off payments`,
       barLabels: products.map(
         (p) =>
           `${p.name} · ${inCurrency(p.mrr, p.currency)}/mo · ${count(p.subscribers)} subscriber${p.subscribers === 1 ? "" : "s"}`,
@@ -3357,22 +3387,22 @@ Object.assign(LIVE_BUILDERS, {
       would be a floor presented as a total.
     */
     const rows: [string, string][] = [
-      ["MRR as Stripe's own figure", "it publishes none — this one is computed"],
+      ["MRR as Stripe's own figure", "it has none, this one is worked out here"],
       ["Revenue by product, beyond subscriptions", "a one-off payment has no plan"],
       [
         "When the next payout lands",
         S.payouts.automatic === false
-          ? "no schedule — these are pressed by hand"
+          ? "no schedule, you start them by hand"
           : "Stripe publishes no schedule",
       ],
-      ["Churn to the cent", "the starting book is reconstructed, so it is approximate"],
+      ["Churn to the cent", "approximate, the starting figure is rebuilt"],
     ];
     if (!S.history.complete && S.history.from)
       rows.push([
         "Daily history so far",
-        `back to ${dayShort(S.history.from)} · still filling ${S.history.chunkDays} days a run`,
+        `back to ${day(S.history.from, { year: true })} · ${S.history.chunkDays} more days each run`,
       ]);
-    return { rows };
+    return asSentences(rows);
   },
 
   /* ------------------------------------------------------------ adsense */
@@ -3444,9 +3474,9 @@ Object.assign(LIVE_BUILDERS, {
         ["State", "authorised"],
         ["Reporting currency", A.currency ?? "not reported"],
         [
-          "Latest complete month",
+          "Latest month",
           A.latestMonth
-            ? `${A.latestMonth.month} · ${inCurrency(A.latestMonth.usd, A.currency ?? "USD")}${A.latestMonth.complete ? "" : " · month to date, not a full month"}`
+            ? `${monthShort(A.latestMonth.month)} · ${inCurrency(A.latestMonth.usd, A.currency ?? "USD")}${A.latestMonth.complete ? "" : " · month so far"}`
             : "none yet",
         ],
       ];
@@ -3583,7 +3613,7 @@ Object.assign(LIVE_BUILDERS, {
         },
       ],
       unit: "count" as const,
-      caption: `summed per zone across ${C!.summary.zones} zones — anyone who read two of these sites is in it twice`,
+      caption: `Added up across ${C!.summary.zones} zones · someone who visits two sites counts twice`,
     };
   },
 
@@ -3621,7 +3651,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!C || C.summary.cacheRatio === null) return null;
     return {
       value: pct(C.summary.cacheRatio),
-      sub: `${count(C.summary.cached)} of ${count(C.summary.requests)} requests answered at the edge over ${cfDays(C, W)} · ${C.summary.proxied ?? "—"} of ${C.summary.records ?? "—"} records are proxied`,
+      sub: `${count(C.summary.cached)} of ${count(C.summary.requests)} requests, ${cfDays(C, W)} · ${C.summary.proxied ?? "—"} of ${C.summary.records ?? "—"} records proxied`,
     };
   },
 
@@ -3725,19 +3755,14 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     if (a.zoneOnly.length)
       rows.push([
-        `${a.zoneOnly.length} zones no connected registrar holds`,
+        `${a.zoneOnly.length} zone${a.zoneOnly.length === 1 ? "" : "s"}, no registrar`,
         a.zoneOnly.slice(0, 4).join(", ") + (a.zoneOnly.length > 4 ? ", …" : ""),
       ]);
+    /* Said once above the names: on every row it pushed the name itself off a phone. */
+    if (a.registrarOnly.length)
+      rows.push([`${a.registrarOnly.length} name${a.registrarOnly.length === 1 ? "" : "s"}, no Cloudflare zone`, "registrar → nameservers"]);
     for (const d of a.registrarOnly.slice(0, 6))
-      rows.push([
-        d.name,
-        also(
-          `${d.registrar}, no Cloudflare zone`,
-          d.nameservers?.length
-            ? `→ ${nsProvider(d.nameservers)}`
-            : "nameservers not reported",
-        ),
-      ]);
+      rows.push([d.name, `${d.registrar} → ${d.nameservers?.length ? nsProvider(d.nameservers) : "not reported"}`]);
     if (a.registrarOnly.length > 6)
       rows.push([`${a.registrarOnly.length - 6} more registered names`, "with no zone"]);
     return { rows };
@@ -3767,7 +3792,7 @@ Object.assign(LIVE_BUILDERS, {
     const noDmarc = e.sending - e.dmarc;
     if (noDmarc > 0) statuses.push([`${noDmarc} without DMARC`, "warn"]);
     if (e.dmarcMonitorOnly)
-      statuses.push([`${e.dmarcMonitorOnly} DMARC records at p=none — monitoring only`, "warn"]);
+      statuses.push([`${e.dmarcMonitorOnly} DMARC records only monitor (p=none)`, "warn"]);
     if (e.dkimMissing)
       statuses.push([`${e.dkimMissing} sending zones with no DKIM selector`, "warn"]);
     if (e.unreadable)
@@ -3790,7 +3815,7 @@ Object.assign(LIVE_BUILDERS, {
       ["Zones with a CNAME to pages.dev", String(s.onPages)],
     ];
     if (s.recordsUnreadable)
-      rows.push([`${s.recordsUnreadable} zones unreadable`, "counted nowhere above"]);
+      rows.push(["Not readable, not counted", `${s.recordsUnreadable} zone${s.recordsUnreadable === 1 ? "" : "s"}`]);
     if (s.silent.length)
       rows.push([
         `${s.silent.length} zones served nothing`,
@@ -3831,8 +3856,8 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = C.cannot.asked.map(
       (a) => [a.asked, a.answer] as [string, string],
     );
-    rows.push(["Checked", C.cannot.checkedOn]);
-    return { rows };
+    rows.push(["Checked", dateWord(C.cannot.checkedOn)]);
+    return asSentences(rows);
   },
 
   /* ------------------------------------------------- traffic (visual) */
@@ -4456,8 +4481,8 @@ Object.assign(LIVE_BUILDERS, {
         "Inside the ranked query rows",
         `${count(G.coverage.queryImpressions)} · ${G.coverage.pct === null ? "—" : percent(G.coverage.pct)}`,
       ],
-      ["Rows Google will return", `${G.coverage.rowLimit} per property, ordered by clicks`],
-      ["The rest", "queries too rare to anonymise, and the tail past the cap"],
+      ["Rows Google returns", `${G.coverage.rowLimit} per property, by clicks`],
+      ["The rest", "rare queries, and rows past that limit"],
     ];
     if (worst)
       rows.push([`Thinnest — ${worst.label}`, `${percent(worst.queryCoverage.pct!)} covered`]);
@@ -4483,7 +4508,7 @@ Object.assign(LIVE_BUILDERS, {
     */
     if (s.none) rows.push(["None submitted", `${s.none} propert${s.none === 1 ? "y" : "ies"}`]);
     if (s.unreadable) rows.push(["Could not be read", `${s.unreadable} — not the same as none`]);
-    rows.push(["Submitted, not indexed", "Search Console publishes no index count by API"]);
+    rows.push(["How many are indexed", "not in Google's API"]);
     return { rows };
   },
 
@@ -4783,8 +4808,8 @@ Object.assign(LIVE_BUILDERS, {
           "",
         ),
         withReach.length > 1
-          ? `${top.name ?? top.id} only — reach cannot be added across accounts`
-          : "de-duplicated over the window; never added to another row's",
+          ? `${top.name ?? top.id} only, reach does not add up across accounts`
+          : "each person counted once",
       ),
     };
   },
@@ -4842,18 +4867,20 @@ Object.assign(LIVE_BUILDERS, {
     if (reported.length) {
       /* A real ROAS, per account and never blended: two accounts' ratios are
          over two spends in two possible currencies on their own windows. */
+      const spans = new Set(reported.map((a) => windowSpan(a.window!.from, a.window!.to)));
       const rows: [string, string][] = reported.map((a) => [
         a.name ?? a.id,
-        `${a.window!.roas!.toFixed(2)}× · ${windowSpan(a.window!.from, a.window!.to)}`,
+        also(`${a.window!.roas!.toFixed(2)}×`, spans.size > 1 ? windowSpan(a.window!.from, a.window!.to) : ""),
       ]);
+      if (spans.size === 1) rows.push(["Window", [...spans][0]!]);
       rows.push(["Attribution", M.attribution]);
-      rows.push(["Per account", "never blended — two spends, two currencies"]);
+      rows.push(["Per account", "never added together"]);
       return { rows };
     }
     const leads = one?.accounts.reduce((n, a) => n + (a.window?.leads ?? 0), 0) ?? null;
     const rows: [string, string][] = [
-      ["purchase_roas", "absent from every row"],
-      ["action_values (revenue)", "absent from every row"],
+      ["Return (purchase_roas)", "not sent by Meta"],
+      ["Revenue (action_values)", "not sent by Meta"],
       ["What this account buys", "lead-form submissions, not purchases"],
     ];
     if (leads !== null && one)
@@ -4864,7 +4891,7 @@ Object.assign(LIVE_BUILDERS, {
           one.currency,
         )} each`,
       ]);
-    rows.push(["Why no ratio", "ROAS needs a revenue figure Meta was never given"]);
+    rows.push(["Why there is no return", "Meta was never given a revenue figure"]);
     return { rows };
   },
 
@@ -4906,9 +4933,9 @@ Object.assign(LIVE_BUILDERS, {
       bars: days.map(([, v]) => v),
       barLabels: days.map(([d, v]) => `${label(d)} · ${inCurrency(v, one.currency)}`),
       labels:
-        `${days.length} day${days.length === 1 ? "" : "s"} delivered of ` +
-        `${M.windowDays} · ${label(days[0]![0])} to ${label(days.at(-1)![0])}` +
-        (days.length < M.windowDays ? " · the rest of the window had none" : ""),
+        `Ads ran on ${days.length}${days.length < M.windowDays ? ` of ${M.windowDays}` : ""} ` +
+        `day${days.length === 1 && days.length >= M.windowDays ? "" : "s"} · ` +
+        `${label(days[0]![0])} to ${label(days.at(-1)![0])}`,
     };
   },
 
@@ -4948,7 +4975,10 @@ Object.assign(LIVE_BUILDERS, {
     const idle = all.length - delivered.length;
     if (idle > 0 || delivered.length > shown.length)
       table.push([
-        `${all.length} campaigns in all · ${idle} spent nothing in the window`,
+        also(
+          delivered.length > shown.length ? `${delivered.length - shown.length} more with spend` : "",
+          also(idle ? `${idle} with no spend` : "", `${all.length} campaigns in all`),
+        ),
         delivered.length > shown.length
           ? inCurrency(
               delivered.slice(shown.length).reduce((n, c) => n + (c.window?.spend ?? 0), 0),
@@ -4958,7 +4988,7 @@ Object.assign(LIVE_BUILDERS, {
         "—",
         /* Not a sum. Reach de-duplicates per row and adding these would count
            the same person once per campaign they were in. */
-        "never summed",
+        "not added up",
         "",
       ]);
     return { headers: ["Campaign", "Spend", "Clicks", "Reached", "Status"], table };
@@ -5010,8 +5040,8 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = M.cannot.asked.map(
       (a) => [a.asked, a.answer] as [string, string],
     );
-    rows.push(["Checked", `${M.cannot.checkedOn} · Graph ${M.graphVersion}`]);
-    return { rows };
+    rows.push(["Checked", `${dateWord(M.cannot.checkedOn)} · Graph ${M.graphVersion}`]);
+    return asSentences(rows);
   },
 
   /*
@@ -5035,7 +5065,7 @@ Object.assign(LIVE_BUILDERS, {
     const ig = M.instagram;
     if (ig.state === "linked") {
       const statuses: [string, StatusTone][] = ig.accounts.slice(0, 4).map((a) => [
-        `${a.username ? `@${a.username}` : (a.pageName ?? "linked account")} · ${
+        `${a.username ? `@${a.username.replace(/^@/, "")}` : (a.pageName ?? "linked account")} · ${
           a.followers === null ? "followers not reported" : `${count(a.followers)} followers`
         }`,
         "ok",
@@ -5105,7 +5135,7 @@ function engagement(sig: DemandSignal): string {
     return sig.tier === "searxng"
       ? "unscored (web index)"
       : sig.context === "comment"
-        ? "comments carry no score"
+        ? "comment, no score"
         : "unscored";
   const replies =
     sig.comments === null ? "" : ` · ${count(sig.comments)} repl${sig.comments === 1 ? "y" : "ies"}`;
@@ -5271,7 +5301,7 @@ Object.assign(LIVE_BUILDERS, {
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
       .slice(0, 5)
       .map((s) => [
-        shorten(`${s.context === "comment" ? "comment · " : ""}${s.title}`),
+        shorten(`${s.context === "comment" && s.points !== null ? "comment · " : ""}${s.title}`),
         `${engagement(s)} · ${ageShort(s.ageDays)}`,
       ]);
     if (!rows.length)
@@ -5309,7 +5339,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!scored.length && !D.hn.comments) return null;
     const shown = scored.slice(0, 6);
     const table = shown.map((s) => [
-      shorten(s.title, 46),
+      shorten(s.title, 90),
       count(s.points),
       count(s.comments),
       ageShort(s.ageDays),
@@ -5380,7 +5410,7 @@ Object.assign(LIVE_BUILDERS, {
       probe.onSite === null
         ? `Relevance not measured on this probe`
         : probe.onSite === 0 && (probe.results ?? 0) > 0
-          ? `NONE of ${count(probe.results)} results were on ${probe.site} — the engines are ignoring site:, so Reddit's fallback cannot answer`
+          ? `None of ${count(probe.results)} results were on ${probe.site} — the engines are ignoring site:, so Reddit's fallback cannot answer`
           : `${count(probe.onSite)} of ${count(probe.results)} results on ${probe.site}, which is what the Reddit fallback needs`,
       probe.onSite === null
         ? "warn"
@@ -5397,7 +5427,7 @@ Object.assign(LIVE_BUILDERS, {
     /* The line that replaces the card's old promise. It is a permanent
        property of the API rather than a state, so it is drawn every time. */
     statuses.push([
-      `Query volume: not published — /stats is HTML and counts engines (${node.cannot.checkedOn})`,
+      `Query volume: not published — /stats is HTML and counts engines (${dateWord(node.cannot.checkedOn)})`,
       "warn",
     ]);
     return { statuses };
@@ -5548,7 +5578,7 @@ Object.assign(LIVE_BUILDERS, {
             ? "oldest arrived today"
             : `oldest is ${oldestWaitingDays}d old`,
         floor
-          ? `a floor — ${count(scanned)} of the newest threads were checked`
+          ? `at least, the newest ${count(scanned)} threads were checked`
           : `${count(scanned)} threads checked`,
       ),
       series: points.length > 1 ? points.map((p) => p.value) : undefined,
@@ -5637,10 +5667,10 @@ Object.assign(LIVE_BUILDERS, {
         },
       ],
       caption: also(
-        `${count(total)} over ${days.length} complete days`,
+        `${count(total)} arrived in ${days.length} complete days`,
         M.volume.sent === null
           ? "sent mail not counted"
-          : `${count(M.volume.sent)} sent over the same days — counted apart, never added`,
+          : `${count(M.volume.sent)} sent in the same days, not added in`,
       ),
     };
   },
@@ -5703,7 +5733,9 @@ Object.assign(LIVE_BUILDERS, {
     if (!M?.connected.gmail) return null;
     const box: Mailbox | undefined = M.mailboxes[0];
     if (!box) return null;
-    const scopes = box.scopes.map((s) => s.split("/").pop() ?? s);
+    /* The last part of the scope's address, without the quotes and brackets a
+       stored list can leave on it. */
+    const scopes = box.scopes.map((s) => (s.split("/").pop() ?? s).replace(/[^\w.-]/g, ""));
     const rows: [string, string][] = [
       ["Mailbox", box.address ?? "not reported"],
       [
@@ -5714,9 +5746,9 @@ Object.assign(LIVE_BUILDERS, {
       ["Token scopes", scopes.join(", ") || "not reported"],
       [
         scopes.some((s) => s === "gmail.modify")
-          ? "gmail.modify can write"
-          : "This dashboard",
-        "reads only — one GET-only entry point, no body, no send path",
+          ? "Token can also write"
+          : "This board",
+        scopes.some((s) => s === "gmail.modify") ? "this board only reads, never sends" : "only reads, it cannot send",
       ],
     ];
     if (M.mailboxes.length > 1)
@@ -5915,9 +5947,9 @@ Object.assign(LIVE_BUILDERS, {
     if (!M.connected.gmail && !M.connected.resend) return null;
     const rows: [string, string][] = M.cannot
       .slice(0, 5)
-      .map((c) => [c.what, `${c.answer.split(".")[0]!.trim()} (${c.asked})`]);
-    rows.push(["Checked", M.cannot[0]?.checked ?? "—"]);
-    return { rows };
+      .map((c) => [c.what, `${c.answer.split(/\.(?:\s|$)/)[0]!.trim()} (${c.asked})`]);
+    rows.push(["Checked", dateWord(M.cannot[0]?.checked ?? null)]);
+    return asSentences(rows);
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
 
@@ -6142,7 +6174,8 @@ Object.assign(LIVE_BUILDERS, {
     const biggest = [...sites].sort((a, b) => (b.visitors ?? 0) - (a.visitors ?? 0))[0]!;
     return {
       value: count(biggest.visitors),
-      sub: `on ${biggest.domain ?? biggest.entity} · never added across ${sites.length} sites`,
+      name: "Visitors, top site",
+      sub: `on ${biggest.domain ?? biggest.entity} · ${umamiFixed(p.window.days, W) || `${p.window.days}d`} · never added across ${sites.length} sites`,
     };
   },
 
@@ -6748,7 +6781,7 @@ Object.assign(LIVE_BUILDERS, {
     else
       rows.push([
         "Busy",
-        `${t.busyHours}h · overlaps merged, not added`,
+        `${t.busyHours}h · overlaps counted once`,
       ]);
     return { rows };
   },
@@ -6767,7 +6800,7 @@ Object.assign(LIVE_BUILDERS, {
         `${C.summary.busyHours}h over ${days.length} days · overlapping events ` +
         `count once` +
         (C.summary.allDayEvents
-          ? ` · ${C.summary.allDayEvents} all-day entr${C.summary.allDayEvents === 1 ? "y" : "ies"} contribute none`
+          ? ` · ${C.summary.allDayEvents} all-day entr${C.summary.allDayEvents === 1 ? "y has" : "ies have"} no hours`
           : ""),
     };
   },
@@ -6812,8 +6845,8 @@ Object.assign(LIVE_BUILDERS, {
     return {
       value: count(s.lastCompleteWeek.downloads),
       sub: also(
-        `${s.lastCompleteWeek.week} · ${s.configured} package${s.configured === 1 ? "" : "s"}`,
-        s.currentWeek ? `${s.currentWeek.week} still running, not counted` : "",
+        `${weekWord(s.lastCompleteWeek.week)} · ${s.configured} package${s.configured === 1 ? "" : "s"}`,
+        s.currentWeek ? `${weekWord(s.currentWeek.week)} still running, not counted` : "",
       ),
       series: complete.length > 1 ? complete.map((w) => w.downloads) : undefined,
       seriesAt: complete.length > 1 ? complete.map((w) => at(w.start)) : undefined,
@@ -6851,10 +6884,10 @@ Object.assign(LIVE_BUILDERS, {
       ],
       unit: "count" as const,
       caption:
-        `ISO weeks, Monday to Sunday, across ${P!.summary.configured} ` +
-        `package${P!.summary.configured === 1 ? "" : "s"} · CDN file requests, ` +
-        `so CI and containers are in here with people, and mirrors are not` +
-        (current ? ` · ${current.week} is still running and is not drawn` : ""),
+        `Weeks run Monday to Sunday, across ${P!.summary.configured} ` +
+        `package${P!.summary.configured === 1 ? "" : "s"} · build servers and ` +
+        `containers are counted with people, mirrors are not` +
+        (current ? ` · ${weekWord(current.week)} is still running and is not drawn` : ""),
     };
   },
 
@@ -7021,14 +7054,14 @@ Object.assign(LIVE_BUILDERS, {
     statuses.push(
       day.length
         ? [
-            `${percent(Math.min(...day.map((h) => h.availability.day.percent ?? 100)))} worst · 24h`,
+            `${percent(Math.min(...day.map((h) => h.availability.day.percent ?? 100)))} up at worst in 24h`,
             "ok",
           ]
         : ["too few checks to quote a percentage", "warn"],
     );
     if (s.soonestTlsExpiry !== null)
       statuses.push([
-        `certificate ${s.soonestTlsExpiry}d`,
+        `first certificate ends in ${s.soonestTlsExpiry}d`,
         s.soonestTlsExpiry < 7 ? "bad" : s.soonestTlsExpiry < 30 ? "warn" : "ok",
       ]);
     return { statuses };
@@ -7066,11 +7099,11 @@ Object.assign(LIVE_BUILDERS, {
       .sort((a, b) => (b.latency.p95 ?? 0) - (a.latency.p95 ?? 0))
       .map((h) => [
         h.host,
-        `p50 ${ms(h.latency.p50)} · p95 ${ms(h.latency.p95)} · ${h.latency.samples}`,
+        `${ms(h.latency.p50)} · p95 ${ms(h.latency.p95)} · ${h.latency.samples} check${h.latency.samples === 1 ? "" : "s"}`,
       ]);
     /* Said once for the column: a timeout folded into a p95 turns a connection
        refused, which took two milliseconds, into a slow site. */
-    rows.push(["Over successful checks only", "failures are one card over"]);
+    rows.push(["Successful checks only", "failed ones are under Incidents"]);
     return { rows };
   },
 
@@ -7092,7 +7125,7 @@ Object.assign(LIVE_BUILDERS, {
       thresholds: { warn: 30, crit: 7 },
       cap: 400,
       caption: unread
-        ? `${runway.length} of ${U!.hosts.length} · ${unread} certificate${unread === 1 ? "" : "s"} never read — unknown, not expired`
+        ? `${runway.length} of ${U!.hosts.length} · ${unread} certificate${unread === 1 ? "" : "s"} never read, so unknown`
         : `All ${runway.length}, soonest first`,
     };
   },
@@ -7114,8 +7147,8 @@ Object.assign(LIVE_BUILDERS, {
       }
     if (!rows.length)
       rows.push([
-        `No failed check in ${U.window.hours}h`,
-        `an outage shorter than the gap between checks is invisible`,
+        "No failed check",
+        `in ${U.window.hours}h · gaps between checks unseen`,
       ]);
     return { rows };
   },
@@ -7369,11 +7402,11 @@ Object.assign(LIVE_BUILDERS, {
         if (rows.length >= 9) break;
         rows.push([
           many ? `${h.host} · ${s.label}` : s.label,
-          `${s.referringDomains === null ? backlinkState(s) : count(s.referringDomains)} · conf ${s.confidence.toFixed(2)}`,
+          `${s.referringDomains === null ? backlinkState(s).replace("answered, ", "") : count(s.referringDomains)} · conf ${s.confidence.toFixed(2)}`,
         ]);
       }
     /* The row that stops the column above being read down and added. */
-    rows.push(["Combined", "not summed — the sources overlap and disagree"]);
+    rows.push(["Combined", "not added, the sources overlap"]);
     return { rows };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -7398,7 +7431,7 @@ function presenceMark(status: string | null, evidence: string | null): string {
          flat "no" is the dashboard making it for them. */
       return evidence === "named" ? "no · candidate" : "no";
     case "blocked":
-      return "BLOCKED";
+      return "blocked";
     case "error":
       return "error";
     default:
@@ -7444,7 +7477,7 @@ Object.assign(LIVE_BUILDERS, {
       );
     }
     /* The sentence the card exists for, on the card rather than in a tooltip. */
-    statuses.push(["blocked is NOT a report of not listed", "warn"]);
+    statuses.push(["Blocked does not mean not listed", "warn"]);
     return { statuses };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -7708,14 +7741,16 @@ Object.assign(LIVE_BUILDERS, {
   "runs.recent": ({ runs: R }: LiveInputs) => {
     const runs = R?.runs ?? [];
     if (!runs.length) return null;
+    /* Two runs of one kind for one venture are two rows, so the later ones
+       carry their number: a list cannot hold two rows of one name. */
+    const seen = new Map<string, number>();
     return {
-      rows: runs.slice(0, 8).map(
-        (r) =>
-          [
-            `${kindWord(R, r.kind)} · ${r.ventureName ?? "no venture"}`,
-            runOutcome(r),
-          ] as [string, string],
-      ),
+      rows: runs.slice(0, 8).map((r): [string, string] => {
+        const label = `${kindWord(R, r.kind)} · ${r.ventureName ?? "no venture"}`;
+        const n = (seen.get(label) ?? 0) + 1;
+        seen.set(label, n);
+        return [n > 1 ? `${label} · ${n}` : label, runOutcome(r)];
+      }),
     };
   },
 
@@ -8178,8 +8213,9 @@ function leadCurrency(finance: FinanceReport): { currency: string; amount: numbe
 
 /** Where a ledger row's figure came from, as the row's small print. */
 function sourceWord(e: Expense): string {
-  if (e.source === "manual") return "typed";
-  return e.ownerFields.includes("amount") ? `${e.source} · price typed` : e.source;
+  if (e.source === "manual") return "Typed";
+  const from = e.source.slice(0, 1).toUpperCase() + e.source.slice(1);
+  return e.ownerFields.includes("amount") ? `${from} · price typed` : from;
 }
 
 /**
@@ -8210,8 +8246,8 @@ function converter(finance: FinanceReport, to: string) {
 /** "at the ECB reference rate of 5 Sept" / "at the rate you typed". */
 function rateWords(r: { source: "typed" | "ecb"; asOf: string | null }): string {
   return r.source === "typed"
-    ? `at the rate typed on the Finance page${r.asOf ? ` (${r.asOf})` : ""}`
-    : `at the ECB reference rate of ${r.asOf ?? "its last file"}`;
+    ? `at the rate typed on the Finance page${r.asOf ? ` (${day(r.asOf, { year: true })})` : ""}`
+    : `at the ECB reference rate of ${r.asOf ? day(r.asOf, { year: true }) : "its last file"}`;
 }
 
 /** /mo, /yr, once — the bill at the cadence it is actually charged at. */
@@ -8241,16 +8277,17 @@ Object.assign(LIVE_BUILDERS, {
       : null;
     const rateUsed = parts.map((p) => p.conv).find((c) => c && c.source && c.rate !== 1) ?? null;
     return {
+      name: "Monthly bill",
       value: money(lead.amount, lead.currency),
       tag: "rate card",
       sub: also(
-        `${money(annual, lead.currency, { digits: 0 })}/yr, each bill at its real cadence`,
+        `${money(annual, lead.currency, { digits: 0 })} a year`,
         [
           ...rest.map((a) => `+ ${money(a.amount, a.currency)} in ${a.currency}`),
           allIn !== null && rest.length && rateUsed
             ? `≈ ${money(allIn, ring)} all in, ${rateWords(rateUsed)}`
             : "",
-          unpriced ? `${count(unpriced)} line${unpriced === 1 ? "" : "s"} unpriced and left out` : "",
+          unpriced ? `${count(unpriced)} line${unpriced === 1 ? "" : "s"} unpriced, left out` : "",
         ]
           .filter(Boolean)
           .join(" · "),
@@ -8276,12 +8313,14 @@ Object.assign(LIVE_BUILDERS, {
       const priced = rows.filter((e) => e.monthly !== null);
       const unpriced = rows.length - priced.length;
       return {
-        label,
+        /* One group in two currencies is two rows, and the second one says
+           which it is rather than repeating the first one's name. */
+        label: currency === lead.currency ? label : `${label}, ${currency}`,
         currency,
         value: priced.reduce((n, e) => n + (e.monthly ?? 0), 0),
         rows: rows.length,
         sub:
-          `${count(rows.length)} ${unit}${rows.length === 1 ? "" : "s"}` +
+          `${count(rows.length)} ${unit}${rows.length === 1 ? "" : unit === "box" ? "es" : "s"}` +
           (unpriced
             ? unpriced === rows.length
               ? " · none priced"
@@ -8371,10 +8410,10 @@ Object.assign(LIVE_BUILDERS, {
       },
       caption:
         (converted.length && rateUsed
-          ? `${[...new Set(converted.map((g) => g.currency))].join(", ")} lines converted into ${ringCode} ${rateWords(rateUsed)} — approximate, and the native figure is on each row.`
+          ? `${[...new Set(converted.map((g) => g.currency))].join(", ")} lines are converted to ${ringCode} ${rateWords(rateUsed)}, so they are approximate. The original amount is on each row.`
           : `Every line in ${ringCode}.`) +
         (unconverted.length
-          ? ` ${[...new Set(unconverted.map((g) => g.currency))].join(", ")} lines have no rate and are listed with no share.`
+          ? ` ${[...new Set(unconverted.map((g) => g.currency))].join(", ")} lines have no rate, so they have no share.`
           : ""),
     };
   },
@@ -8425,19 +8464,30 @@ Object.assign(LIVE_BUILDERS, {
     const total = same.reduce((n, e) => n + (e.monthly ?? 0), 0);
     const once = rows.filter((e) => e.period === "once");
     const unpriced = rows.filter((e) => e.period !== "once" && e.monthly === null);
+    /* THE BAR NAMES THE BIGGEST FEW AND GATHERS THE REST. Every bill is a row
+       underneath, so a key naming all of them was the same list twice. */
+    const named = same.length > 6 ? same.slice(0, 5) : same;
+    const small = same.slice(named.length);
+    const smallTotal = small.reduce((n, e) => n + (e.monthly ?? 0), 0);
+    /* The share the key cannot show for a gathered bill. */
+    const share = (e: { monthly: number | null }) =>
+      small.length && total > 0 ? ` · ${Math.round(((e.monthly ?? 0) / total) * 100)}%` : "";
     return {
       value: `${money(total, currency)}/mo`,
       sub: `${count(recurring.length)} recurring · ${money(total * 12, currency, { digits: 0 })} a year`,
-      parts: same.map((e) => ({ label: e.label, value: e.monthly ?? 0, text: `${money(e.monthly, e.currency)}/mo` })),
+      parts: [
+        ...named.map((e) => ({ label: e.label, value: e.monthly ?? 0, text: `${money(e.monthly, e.currency)}/mo` })),
+        ...(small.length ? [{ label: `${count(small.length)} more`, value: smallTotal, text: `${money(smallTotal, currency)}/mo` }] : []),
+      ],
       rows: [
         ...same.map((e) => [
           e.label,
-          `${money(e.amount, e.currency)}${cadence(e.period)}${e.period === "yearly" ? ` · ${money(e.monthly, e.currency)}/mo` : ""}`,
+          `${money(e.amount, e.currency)}${cadence(e.period)}${e.period === "yearly" ? ` · ${money(e.monthly, e.currency)}/mo` : ""}${share(e)}`,
         ] as [string, string]),
         ...unpriced.map((e) => [e.label, "no price yet"] as [string, string]),
       ],
       caption: once.length
-        ? `One-off, in no total: ${once.map((e) => `${e.label} ${money(e.amount, e.currency)}`).join(" · ")}`
+        ? `One-off, not in the total: ${once.map((e) => `${e.label} ${money(e.amount, e.currency)}`).join(" · ")}`
         : undefined,
     };
   },
@@ -8447,7 +8497,11 @@ Object.assign(LIVE_BUILDERS, {
     const t = finance.power.tariff;
     const rateWord =
       t.perKwh === null
-        ? "no price per kWh"
+        ? /* A machine can carry its own rate, so an amount can stand here with
+             no house rate typed. */
+          finance.power.lines.some((l) => l.amount !== null)
+          ? "at the machine's own rate"
+          : "no price per kWh"
         : `${money(t.perKwh, t.currency)}/kWh · your rate`;
     const lines = finance.power.lines;
     if (!lines.length)
@@ -8497,7 +8551,7 @@ Object.assign(LIVE_BUILDERS, {
           ? `${count(-renewal.inDays)}d past`
           : `renews in ${count(renewal.inDays)}d`
         : e.renewalOn
-          ? `renews ${e.renewalOn}`
+          ? `renews ${day(e.renewalOn, { year: true })}`
           : "";
       const price = e.amount === null ? "no price" : `${money(e.amount, e.currency)}${cadence(e.period)}`;
       return [e.label, also(price, when)];
@@ -8531,7 +8585,7 @@ Object.assign(LIVE_BUILDERS, {
     return {
       value: count(n),
       tone: n > 0 ? ("warn" as StatusTone) : undefined,
-      sub: n ? "left out of every total — the bill above is a floor" : "every line in the ledger has a price",
+      sub: n ? "left out of every total, so the real bill is higher" : "every line in the ledger has a price",
     };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -8748,36 +8802,35 @@ Object.assign(LIVE_BUILDERS, {
       .filter((b) => b.window === t.windowLabel && b.amount !== null)
       .map((b) => ({ label: b.label, value: b.amount!, text: `${inCurrency(b.amount!, cur)}${b.floor ? "+" : ""}` }));
     /*
-      A DASH IS A COUNT WITH NO PRICE. A declined card and an abandoned
+      "NO AMOUNT" IS A COUNT WITH NO PRICE. A declined card and an abandoned
       checkout are recorded as attempts, never as amounts, so those buckets
       carry a count and no money — and are in neither total, which is why
       both totals are floors. A "+" after a bucket is the bucket's own word
       for being a lower bound, and "floor" on the row is the same word.
     */
     const rows: [string, string][] = leak.buckets.map((b) => [
-      b.floor ? `${b.label} · floor` : b.label,
+      b.floor ? `${b.label} · at least` : b.label,
       also(
         also(
-          b.amount === null ? DASH : `${inCurrency(b.amount, cur)}${b.floor ? "+" : ""}`,
+          b.amount === null ? "no amount" : `${inCurrency(b.amount, cur)}${b.floor ? "+" : ""}`,
           b.count === null ? "" : count(b.count),
         ),
         b.window,
       ),
     ]);
     return {
-      tag: "floor",
+      tag: "at least",
       value: inCurrency(t.window, cur),
       sub: also(
-        `at least · left in ${t.windowLabel} — ${t.windowIs}`,
-        `and ${inCurrency(t.perMonth, cur)}/mo not arriving${months === null ? "" : ` (${pct(months)} of MRR)`} — ${t.perMonthIs}, kept apart`,
+        `left in ${t.windowLabel}, at least`,
+        `${inCurrency(t.perMonth, cur)}/mo more is not arriving${months === null ? "" : ` (${pct(months)} of MRR)`}`,
       ),
       partsLabel: `Left in ${t.windowLabel}, by bucket`,
       parts,
       rows,
       caption:
-        "Two windows in one card: the money that moved is the last " + t.windowLabel +
-        ", the rates are per month, and the abandoned checkouts are lifetime. A dash is a count " +
-        "Stripe records no price for and is in neither total; a + is a lower bound.",
+        `Left: ${t.windowIs}. Not arriving: ${t.perMonthIs}. Abandoned checkouts are all time. ` +
+        "Where Stripe gives no amount, the row is in no total. A + means at least.",
     };
   },
 
@@ -8845,7 +8898,7 @@ Object.assign(LIVE_BUILDERS, {
       sub: also(
         `of ${count(c.succeeded + c.failed)} attempts failed in the last ${wl}`,
         d
-          ? `7d ${pct(d.short / 100, { digits: 0 })} against 30d ${pct(d.long / 100, { digits: 0 })} — ${d.verdict}, a fixed pair`
+          ? `7d ${pct(d.short / 100, { digits: 0 })} against 30d ${pct(d.long / 100, { digits: 0 })} — ${d.verdict}`
           : "",
       ),
       partsLabel: `Payment attempts over ${wl}`,
@@ -8854,17 +8907,17 @@ Object.assign(LIVE_BUILDERS, {
       seriesAt: trend ? trend.map((p) => at(p.day)) : undefined,
       seriesLabel:
         trend && first && last
-          ? `share of attempts failing, trailing 30 days, over ${count(trend.length)} days · ${pct(first.rate / 100, { digits: 0 })} → ${pct(last.rate / 100, { digits: 0 })}`
+          ? `Share of attempts that fail, trailing 30 days, over ${count(trend.length)} days · ${pct(first.rate / 100, { digits: 0 })} → ${pct(last.rate / 100, { digits: 0 })}`
           : undefined,
       ranked,
       caption: also(
         also(
-          `blocked and declined never share a denominator — a block is Radar stopping card testing before a bank saw it, a decline is a bank saying no`,
+          `Blocked: Stripe's Radar stopped card testing before a bank saw it. Declined: a bank said no. The two never share a rate.`,
           buckets.length > shown.length ? `${count(buckets.length - shown.length)} older bucket${buckets.length - shown.length === 1 ? "" : "s"} not drawn` : "",
         ),
         trend
           ? ""
-          : `the trailing-30-day line needs ${TRAILING_MIN_DAYS} days of attempts and this window holds ${count(c.series.length)} — pick 90d or all time to see it`,
+          : `The trailing 30-day line needs ${TRAILING_MIN_DAYS} days of attempts and this window has ${count(c.series.length)}. Pick 90d or all to see it.`,
       ),
     };
   },
@@ -8899,8 +8952,8 @@ Object.assign(LIVE_BUILDERS, {
       chart,
       unit: "usd" as const,
       caption:
-        `${days} days · gross is dated by the charge and includes one-off payments; ` +
-        `net is the ledger, dated by the posting, after fees, tax withheld, refunds and disputes`,
+        `${days} days · Gross is dated by the charge and includes one-off payments. ` +
+        `Net is dated by the ledger, after fees, tax withheld, refunds and disputes.`,
     };
   },
 
@@ -8924,12 +8977,9 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     if (c.involuntary) rows.push(["Churned because a card failed or was disputed", count(c.involuntary)]);
     const lost = c.byProduct.slice(0, 2);
-    if (lost.length)
-      rows.push([
-        "Lost from",
-        lost.map((x) => `${x.product} (${m(x.mrr)})`).join(", ") +
-          (c.byProduct.length > lost.length ? ` and ${c.byProduct.length - lost.length} more` : ""),
-      ]);
+    /* A row each: both names and both amounts in one value ran off a phone. */
+    for (const x of lost) rows.push([`Lost from ${x.product}`, m(x.mrr)]);
+    if (c.byProduct.length > lost.length) rows.push(["Lost from others", `${c.byProduct.length - lost.length} more`]);
     /*
       WHAT NEVER STARTED IS NOT CHURN AND IS IN NO FIGURE ABOVE. A trial that
       ended without a payment and a checkout that expired before one are the
@@ -8987,15 +9037,15 @@ Object.assign(LIVE_BUILDERS, {
       also(also(c.amount === null ? DASH : `${inCurrency(c.amount, c.currency ?? cur)}/mo`, leavingInterval(c)), `ends ${inDays(c.daysLeft)}`),
     ]);
     if (soon.length > shown.length) rows.push([`${count(soon.length - shown.length)} more ending within 60 days`, "in the recovery queue"]);
-    if (!soon.length) rows.push(["Nothing ends in the next two months", "every cancellation here is a renewal declined well ahead"]);
+    if (!soon.length) rows.push(["Nothing ends within 60 days", "all end later"]);
     if (later.length)
       rows.push([
         `Declined renewal, months out · ${count(later.length)}`,
         `${inCurrency(laterTotal.total, cur)}/mo${laterTotal.unpriced ? " at least" : ""} · still paid up`,
       ]);
-    if (undated.length) rows.push([`Already ended, still in the queue · ${count(undated.length)}`, "until somebody resolves them"]);
+    if (undated.length) rows.push([`Ended, still in the queue · ${count(undated.length)}`, "to resolve"]);
     rows.push([
-      `Leaving with them · ${count(churn.length)} sub${churn.length === 1 ? "" : "s"}`,
+      `Leaving with them · ${count(churn.length)}`,
       `${inCurrency(total.total, cur)}/mo${total.unpriced ? ` at least · ${count(total.unpriced)} unpriced` : ""}`,
     ]);
     return { tag: "now", rows };
@@ -9021,7 +9071,7 @@ Object.assign(LIVE_BUILDERS, {
         sub: `${count(p.subscribers)} sub${p.subscribers === 1 ? "" : "s"}`,
       })),
       caption: also(
-        `shares of the whole MRR, ${inCurrency(m.amount, m.currency)}/mo`,
+        `Shares of the whole MRR, ${inCurrency(m.amount, m.currency)}/mo`,
         more ? `${count(more)} more plan${more === 1 ? "" : "s"} not drawn` : "subscriptions only",
       ),
     };
@@ -9096,9 +9146,9 @@ Object.assign(LIVE_BUILDERS, {
       table,
       rowTones,
       caption: also(
-        `showing ${count(shown.length)} of ${count(inWindow.length)}${S.recentTruncated ? "+" : ""} charge${inWindow.length === 1 ? "" : "s"} in the last ${wl} · emails masked`,
+        `Showing ${count(shown.length)} of ${count(inWindow.length)}${S.recentTruncated ? "+" : ""} charge${inWindow.length === 1 ? "" : "s"} in the last ${wl} · emails masked`,
         short
-          ? `the collector keeps ${held.days} days of individual charges${held.from ? `, from ${dayShort(held.from)}` : ""}, so this list is that span and not the ${wl} asked for — the aggregates above are counted over every charge in their window`
+          ? `Only ${held.days} days of single charges are kept${held.from ? `, from ${dayShort(held.from)}` : ""}, not the ${wl} you picked. The totals above count every charge.`
           : "",
       ),
     };
@@ -9125,11 +9175,14 @@ Object.assign(LIVE_BUILDERS, {
     if (c)
       rows.push([
         `Left the ledger · ${windowLabel(W ?? days)}`,
-        `${inCurrency(c.ledger.moneyOut, cur)} · ${inCurrency(c.ledger.disputes, cur)} disputed + ${inCurrency(c.ledger.disputeFees, cur)} in fees`,
+        inCurrency(c.ledger.moneyOut, cur),
+      ], [
+        "Disputed, and fees",
+        `${inCurrency(c.ledger.disputes, cur)} + ${inCurrency(c.ledger.disputeFees, cur)}`,
       ]);
     const o = D.counts.byOutcome;
     rows.push(["All time", `${count(o.lost)} lost · ${count(o.won)} won · ${count(o.undecided)} undecided`]);
-    rows.push(["Cases and the ledger", "two populations, dated apart, never added"]);
+    rows.push(["Cases and the ledger", "dated apart, never added"]);
     return { name: `Disputes · ${windowLabel(W ?? days)}`, tag: "metered", rows };
   },
 
@@ -9168,16 +9221,16 @@ Object.assign(LIVE_BUILDERS, {
       before they go looking for a figure that is not there.
     */
     const rows: [string, string][] = [
-      ["Charges older than 90 days", "the collector keeps ninety days of them"],
-      ["Decline codes as a breakdown", "each listed charge carries its reason; nothing counts them"],
+      ["Charges older than 90 days", "only 90 days of them are kept"],
+      ["Declines counted by reason", "the reason is on each charge only"],
       [
         "How far back the days go",
-        also(S.history.from ? `to ${dayShort(S.history.from)}` : "the first collection", S.history.complete ? "complete" : "still being filled in"),
+        also(S.history.from ? `to ${day(S.history.from, { year: true })}` : "the first collection", S.history.complete ? "complete" : "still being filled in"),
       ],
     ];
-    if (leak?.noAmount.length) rows.push(["Leakage buckets with a count and no amount", leak.noAmount.join(", ")]);
-    rows.push(["One figure across stores", "Google's and Apple's money never joins Stripe's"]);
-    return { rows };
+    if (leak?.noAmount.length) rows.push(["Counted, but with no amount", leak.noAmount.join(", ")]);
+    rows.push(["One figure across stores", "app store money is never added to Stripe's"]);
+    return asSentences(rows);
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
 
@@ -9275,7 +9328,7 @@ Object.assign(LIVE_BUILDERS, {
     /* THE LAST ROW IS THE READING. A verified property Google has shown to
        nobody yet is not a broken one, and a card that listed it in red would
        send somebody to fix a thing that only needs time. */
-    rows.push(["Data accumulates over time", "quiet is not broken"]);
+    rows.push(["A quiet site is not broken", "data builds up over time"]);
     const rowHosts = [...quiet.slice(0, 8).map((p) => p.property)];
     return { name: `No search data yet · ${G.window.days}d`, rows, rowHosts };
   },
@@ -9490,11 +9543,11 @@ Object.assign(LIVE_BUILDERS, {
       .map((z) => [pageLabel(z.page), `${count(z.impressions)} impr · never clicked`]);
     const rowHosts = pages.slice(0, 6).map((z) => z.page);
     if (!pages.length) rows.push(["No page shown and never clicked", "within the rows Google returned"]);
-    else if (total > rows.length) rows.push([`${count(total)} such pages in all`, `${rows.length} drawn`]);
+    else if (total > rows.length) rows.push([`${count(total)} such pages in all`, `${rows.length} shown`]);
     /* A FLOOR, AND TAGGED AS ONE: only the pages Google's capped page rows
        returned could be counted, and a page past the cap is unmeasured. */
-    rows.push(["Within Google's top pages per property", "a floor, not a total"]);
-    return { name: `Zero-click pages · ${G.window.days}d`, tag: "floor", rows, rowHosts };
+    rows.push(["Within Google's top pages", "at least, not a total"]);
+    return { name: `Zero-click pages · ${G.window.days}d`, tag: "at least", rows, rowHosts };
   },
 
   "gsc.cannot": ({ gsc: G }: LiveInputs) => {
@@ -9503,14 +9556,14 @@ Object.assign(LIVE_BUILDERS, {
        property of Search Console rather than a gap in the collector; the last
        row says how many the route lists so a reader can go and read them. */
     const rows: [string, string][] = [
-      ["The last three days", `not finalised — every window ends ${G.window.lagDays}d back`],
+      ["The last three days", `not final yet, every window ends ${G.window.lagDays}d back`],
       ["A true top-queries list", "rare queries withheld, rows capped"],
       ["Pages indexed", "no API for the Index Coverage report"],
       ["Why a position moved", "the rank is reported, never the reason"],
-      ["Country and device splits", "not collected here — the Search board's cut is by property"],
+      ["Country and device splits", "not collected here"],
     ];
-    rows.push(["Said by the route", `${G.cannot.length} refusals, on /api/gsc`]);
-    return { rows };
+    rows.push(["The full list", `${G.cannot.length} limits, at /api/gsc`]);
+    return asSentences(rows);
   },
 
   /* ------------------------------------------------------------ audit */
@@ -9571,7 +9624,7 @@ Object.assign(LIVE_BUILDERS, {
           .map((d) => ({ ts: at(d.day), value: d.inIndex! })),
       })),
       unit: "count" as const,
-      caption: `pages Bing is holding, a level per day and never summed over days · ${drawn.length} of ${withLine.length} sites drawn`,
+      caption: `Pages Bing holds on each day, not added up over days · ${drawn.length} of ${withLine.length} sites drawn`,
     };
   },
 
@@ -9591,7 +9644,7 @@ Object.assign(LIVE_BUILDERS, {
       table: A.hosts.map((h) => [
         h.host,
         h.estimate === null ? "—" : String(Math.round(h.estimate)),
-        h.ceiling !== null ? String(h.ceiling) : h.estimate === null ? "—" : "no ceiling — not the constraint at this size",
+        h.ceiling !== null ? String(h.ceiling) : h.estimate === null ? "—" : "no limit at this size",
         h.basis.length ? h.basis.join(" + ") : "nothing could be read",
         h.links.referringDomains === null ? "—" : count(h.links.referringDomains),
       ]),
@@ -9604,7 +9657,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!D.answers.length)
       return {
         ranked: [{ label: "Nothing asked yet", value: 0, text: "—", sub: "run a GEO check from a venture's page" }],
-        caption: "does a model name these products when asked what to use?",
+        caption: "Does a model name these products when asked what to use?",
       };
     const by = new Map<string, { name: string; asked: number; mentioned: number; judged: number; recommended: number }>();
     for (const a of D.answers) {
@@ -9626,12 +9679,12 @@ Object.assign(LIVE_BUILDERS, {
         .map((e) => ({
           label: e.name,
           value: Math.round((e.mentioned / e.asked) * 100),
-          text: `${e.mentioned} of ${e.asked} mentioned`,
+          text: `${e.mentioned}/${e.asked} named`,
           sub: e.judged ? `${e.recommended} recommended of ${e.judged} judged` : "not judged",
         })),
       caption: also(
-        `${providers.join(", ")} · no tools, no web · mentioned means the name or host appeared in the answer`,
-        "recommended was judged by a second completion and is null where it did not answer",
+        `Asked ${providers.join(", ")}, without tools or web · named: the name or site was in the answer`,
+        "recommended: judged by a second answer, left out where there was none",
       ),
     };
   },
@@ -9650,7 +9703,7 @@ Object.assign(LIVE_BUILDERS, {
       up: "up",
       down: "down",
       flat: "flat",
-      thin: "too thin to judge",
+      thin: "too thin",
       unmeasured: "not measurable",
     };
     const rows: [string, string][] = F.baselines.slice(0, 8).map((b) => {
@@ -9682,9 +9735,10 @@ Object.assign(LIVE_BUILDERS, {
         also(`${count(h.received)} received`, h.refused ? `${count(h.refused)} refused` : ""),
         /* A DRY RUN IS THIS BOX'S OWN NO — the key file was not hosted — and
            is kept apart from a refusal, which is IndexNow's. */
-        h.dryRun ? `${count(h.dryRun)} held: key file missing` : h.last ? `last ${dayShort(h.last.at.slice(0, 10))}` : "",
+        h.dryRun ? `${count(h.dryRun)} held` : h.last ? `last ${dayShort(h.last.at.slice(0, 10))}` : "",
       ),
     ]);
+    if (told.slice(0, 6).some((h) => h.dryRun)) rows.push(["Held", "the site's key file is missing"]);
     if (!told.length) rows.push(["No host has submitted anything", "submit from a venture's Growth page"]);
     rows.push([`${count(I.never)} of ${count(I.hosts.length)} hosts never submitted`, I.autoSubmit ? "auto-submit on" : "auto-submit off"]);
     /* THE PROTOCOL'S OWN LIMIT, ON THE CARD: a receipt is not a crawl, and
@@ -9880,7 +9934,7 @@ Object.assign(LIVE_BUILDERS, {
       return {
         name: `Top queries · ${G.window.days}d`,
         ranked: [{ label: "No query rows", value: 0, text: DASH, sub: "every query withheld, or none yet" }],
-        caption: "Google withholds queries too rare to anonymise; a property with impressions and no rows had every query withheld",
+        caption: "Google hides rare queries, so a property with impressions and no rows had every query hidden",
       };
     return {
       name: `Top queries · ${G.window.days}d`,
@@ -9892,8 +9946,8 @@ Object.assign(LIVE_BUILDERS, {
       })),
       caption:
         G.coverage.pct === null
-          ? "Google's clicks-ordered rows — a sample of the impressions, never all of them"
-          : `these rows cover ${percent(G.coverage.pct)} of impressions — Google withholds rare queries and caps the rows`,
+          ? "Google lists rows by clicks, a sample of the impressions and never all of them"
+          : `these rows cover ${percent(G.coverage.pct)} of impressions — Google hides rare queries and limits the rows`,
     };
   },
 
@@ -9913,7 +9967,7 @@ Object.assign(LIVE_BUILDERS, {
         text: clicksWord(p.clicks),
         sub: `${count(p.impressions)} impr · #${place(p.position)}`,
       })),
-      caption: "landing pages from search, by clicks · Google's own capped page rows",
+      caption: "Landing pages from search, by clicks · Google limits how many it lists",
     };
   },
 
@@ -9926,7 +9980,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!rows.length)
       return {
         ranked: [{ label: "Nothing at position 5–20", value: 0, text: DASH, sub: "with 3+ impressions" }],
-        caption: "drawn from Google's clicks-ordered rows, so a high-impression query with no clicks can be missing",
+        caption: "Google lists queries by clicks, so one with many impressions and no clicks can be missing",
       };
     return {
       ranked: rows.map((q) => ({
@@ -9937,7 +9991,7 @@ Object.assign(LIVE_BUILDERS, {
         sub: also(`#${place(q.position)} · ${clicksWord(q.clicks)}`, onProperty(G, q.property)),
       })),
       caption:
-        "position 5–20 with 3+ impressions, most impressions first · drawn from Google's clicks-ordered rows, so a high-impression query with no clicks can be missing",
+        "position 5–20 with 3+ impressions, most impressions first · Google lists queries by clicks, so one with many impressions and no clicks can be missing",
     };
   },
 
@@ -9957,7 +10011,7 @@ Object.assign(LIVE_BUILDERS, {
       } else if (s.state === "none") rows.push([also("Submitted", who), "nothing — Google is finding pages by crawling alone"]);
       else rows.push([also("Submitted", who), "could not be read — not the same as none"]);
     }
-    rows.push(["Submitted, not indexed", "Search Console publishes no index count by API"]);
+    rows.push(["How many are indexed", "not in Google's API"]);
     return { rows };
   },
 
@@ -9978,15 +10032,15 @@ Object.assign(LIVE_BUILDERS, {
           { label: "Crawled", value: "never" },
         ],
         rows: [["Never crawled", "unmeasured, which is not the same as clean"]] as [string, string][],
-        caption: "run an audit from the venture's page",
+        caption: "Run an audit from the venture's page",
       };
     const site = hostOf(v.canonicalHost);
     return {
       tag: "measured",
       figures: [
-        { label: "Errors", value: count(v.issues.error), sub: v.issues.error ? "faults with an owner" : "none found" },
+        { label: "Errors", value: count(v.issues.error), sub: v.issues.error ? "to be fixed" : "none found" },
         { label: "Warnings", value: count(v.issues.warning), sub: `${count(v.issues.notice)} notice${v.issues.notice === 1 ? "" : "s"}` },
-        { label: "Pages", value: count(v.pages), sub: "reached by the crawl" },
+        { label: "Pages", value: count(v.pages), sub: "crawled" },
         { label: "Crawled", value: ago(v.ts), sub: dayShort(v.ts.slice(0, 10)) },
       ],
       rows: [
@@ -9997,8 +10051,8 @@ Object.assign(LIVE_BUILDERS, {
         ["Answered at", site ?? "nothing answered"],
       ] as [string, string][],
       caption: also(
-        "the crawl's counts, never a score · three errors over four pages is not three over forty",
-        "the page-by-page list is the crawl itself, on the venture's SEO page",
+        "Counts from the crawl, not a score · read the errors against the number of pages",
+        "the list page by page is on the venture's SEO page",
       ),
     };
   },
@@ -10009,19 +10063,19 @@ Object.assign(LIVE_BUILDERS, {
     const rows: [string, string][] = [];
     for (const h of hosts) {
       const who = hosts.length > 1 ? h.host : "";
-      rows.push([also("Estimate", who), h.estimate === null ? "nothing could be read — not a low score" : `${Math.round(h.estimate)} of 100, this box's own`]);
+      rows.push([also("Estimate", who), h.estimate === null ? "nothing could be read — not a low score" : `${Math.round(h.estimate)} of 100, worked out here`]);
       rows.push([
         also("Aim under difficulty", who),
-        h.ceiling !== null ? `KD ${h.ceiling} at most` : h.estimate === null ? DASH : "no ceiling — not the constraint at this size",
+        h.ceiling !== null ? `KD ${h.ceiling} at most` : h.estimate === null ? DASH : "no limit at this size",
       ]);
       rows.push([also("Basis", who), h.basis.length ? h.basis.join(" + ") : "nothing could be read"]);
       if (h.missing.length) rows.push([also("Not read", who), h.missing.join(", ")]);
       rows.push([
         also("Referring domains", who),
-        h.links.referringDomains === null ? DASH : also(count(h.links.referringDomains), h.links.from ? `from ${h.links.from}` : ""),
+        h.links.referringDomains === null ? DASH : also(count(h.links.referringDomains), h.links.from ? `from ${linkSource(h.links.from)}` : ""),
       ]);
     }
-    rows.push(["Not a Domain Rating", "nor any vendor's score — see the route's own label"]);
+    rows.push(["Not a Domain Rating", "and not any other tool's score"]);
     return { tag: "est.", rows };
   },
 
@@ -10039,7 +10093,7 @@ Object.assign(LIVE_BUILDERS, {
       if (h.refused) rows.push([also("Refused by IndexNow", who), count(h.refused)]);
       /* A DRY RUN IS THIS BOX'S OWN NO — the key file was not hosted. */
       if (h.dryRun) rows.push([also("Held here", who), `${count(h.dryRun)} — key file missing`]);
-      if (h.last) rows.push([also("Last", who), `${h.last.outcome} · ${dayShort(h.last.at.slice(0, 10))}`]);
+      if (h.last) rows.push([also("Last", who), `${h.last.outcome === "dry-run" ? "test run" : h.last.outcome} · ${dayShort(h.last.at.slice(0, 10))}`]);
     }
     rows.push(["Auto-submit", I.autoSubmit ? "on" : "off"]);
     /* THE PROTOCOL'S OWN LIMIT: a receipt is not a crawl, and Google is
@@ -10062,7 +10116,7 @@ Object.assign(LIVE_BUILDERS, {
       up: "up",
       down: "down",
       flat: "flat",
-      thin: "too thin to judge",
+      thin: "too thin",
       unmeasured: "not measurable",
     };
     const rows: [string, string][] = F.baselines.slice(0, 8).map((b) => {
@@ -10344,14 +10398,15 @@ function feedItem(p: SocialPost): FeedItem {
       p.platform === "instagram" ? (views === 1 ? "account reached" : "accounts reached") : views === 1 ? "view" : "views",
       count(views),
     ],
-    ["reactions + comments", count(engagement)],
   ];
+  if (engagement !== null) meta.push(["reactions + comments", count(engagement)]);
   const clicks = metricOf(p, FB_CLICKS);
   if (clicks !== null && clicks > 0) meta.push(["clicks", count(clicks)]);
   return {
     title: p.pageName ?? p.pageId,
     at: whenWords(p.createdTime),
-    text: p.text,
+    /* Three lines are shown. A post's own blank lines used two of them up. */
+    text: p.text?.replace(/\s*\n\s*/g, " "),
     image: p.imageUrl,
     href: p.permalink,
     meta,
@@ -10410,11 +10465,11 @@ function totals(posts: SocialPost[]) {
 
 /** The floor caveat, in the words every card that sums over a window uses. */
 const FLOOR_NOTE =
-  "Twenty-five posts are read per Page per collection, so a wide window is a FLOOR rather than a count.";
+  "Each read takes the newest 25 posts of a Page, so a long window can miss some.";
 
 /** The views caveat, likewise. */
 const VIEWS_NOTE =
-  "A view is a render, not a person — Meta retired the impressions family in Nov 2025 and what is left is post_media_view.";
+  "A view is one showing of a post, not one person. Meta replaced impressions with views (post_media_view) in Nov 2025.";
 
 /**
  * The buckets a cadence line is drawn over: a day each inside a month, a week
@@ -10604,7 +10659,6 @@ Object.assign(LIVE_BUILDERS, {
     if (!t.measured || t.views === null) return null;
     const each = t.views / t.measured;
     return {
-      tag: "computed",
       /* A DECIMAL BELOW TEN. Seven posts sharing one view round to "0", which
          reads as a measurement of nobody and is the opposite of what happened
          — somebody saw one of them. */
@@ -10656,8 +10710,8 @@ Object.assign(LIVE_BUILDERS, {
         };
       }),
       caption:
-        `Posts published, ${shape.grain} at a time, one line per network and never a total — two posts on ` +
-        `two networks are two habits. A flat stretch is a stretch nobody published in. ${FLOOR_NOTE}`,
+        `Posts published, ${shape.grain} at a time, with a line per network and no total. ` +
+        `A flat stretch is a time with no posts. ${FLOOR_NOTE}`,
     };
   },
 
@@ -10697,9 +10751,8 @@ Object.assign(LIVE_BUILDERS, {
         };
       }),
       caption:
-        `Views as they stand NOW, plotted at the ${shape.grain === "a day" ? "day" : "week"} each post went ` +
-        `out — not a daily view count, which Meta publishes no history for. A recent point is low partly ` +
-        `because its posts are young. ${VIEWS_NOTE}`,
+        `Views so far, drawn on the ${shape.grain === "a day" ? "day" : "week"} each post went out. They are not views ` +
+        `per day, because Meta keeps no history. New posts are low partly because they are new. ${VIEWS_NOTE}`,
     };
   },
 
@@ -10726,7 +10779,10 @@ Object.assign(LIVE_BUILDERS, {
         label: g.name,
         value: g.t.views ?? 0,
         text: count(g.t.views),
-        sub: `${count(g.t.posts)} post${g.t.posts === 1 ? "" : "s"} · ${count(followers(g.id))} followers`,
+        sub: also(
+          `${count(g.t.posts)} post${g.t.posts === 1 ? "" : "s"}`,
+          followers(g.id) === null ? "followers not reported" : `${count(followers(g.id))} followers`,
+        ),
       })),
       caption: also(
         `${VIEWS_NOTE} ${FLOOR_NOTE}`,
@@ -10763,9 +10819,8 @@ Object.assign(LIVE_BUILDERS, {
         sub: `${count(g.t.posts)} post${g.t.posts === 1 ? "" : "s"}`,
       })),
       caption:
-        `Reactions and comments as those posts carry them now — an old post gathering a new like moves ` +
-        `this. SHARES ARE NOT IN IT: the metric that counted them was retired with the impressions family. ` +
-        `${answered} post${answered === 1 ? "" : "s"} in this window got any response at all.`,
+        `Reactions and comments as they stand now, so a new like on an old post counts. Shares are not ` +
+        `in it, Meta stopped reporting them. ${answered} post${answered === 1 ? "" : "s"} in this window got a response.`,
     };
   },
 
@@ -10939,8 +10994,8 @@ Object.assign(LIVE_BUILDERS, {
         tag: "measured",
         feed: inWindow.map(feedItem),
         caption:
-          "Instagram's `reach` counts unique ACCOUNTS where a Facebook view counts renders. The two are " +
-          "never added, which is why this feed is its own card.",
+          "Instagram counts the accounts it reached and Facebook counts views. The two are never added, so " +
+          "this feed has its own card.",
       };
     const linked = S.posts.coverage.instagramLinked;
     const checked = M?.instagram.pagesChecked ?? S.posts.coverage.pagesMapped;
@@ -10949,9 +11004,9 @@ Object.assign(LIVE_BUILDERS, {
       feed: [],
       caption:
         linked === null
-          ? "The timelines have never been read, so no Page has been asked whether it has an Instagram account yet."
+          ? "No Page has been read yet, so it is not known if one has an Instagram account."
           : linked === 0
-            ? `No Instagram Business account is linked to any of the ${checked} Page${checked === 1 ? "" : "s"} this box reads — every one was asked and every one answered no. That is not an audience of zero and not a broken token. Link one to a Page in Meta Business Suite → Settings → Instagram accounts, and the same credential reads it on the next collection.`
+            ? `None of the ${checked} Page${checked === 1 ? "" : "s"} read here has an Instagram Business account. The connection works. Link an account to a Page in Meta Business Suite → Settings → Instagram accounts, and it is read on the next collection.`
             : `${linked} Instagram account${linked === 1 ? " is" : "s are"} linked and ${nothingInWindow(all, W).toLowerCase()}`,
     };
   },
@@ -10991,7 +11046,7 @@ Object.assign(LIVE_BUILDERS, {
         feed: [],
         caption: B?.portfolio.handles
           ? `Nothing from ${B.portfolio.handles} watched handle${B.portfolio.handles === 1 ? "" : "s"} in this window.`
-          : "No Bluesky handle is reaching this board. The public AppView needs no key and holds no credential — a list of handles under the Bluesky plugin IS the whole configuration, and with one the author feed is read on the next collection.",
+          : "No Bluesky handle is set up. Add handles under the Bluesky plugin, no key is needed, and the posts are read on the next collection.",
       };
     return {
       tag: "measured",
@@ -11008,9 +11063,8 @@ Object.assign(LIVE_BUILDERS, {
         ] as [string, string][],
       })),
       caption:
-        "Likes and reposts are what these posts carry NOW, not what they earned inside the window — an old " +
-        "post gathering a new like moves them. One page of the author feed is read, so a busy handle's " +
-        "window is a floor.",
+        "Likes and reposts as they stand now, so a new like on an old post counts. One page of posts is " +
+        "read, so a busy handle can have more in the window.",
     };
   },
 
@@ -11140,7 +11194,7 @@ Object.assign(LIVE_BUILDERS, {
     statuses.push([
       B?.portfolio.handles
         ? `${B.portfolio.handles} Bluesky handle${B.portfolio.handles === 1 ? "" : "s"} watched`
-        : "No Bluesky handle configured — a list of handles is the whole configuration",
+        : "No Bluesky handle set up, a list of handles is all it needs",
       B?.portfolio.handles ? "ok" : "warn",
     ]);
     const tt = T?.handles ?? [];
@@ -11184,13 +11238,13 @@ Object.assign(LIVE_BUILDERS, {
       return {
         tag: "measured",
         feed: [],
-        caption: `No Page is mapped to ${project.name} under Publishing, so nothing is read for it. The mapping is the owner's own — a Page is never matched to a venture by its name.`,
+        caption: `No Page is mapped to ${project.name} under Publishing, so nothing is read for it. You set the mapping, a Page is never matched by its name.`,
       };
     if (!inWindow.length) return { tag: "measured", feed: [], caption: nothingInWindow(own, W) };
     return {
       tag: "measured",
       feed: inWindow.map(feedItem),
-      caption: `${own.filter(within(W)).length} post${own.filter(within(W)).length === 1 ? "" : "s"} published in this window · joined to ${project.name} by the mapping the owner typed, not by matching a Page name. ${VIEWS_NOTE}`,
+      caption: `${own.filter(within(W)).length} post${own.filter(within(W)).length === 1 ? "" : "s"} published in this window · the Page is matched to ${project.name} by your mapping, not by its name. ${VIEWS_NOTE}`,
     };
   },
 
@@ -11235,14 +11289,14 @@ Object.assign(LIVE_BUILDERS, {
         ? best.map(
             (p) =>
               [
-                `${postDay(p.createdTime)} · ${(p.text ?? "no text").replace(/\s+/g, " ").slice(0, 44)}`,
+                `${postDay(p.createdTime)} · ${shorten((p.text ?? "no text").replace(/\s+/g, " "), 44)}`,
                 `${count(postViews(p))} views`,
               ] as [string, string],
           )
         /* "Nothing measured" would be wrong: a post Meta measured at zero
            views WAS measured. What there is not, is a post anybody saw. */
         : [[t.measured ? "No post here drew a view in this window" : "Nothing measured in this window", DASH]],
-      caption: `${VIEWS_NOTE} ${FLOOR_NOTE} Followers have no history and do not follow the window.`,
+      caption: `${VIEWS_NOTE} ${FLOOR_NOTE} Followers are today's count, whatever the window.`,
     };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -11428,13 +11482,13 @@ Object.assign(LIVE_BUILDERS, {
     const critical = h.failing.filter((f) => f.severity === "critical").length;
     const rows: [string, string][] = [];
     if (h.refusal) rows.push(["No score", h.refusal]);
-    rows.push(["Target came from", h.target.costPerLead === null ? "nothing — no lead has been costed" : "this account's own cost per lead, never a benchmark"]);
-    rows.push(["Kill table", `${h.killTable.minDays} days of delivery and ${h.killTable.minClicks} clicks before any verdict`]);
-    rows.push(["Not a Meta figure", "this box's own rubric; the arithmetic is printed on the Growth page"]);
+    rows.push(["Target came from", h.target.costPerLead === null ? "nothing — no lead has been costed" : "this account's own cost per lead"]);
+    rows.push(["Needed before a verdict", `${h.killTable.minDays} days of delivery and ${h.killTable.minClicks} clicks`]);
+    rows.push(["Not a Meta figure", "the working is on the Growth page"]);
     if (one.others > 0)
-      rows.push([`${one.others} other ad account${one.others === 1 ? "" : "s"}`, "scored separately — two scores share a scale and nothing else"]);
+      rows.push([`${one.others} other ad account${one.others === 1 ? "" : "s"}`, "scored separately"]);
     return {
-      tag: "rubric",
+      tag: "scored here",
       name: `Account health · ${h.account.name ?? h.account.id}`,
       figures: [
         {
@@ -11445,7 +11499,7 @@ Object.assign(LIVE_BUILDERS, {
         {
           label: "Coverage",
           value: percent(h.coverage * 100, 0),
-          sub: "of the check weight",
+          sub: "of the checks",
         },
         {
           label: "Failing",
@@ -11460,7 +11514,7 @@ Object.assign(LIVE_BUILDERS, {
       ],
       rows,
       caption:
-        "A check that could not be evaluated is out of both sides of the division — never counted as a failure.",
+        "A check that could not be run is left out of the score, never counted as a failure.",
     };
   },
 
@@ -11494,11 +11548,11 @@ Object.assign(LIVE_BUILDERS, {
         };
       });
     return {
-      tag: "rubric",
+      tag: "scored here",
       ranked: rows,
       rankedMax: 100,
       caption:
-        "each out of 100 against a fixed axis, so a short bar is a low score rather than a small one · a category under the 40% coverage floor is refused and draws its reason instead",
+        "Each is a score out of 100 · a category with under 40% of its checks run gets no score and says why",
     };
   },
 
@@ -11515,18 +11569,18 @@ Object.assign(LIVE_BUILDERS, {
     const h = one.health;
     if (!h.quickWins.length)
       return {
-        tag: "rubric",
+        tag: "scored here",
         table: [],
         caption: h.failing.length
           ? `Nothing quick: none of the ${count(h.failing.length)} failing checks is ${h.quickWin.severity} or worse with a fix under ${h.quickWin.minutes} minutes.`
           : "Nothing is failing on this account, so there is nothing quick to win.",
       };
     return {
-      tag: "rubric",
+      tag: "scored here",
       headers: ["Quick win", "Severity", "Fix takes", "What to do"],
       table: h.quickWins.map((q) => [q.title, q.severity, `${q.minutes} min`, q.fix]),
       rowTones: h.quickWins.map((q): StatusTone => (q.result === "fail" ? "bad" : "warn")),
-      caption: `${h.quickWin.severity} or worse, under ${h.quickWin.minutes} minutes each · the minutes are the rubric's estimate of the fix, not a measurement`,
+      caption: `Only ${h.quickWin.severity} or worse, under ${h.quickWin.minutes} minutes each · the minutes are an estimate`,
     };
   },
 
@@ -11536,12 +11590,12 @@ Object.assign(LIVE_BUILDERS, {
     const h = one.health;
     if (!h.failing.length)
       return {
-        tag: "rubric",
+        tag: "scored here",
         table: [],
-        caption: `Nothing failed. ${count(h.checks.filter((c) => c.result === null).length)} of ${count(h.checks.length)} checks could not be evaluated at all, which is not the same as passing.`,
+        caption: `Nothing failed. ${count(h.checks.filter((c) => c.result === null).length)} of ${count(h.checks.length)} checks could not be run, which is not the same as a pass.`,
       };
     return {
-      tag: "rubric",
+      tag: "scored here",
       headers: ["Check", "Result", "Severity", "Fix takes", "What it found"],
       table: h.failing.map((f) => [
         f.title,
@@ -11554,7 +11608,7 @@ Object.assign(LIVE_BUILDERS, {
         f.detail.length > 84 ? `${f.detail.slice(0, 83).replace(/[\s,.;:-]+$/, "")}…` : f.detail,
       ]),
       rowTones: h.failing.map((f): StatusTone => (f.result === "fail" ? "bad" : "warn")),
-      caption: "worst first, a failure before a warning at the same severity — the order somebody fixing things works in",
+      caption: "Worst first, with failures before warnings · the full text is on the Growth page",
     };
   },
 
@@ -11564,7 +11618,7 @@ Object.assign(LIVE_BUILDERS, {
     const cats = Object.entries(one.health.categories);
     if (!cats.length) return null;
     return {
-      tag: "rubric",
+      tag: "scored here",
       headers: ["Category", "Score", "Band", "Weight", "Evaluated", "Why there is no score"],
       table: cats.map(([name, c]) => [
         name[0]!.toUpperCase() + name.slice(1),
@@ -11574,7 +11628,7 @@ Object.assign(LIVE_BUILDERS, {
         percent(c.coverage * 100, 0),
         c.reason ?? DASH,
       ]),
-      caption: `the score is the weighted mean of the categories that could be scored — a refused one is out of both sides of that division · ${one.health.coverage < 1 ? `${percent(one.health.coverage * 100, 0)} of the whole check weight was evaluated` : "every check was evaluated"}`,
+      caption: `The score is the weighted average of the categories that could be scored · ${one.health.coverage < 1 ? `${percent(one.health.coverage * 100, 0)} of the checks were run` : "every check was run"}`,
     };
   },
 
@@ -11634,7 +11688,7 @@ Object.assign(LIVE_BUILDERS, {
         ),
       })),
       caption:
-        "spend is joined to a business by CAMPAIGN, and a campaign is matched by the host in its own name · a suggestion is not a link and nothing is filed until somebody presses it, on the venture's page",
+        "A campaign is matched to a venture by the site in its name · a suggestion is not filed until you accept it on the venture's page",
     };
   },
 
@@ -11656,9 +11710,9 @@ Object.assign(LIVE_BUILDERS, {
         ],
         rows: [
           ["No campaign names this venture", "campaigns are matched by the host in their own name"],
-          ["Which is a finding either way", "nothing is running for it, or a campaign was renamed and the match broke"],
+          ["Why that can be", "nothing runs for it, or a campaign was renamed"],
         ] as [string, string][],
-        caption: "this card will not guess: an empty venture invites the question, a card showing somebody else's spend does not",
+        caption: "This card does not guess, so that it never shows another venture's spend",
       };
     const spend = mine.reduce((n, c) => n + (c.window?.spend ?? 0), 0);
     const clicks = mine.reduce((n, c) => n + (c.window?.clicks ?? 0), 0);
@@ -11690,7 +11744,7 @@ Object.assign(LIVE_BUILDERS, {
         ],
       ] as [string, string][],
       caption:
-        "REACH IS ABSENT ON PURPOSE: it is de-duplicated per campaign and summing it here would count the same person once per campaign they were in. There is no return on ad spend either — nothing joins a euro of this venture's income to a click.",
+        "Reach is left out, because adding it up would count one person once per campaign. Return on ad spend is left out too, because no income is tied to a click.",
     };
   },
 
@@ -11722,7 +11776,7 @@ Object.assign(LIVE_BUILDERS, {
         contested.has(c.id) ? "warn" : map.get(c.id)?.filed ? "ok" : null,
       ),
       caption:
-        "a SUGGESTION is recomputed on every read and files nothing; a LINK is a row somebody wrote, and it keeps the sentence that produced it. Accept one on the venture's page.",
+        "A suggestion is worked out again on every read and files nothing. A filed link is saved with its reason. Accept one on the venture's page.",
     };
   },
 
@@ -11797,7 +11851,7 @@ Object.assign(LIVE_BUILDERS, {
           text: ad.body ?? undefined,
           image: ad.imageUrl ?? ad.thumbUrl ?? undefined,
           href: ad.link ?? undefined,
-          at: ad.createdTime ?? undefined,
+          at: ad.createdTime ? `made ${day(ad.createdTime, { year: true })}` : undefined,
           meta: figures,
           tone:
             best && ad.adId === best.adId
@@ -11810,9 +11864,9 @@ Object.assign(LIVE_BUILDERS, {
       caption: also(
         also(
           `${count(delivered.length)} delivered over the last ${C.windowDays} days${idle ? `; ${count(idle)} more ran nothing` : ""}`,
-          "the link is where the advertisement SENT people — Meta publishes no permalink to an advertisement",
+          "the link opens the page the ad sends people to, Meta gives no link to the ad itself",
         ),
-        "creative images are signed and expire within days; a frame that fails is hidden rather than drawn broken",
+        "Meta's pictures expire within days and are then hidden",
       ),
     };
   },
@@ -11835,7 +11889,7 @@ Object.assign(LIVE_BUILDERS, {
         text: adMoney(ad.window.cpc, cur),
         sub: `${count(ad.window.clicks)} clicks · ${inCurrency(ad.window.spend ?? 0, cur)}`,
       })),
-      caption: `dearest first — the long bars are where the money goes furthest from a click · ${count(priced.length)} of ${count(delivered.length)} delivering advertisements carry a priced click, and one whose clicks carry no price is left out rather than drawn at zero`,
+      caption: `Dearest first · ${count(priced.length)} of ${count(delivered.length)} ads that ran have a price per click, the others are left out`,
     };
   },
 
@@ -11867,7 +11921,7 @@ Object.assign(LIVE_BUILDERS, {
         ];
       }),
       caption:
-        "summed from each advertisement's own daily rows · REACH AND FREQUENCY ARE NOT COLUMNS HERE: both are de-duplicated over the window Meta was asked about and neither can be recovered from daily rows. The ad-level read is capped and does not page, so every figure is a floor.",
+        "Added up from each ad's daily rows. Meta limits that list, so every figure is at least this much. Reach and frequency are not here, they cannot be worked out from daily rows.",
     };
   },
 
@@ -11896,28 +11950,29 @@ Object.assign(LIVE_BUILDERS, {
       "Fatigued",
       C.counts.fatigued
         ? `${count(C.counts.fatigued)} — ${named("fatigued")}`
-        : "none — no advertisement shows both halves of the shape",
+        : "none",
     ]);
     rows.push([
       "Tiring",
-      C.counts.tiring ? `${count(C.counts.tiring)} — ${named("tiring")}` : "none — one more week would decide it",
+      C.counts.tiring ? `${count(C.counts.tiring)} — ${named("tiring")}` : "none, one more week would decide",
     ]);
     rows.push(["Steady", C.counts.steady ? count(C.counts.steady) : "none with enough delivery to say"]);
     const none = C.counts["no-verdict"] ?? 0;
     /* THE VALUES STAY SHORT. A rows card truncates the LABEL when the value
        is long, so a full sentence on the right turns "No verdict" into "N…" —
        the reason belongs in the caption, where it has the width. */
-    rows.push(["No verdict", none ? `${count(none)} of ${count(C.ads.length)}` : "none — every advertisement could be judged"]);
+    rows.push(["No verdict", none ? `${count(none)} of ${count(C.ads.length)}` : "none, every ad could be judged"]);
     rows.push(["The two weeks", `${C.compareDays}d against the ${C.compareDays}d before`]);
-    rows.push(["The floor", `${count(C.minImpressions)} impressions in both`]);
+    rows.push(["Needed to judge", `${count(C.minImpressions)} impressions in both`]);
+    rows.push(["What makes an ad tired", "shown more often while clicks fall"]);
     return {
-      tag: "rubric",
+      tag: "scored here",
       rows,
       caption: also(
-        "fatigue is ONE shape — frequency rising while click-through falls, over two weeks Meta answered separately. A rising frequency alone is a small audience; a falling click-through alone is an auction.",
+        "An ad is tired when it is shown more often while fewer people click, over the two weeks. More showings alone is a small audience, fewer clicks alone is the auction.",
         none
           ? (C.ads.find((a) => a.verdict === "no-verdict")?.why ??
-            "under the impressions floor in one of the two weeks there is no verdict — not a cautious one, none")
+            "With too few impressions in one of the two weeks there is no verdict")
           : "",
       ),
     };
@@ -11931,21 +11986,21 @@ Object.assign(LIVE_BUILDERS, {
     const statuses: [string, StatusTone][] = [
       [
         flagged.length
-          ? `${count(flagged.length)} carry an issue Meta reported`
-          : "no advertisement carries an issue Meta reported",
+          ? `${count(flagged.length)} with an issue reported by Meta`
+          : "no ad has an issue reported by Meta",
         flagged.length ? "bad" : "ok",
       ],
       [
         mismatched.length
-          ? `${count(mismatched.length)} are configured ACTIVE and are not delivering`
-          : "every advertisement configured ACTIVE is delivering",
+          ? `${count(mismatched.length)} set to active but not delivering`
+          : "every ad set to active is delivering",
         mismatched.length ? "warn" : "ok",
       ],
       [
         /* NOT A CLEAN BILL. Meta reports the issues it chooses to, so silence
            is silence — this line is here so nobody reads the green dot above
            as an audit. */
-        "an advertisement with no issue is not an advertisement in good standing",
+        "no issue does not mean good standing",
         "ok",
       ],
     ];
@@ -11991,7 +12046,7 @@ Object.assign(LIVE_BUILDERS, {
         ];
       }),
       caption:
-        "budgets arrive from Meta in MINOR UNITS of the account's own currency and are divided by a hundred here · an ad set id does not establish a learning state and does not establish audience overlap: neither the delivery-insights call nor the targeting specification is read by this box",
+        "Budgets are in the account's own currency. Learning state and audience overlap are not read here.",
     };
   },
 
@@ -12034,15 +12089,14 @@ Object.assign(LIVE_BUILDERS, {
           label: campaignName(c.name),
           value: c.window?.spend ?? 0,
           text: inCurrency(c.window?.spend ?? 0, one.currency),
-          sub: also(
-            `${count(c.window?.clicks ?? null)} clicks · ${adMoney(c.window?.clicks ? (c.window.spend ?? 0) / c.window.clicks : null, one.currency)}`,
-            days.length ? `${days.length} delivering day${days.length === 1 ? "" : "s"}` : "no ad-level day",
-          ),
+          /* Figures alone, named once in the caption: with the words on every
+             row a phone had no room for the campaign's name. */
+          sub: `${count(c.window?.clicks ?? null)} · ${adMoney(c.window?.clicks ? (c.window.spend ?? 0) / c.window.clicks : null, one.currency)} · ${days.length ? `${days.length}d` : DASH}`,
           spark: days.length > 1 ? days.map(([, v]) => v) : undefined,
         };
       }),
       caption:
-        "the bar is the campaign's window spend from the account-level read; the line beside the name is the SHAPE of its advertisements' daily spend, which is capped and is never read as a total",
+        "The bar is what the campaign spent in the window. Beside each name: clicks, cost of a click and days it ran, with - when there are no daily rows. The small line shows the daily shape only, it is not a total.",
     };
   },
 
@@ -12084,7 +12138,10 @@ Object.assign(LIVE_BUILDERS, {
       chart: series,
       unit: "count" as const,
       caption: also(
-        `${days.length} delivering day${days.length === 1 ? "" : "s"} of ${M.windowDays} · ${dayShort(days[0]!)} to ${dayShort(days.at(-1)!)} — a day Meta reported no row is absent rather than drawn at zero`,
+        also(
+          `Ads ran on ${days.length}${days.length < M.windowDays ? ` of ${M.windowDays}` : ""} day${days.length === 1 && days.length >= M.windowDays ? "" : "s"}`,
+          `${dayShort(days[0]!)} to ${dayShort(days.at(-1)!)} · a day without a report is left out, not drawn as zero`,
+        ),
         anyLead ? `leads over ${M.attribution}` : "no lead action reported in this window",
       ),
     };
@@ -12102,7 +12159,7 @@ Object.assign(LIVE_BUILDERS, {
       unit: "usd" as const,
       caption: also(
         `${inCurrency(total, cur, total < 10 ? 2 : 0)} over ${S.days.length} days · ${dayShort(S.days[0]!.day)} to ${dayShort(S.days.at(-1)!.day)}`,
-        "Google's ESTIMATE — recent days are revised for some time and none of this is settled money",
+        "Google's estimate, recent days still change and none of it is paid out yet",
       ),
     };
   },
@@ -12127,7 +12184,7 @@ Object.assign(LIVE_BUILDERS, {
         s.impressions ? percent((100 * s.clicks) / s.impressions, 2) : DASH,
       ]),
       caption:
-        "estimated earnings per site, never added to Stripe's settled money — one is an ad network's estimate and the other is a bank settlement, and a total of the two would describe neither",
+        "Estimated earnings per site. Never added to Stripe's money, because that is settled and this is an estimate.",
     };
   },
 
@@ -12138,21 +12195,21 @@ Object.assign(LIVE_BUILDERS, {
       .sort((a, b) => b.month.localeCompare(a.month))
       .slice(0, 8)
       .map((m) => [
-        m.month,
+        monthShort(m.month),
         also(
           inCurrency(m.usd, cur, m.usd < 10 ? 2 : 0),
           m.complete
             ? m.rpm === null
               ? ""
               : `${inCurrency(m.rpm, cur)} RPM`
-            : "month to date — not a full month",
+            : "month so far",
         ),
       ]);
     /* THE FIGURE THAT ENTERS ANYTHING MONTHLY IS THE NEWEST COMPLETE MONTH.
        A month-to-date printed as a monthly figure halves it. */
     rows.push([
       "Newest complete month",
-      S.latestMonth ? `${S.latestMonth.month} · ${inCurrency(S.latestMonth.usd, cur, S.latestMonth.usd < 10 ? 2 : 0)}` : "none yet",
+      S.latestMonth ? `${monthShort(S.latestMonth.month)} · ${inCurrency(S.latestMonth.usd, cur, S.latestMonth.usd < 10 ? 2 : 0)}` : "none yet",
     ]);
     return { tag: "est.", rows };
   },
@@ -12418,7 +12475,7 @@ Object.assign(LIVE_BUILDERS, {
         tag: "measured",
         chart: [{ label: "CPU busy", points: guest }],
         unit: "percent" as const,
-        caption: `Percent of a sampled second in which the cores were not idle, read inside the guest every ${F?.cadenceMinutes ?? 30} min — ${sampleSpan(guest)} drawn. Waiting on a disk counts as idle, so a slow volume does not read as a busy CPU.`,
+        caption: `Share of a second in which the cores were busy, read inside the server every ${F?.cadenceMinutes ?? 30} min — ${sampleSpan(guest)} drawn. Waiting on a disk counts as idle.`,
       };
 
     /* THE HYPERVISOR IS THE FALLBACK AND RENAMES THE CARD. Hetzner's metrics
@@ -12433,7 +12490,7 @@ Object.assign(LIVE_BUILDERS, {
         tag: "measured",
         chart: [{ label: "CPU", points: hzLoad.cpu.points }],
         unit: "percent" as const,
-        caption: `Hetzner's HYPERVISOR view, not the guest's — this box has no in-guest CPU sample yet, and the probe only began taking one recently. ${hzLoad.cpuScaled ? `Scaled to the whole box over ${hzLoad.cores} cores.` : "Hetzner's raw per-core sum, which can exceed 100: the core count is unknown."} Mean ${percent(hzLoad.cpu.mean, 0)}, peak ${percent(hzLoad.cpu.peak, 0)}.`,
+        caption: `Seen by Hetzner from outside, because the server has sent no CPU reading of its own yet. ${hzLoad.cpuScaled ? `Scaled to the whole box over ${hzLoad.cores} cores.` : "Added up per core, so it can pass 100: the number of cores is unknown."} Mean ${percent(hzLoad.cpu.mean, 0)}, peak ${percent(hzLoad.cpu.peak, 0)}.`,
       };
 
     /* ONE READING IS A FIGURE, NOT A LINE. The in-guest sample began today, so
@@ -12470,7 +12527,7 @@ Object.assign(LIVE_BUILDERS, {
         ...(swap.length > 1 ? [{ label: "Swap used", points: swap }] : []),
       ],
       unit: "percent" as const,
-      caption: `Used is total minus AVAILABLE, so the page cache is not counted as memory anybody is short of. ${bytes(box.sample?.memory?.used ?? null)} of ${bytes(box.sample?.memoryTotal ?? null)} now, watch at ${L.memory.warn}% and act at ${L.memory.critical}% · ${sampleSpan(mem)} drawn${swap.length > 1 ? `, swap ${percent(box.sample?.swap?.percent ?? null, 0)} of ${bytes((box.sample?.swap?.used ?? 0) + (box.sample?.swap?.free ?? 0))}` : ", no swap on this box"}.`,
+      caption: `Used is total minus available, so the page cache is not counted. ${bytes(box.sample?.memory?.used ?? null)} of ${bytes(box.sample?.memoryTotal ?? null)} now, watch at ${L.memory.warn}% and act at ${L.memory.critical}% · ${sampleSpan(mem)} drawn${swap.length > 1 ? `, swap ${percent(box.sample?.swap?.percent ?? null, 0)} of ${bytes((box.sample?.swap?.used ?? 0) + (box.sample?.swap?.free ?? 0))}` : ", no swap on this box"}.`,
     };
   },
 
@@ -12488,7 +12545,7 @@ Object.assign(LIVE_BUILDERS, {
          reading that means the same thing on a Pi and on a sixteen-core box.
          100% is exactly saturated and the line goes above it rather than being
          clamped. */
-      caption: `The one-minute load average divided by ${cores ?? "the box's"} core${cores === 1 ? "" : "s"}: 100% is one runnable task per core, exactly saturated. Load counts tasks WAITING as well as running, so it climbs on a slow disk while the CPU sits idle — the CPU card is the other half of that sentence. Now ${box.sample?.load.one ?? DASH} / ${box.sample?.load.five ?? DASH} / ${box.sample?.load.fifteen ?? DASH} over 1, 5 and 15 minutes · ${sampleSpan(points)} drawn.`,
+      caption: `The one-minute load average divided by ${cores ?? "the box's"} core${cores === 1 ? "" : "s"}: 100% is one runnable task per core, exactly saturated. Load counts waiting tasks too, so it climbs on a slow disk while the CPU is idle. Now ${box.sample?.load.one ?? DASH} / ${box.sample?.load.five ?? DASH} / ${box.sample?.load.fifteen ?? DASH} over 1, 5 and 15 minutes · ${sampleSpan(points)} drawn.`,
     };
   },
 
@@ -12512,7 +12569,7 @@ Object.assign(LIVE_BUILDERS, {
          — and not used / size. ext4 reserves 5% for root and an APFS container
          shares free space between volumes, so used/size calls a 62%-full Mac
          2% full. */
-      caption: `Every filesystem the probe found, as df reports Capacity: used / (used + available), not used / size. ${extras.length ? `${extras.length} beside the root disk — ${extras.map((d) => d.mount).join(", ")}.` : "Only the root disk; nothing else is mounted."} Watch at ${L.disk.warn}%, act at ${L.disk.critical}%.`,
+      caption: `Every disk the probe found, as used out of used plus available. ${extras.length ? `${extras.length} beside the root disk — ${extras.map((d) => d.mount).join(", ")}.` : "Only the root disk; nothing else is mounted."} Watch at ${L.disk.warn}%, act at ${L.disk.critical}%.`,
     };
   },
 
@@ -12540,7 +12597,7 @@ Object.assign(LIVE_BUILDERS, {
         ["Disk read", three(hzLoad.diskRead)],
         ["Disk write", three(hzLoad.diskWrite)],
       ] as [string, string][],
-      caption: `Hetzner's hypervisor over ${HL?.hours ?? 24}h, ${count(hzLoad.samples)} samples. Its window is Hetzner's own and does not follow the picker. Rates, not totals — the /s is part of the unit.`,
+      caption: `Hetzner's hypervisor over ${HL?.hours ?? 24}h, ${count(hzLoad.samples)} samples. Its window is Hetzner's own and does not follow the picker. These are speeds, not totals.`,
     };
   },
 
@@ -12624,10 +12681,10 @@ Object.assign(LIVE_BUILDERS, {
       else if (cpu !== null && cpu >= L.cpu.warn) found.push([`${b.label} CPU is ${percent(cpu, 0)}`, "warn"]);
       const perCpu = b.sample?.loadPerCpu ?? null;
       if (perCpu !== null && perCpu > 1)
-        found.push([`${b.label} load is ${perCpu.toFixed(2)} per cpu — more runnable tasks than cores`, "warn"]);
+        found.push([`${b.label} load is ${perCpu.toFixed(2)} per cpu — more tasks than cores`, "warn"]);
       const swap = b.sample?.swap?.percent ?? null;
       if (swap !== null && swap >= L.disk.critical)
-        found.push([`${b.label} swap is ${percent(swap, 0)} — the box is paging`, "warn"]);
+        found.push([`${b.label} swap is ${percent(swap, 0)} — it is short of memory`, "warn"]);
     }
 
     const statuses = [...bad, ...found].slice(0, 12);
@@ -12697,7 +12754,7 @@ Object.assign(LIVE_BUILDERS, {
       /* RANKED ACROSS BOXES AND NEVER ADDED. Filesystems share pools — a Mac's
          root and its data volume report one container's free space twice — so
          there is no fleet disk total, and this is the card that replaces one. */
-      caption: `${shown.length} of ${all.length} filesystems, fullest first, across ${F?.boxes.length ?? 0} boxes. ${all.filter((r) => r.extra).length} are not a root disk. Sizes are never added: filesystems share pools, so a fleet disk total would count the same free space twice.`,
+      caption: `${shown.length} of ${all.length} filesystems, fullest first, across ${F?.boxes.length ?? 0} boxes. ${all.filter((r) => r.extra).length} are not a root disk. Sizes are not added up, because disks can share the same free space.`,
     };
   },
 
@@ -12760,14 +12817,17 @@ Object.assign(LIVE_BUILDERS, {
         label,
         value: list.length,
         text: String(list.length),
-        sub: list.map((b) => b.label).join(", "),
+        sub: list.length === 1 ? list[0]!.label : undefined,
       }));
+    /* Who is in a slice of several is a sentence under the ring: beside the
+       slice it was one line, and the line ended after the second name. */
+    const members = [...groups.entries()].filter(([, list]) => list.length > 1).map(([label, list]) => `${label}: ${list.map((b) => b.label).join(", ")}.`);
     return {
       tag: "measured",
       slices,
       center: { value: String(boxes.length), note: boxes.length === 1 ? "box" : "boxes" },
-      caption:
-        "Whose hardware each box is, joined on the address the probe logs in to. “Another provider” is every machine Hetzner did not sell and that is not on the local network — this dashboard has no vendor list to name them from, and a guess would be worse than the vaguer true answer.",
+      caption: [...members,
+        "Who each server is from, matched on its address. “Another provider” is a machine that is not from Hetzner and not on the local network."].join(" "),
     };
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
@@ -13146,7 +13206,7 @@ Object.assign(LIVE_BUILDERS, {
         `${count(rows.length)} venture${rows.length === 1 ? "" : "s"} from the ${monthName(P.month)} P&L, joined to its website traffic, the uptime probe and the screenshot run on each venture's own host; ${count(measured)} of them had traffic to report.`,
         "Money is the venture's own currency and is never added across rows. A dash is a " +
           "source that has nothing for this host — no measured website, no probe, no photograph " +
-          "yet — and never a zero. THE LAST COLUMN IS NOT A DEPLOY: nothing on this box " +
+          "yet — and never a zero. The last column is not a deploy: nothing on this box " +
           "records a deployment against a venture, so it is the date of the last front-page " +
           "picture, which is a weaker claim and a true one.",
       ),
@@ -13783,7 +13843,7 @@ Object.assign(LIVE_BUILDERS, {
       /* A FLOOR RATHER THAN A TOTAL whenever a product refused or published no
          count of its own: it is left out entirely rather than counted as zero,
          so the figure is the smallest the portfolio could be. */
-      tag: U.summary.complete === false ? "floor" : "measured",
+      tag: U.summary.complete === false ? "at least" : "measured",
       sub: also(
         `across ${count(U.summary.configured)} product${U.summary.configured === 1 ? "" : "s"}`,
         missing.length ? `${nameThem(missing, 2)} not counted` : "",
@@ -13803,7 +13863,7 @@ Object.assign(LIVE_BUILDERS, {
     const grid = dayGrid(U.window.days);
     const able = listedUsers(U);
     if (!able.length)
-      return { value: DASH, sub: "no product lists its users, so nothing here can date a signup — this is not a zero" };
+      return { value: DASH, sub: "no product lists its users, so no signup has a date. This is not a zero." };
     const n = able.reduce((sum, p) => sum + newInWindow(p, grid), 0);
     const absentOnes = U.products.filter((p) => p.shape !== "users");
     return {
@@ -13822,7 +13882,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!able.length)
       return {
         value: DASH,
-        sub: "no product publishes a lastSeenAt, so nobody can say who came back. That is silence, not zero.",
+        sub: "no product says when it last saw a user. This is not a zero.",
       };
     /* NAMED ONLY WHERE THE SILENCE IS ABOUT lastSeenAt. A product that lists
        its users and publishes no lastSeenAt has DECLINED this question; one
@@ -13870,7 +13930,7 @@ Object.assign(LIVE_BUILDERS, {
     const s = U.summary;
     const said = s.paid + s.free;
     if (!said)
-      return { value: DASH, sub: "no product publishes a paid flag, so there is no denominator — this is not 0%" };
+      return { value: DASH, sub: "no product says who pays. This is not 0%." };
     return {
       value: pct(s.paid / said),
       tag: "measured",
@@ -13903,7 +13963,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!U?.products.length) return null;
     const able = U.products.filter((p) => p.returned !== null);
     if (!able.length)
-      return { value: DASH, sub: "no product publishes a lastSeenAt, so nobody can say whether anyone came back" };
+      return { value: DASH, sub: "no product says when it last saw a user, so this is not known" };
     const grid = dayGrid(U.window.days);
     const joined = able.reduce((n, p) => n + newInWindow(p, grid), 0);
     if (!joined) return { value: DASH, sub: "nobody joined inside this window, so there is nobody to have come back" };
@@ -14144,9 +14204,9 @@ Object.assign(LIVE_BUILDERS, {
         {
           label: "Active",
           value: canSee.length ? count(canSee.reduce((n, p) => n + (p.active ?? 0), 0)) : DASH,
-          sub: canSee.length ? "seen in the window" : "no lastSeenAt published",
+          sub: canSee.length ? "in the window" : "last seen not sent",
         },
-        { label: "Paying", value: said ? count(paid) : DASH, sub: said ? `${pct(paid / said)} of those who said` : "not published" },
+        { label: "Paying", value: said ? count(paid) : DASH, sub: said ? `${pct(paid / said)} of known` : "not sent" },
       ],
       series: line.some((v) => v > 0) ? line : undefined,
       seriesAt: line.some((v) => v > 0) ? grid.map((d) => `${d}T00:00:00Z`) : undefined,
@@ -14179,7 +14239,7 @@ Object.assign(LIVE_BUILDERS, {
     */
     /* The closing row is the caption this kind has no field for — see
        WidgetCard: a `rows` card draws its rows and nothing else. */
-    rows.push(["each product's own words", "never added, to each other or to the figures above"]);
+    rows.push(["Each product's own words", "never added up"]);
     return { rows };
   },
 
@@ -14197,29 +14257,27 @@ Object.assign(LIVE_BUILDERS, {
       "the contract publishes one lastSeenAt per person" tells them why there
       will never be one.
     */
-    return {
-      rows: [
-        ["Daily active users", "not collected — lastSeenAt is a level, and nothing records that somebody was here on a Tuesday"],
-        ["A retention curve", "not collected — one lastSeenAt per person means week two and week three are the same field"],
-        ["Sessions, or time in product", "not in the contract at all — that is the analytics area's question, about visitors rather than accounts"],
+    return asSentences([
+        ["Daily active users", "Not collected. A product sends only when it last saw a person, not every day that person came."],
+        ["A retention curve", "Not collected. One last-seen date per person cannot tell week two from week three."],
+        ["Sessions, or time in product", "Not part of what a product sends. See Analytics, which counts visitors and not accounts."],
         [
           "Anyone's email address",
-          "declined — stored as a salted hash and a domain, and no route here takes or returns one",
+          "Never kept. Only a salted hash and the domain are stored.",
         ],
         [
           "Signups from a counts-only product",
           countsOnly.length
-            ? `${nameThem(countsOnly)} — a total and no rows, so no window can ever account for its users`
+            ? `${nameThem(countsOnly)} — sends a total and no list, so its signups have no dates`
             : "none connected today",
         ],
         [
           "Who came back, per product",
           silent.length
-            ? `${nameThem(silent)} list their users and publish no lastSeenAt`
-            : "every product that lists its users publishes lastSeenAt",
+            ? `${nameThem(silent)} list their users but not when they were last seen`
+            : "Every product that lists its users also says when they were last seen.",
         ],
-      ],
-    };
+    ]);
   },
 } satisfies Record<string, (d: LiveInputs) => Partial<Widget> | null>);
 
@@ -14351,7 +14409,7 @@ Object.assign(LIVE_BUILDERS, {
       return {
         table: [],
         caption:
-          "No crash or ANR RATE was measured. That is not a rate of zero — the readiness card says which report said what.",
+          "No crash or ANR rate was measured. That is not a rate of zero, the readiness card says what each report said.",
       };
     const table = s.rates.map((r) => [
       `${r.app} · ${r.store}`,
@@ -14375,7 +14433,7 @@ Object.assign(LIVE_BUILDERS, {
     const s = MH?.stability;
     if (!s) return null;
     if (!s.counts.length)
-      return { table: [], caption: "No crash COUNT report answered in this window." };
+      return { table: [], caption: "No crash count report answered in this window." };
     const table = s.counts.map((c) => {
       const worst = [...c.byVersion].sort((a, b) => b.amount - a.amount)[0];
       return [
@@ -15063,7 +15121,11 @@ Object.assign(LIVE_BUILDERS, {
     const c = churnRow(d.stripe, churnDays(d.window));
     return p && c ? {...p, currency:c.currency, caption:"New recurring revenue minus churned recurring revenue. Annual subscriptions are counted as a twelfth per month."} : null;
   },
-  "brief.expenses": (d: LiveInputs) => briefBase("finance.groups",d),
+  "brief.expenses": (d: LiveInputs) => {
+    /* The Overview names a group once and lets the amount say the currency. */
+    const p = briefBase("finance.groups",d);
+    return p?.slices ? {...p, slices:p.slices.map(x=>({...x,label:x.label.replace(/, [A-Z]{3}$/,"")}))} : p;
+  },
   "brief.traffic": (d: LiveInputs) => {
     const all = d.umami?.websites ?? [];
     const sites = all.filter(w => w.window?.visitors != null && w.window?.pageviews != null);
@@ -15277,7 +15339,9 @@ Object.assign(LIVE_BUILDERS, {
         app: a,
       })),
       rankedMax: 5,
-      caption: `${count(A.apps.length - rated.length)} apps have no ratings yet`,
+      caption: A.apps.length > rated.length
+        ? `${count(A.apps.length - rated.length)} app${A.apps.length - rated.length === 1 ? " has" : "s have"} no ratings yet`
+        : "Every app has a rating",
     };
   },
 
@@ -15308,7 +15372,7 @@ Object.assign(LIVE_BUILDERS, {
     if (!rows.length) return null;
     const whole = rows.reduce((n, [, v]) => n + v, 0);
     return {
-      ranked: rows.slice(0, 10).map(([code, n]) => ({ label: countryName(code), value: n, text: count(n), sub: pct(n / whole, { digits: 0 }) })),
+      ranked: rows.slice(0, 10).map(([code, n]) => ({ label: code === "OTHER" ? "Other" : countryName(code), value: n, text: count(n), sub: pct(n / whole, { digits: 0 }) })),
       caption: "App Store downloads by storefront, plus Play installs where Google's country export has them",
     };
   },

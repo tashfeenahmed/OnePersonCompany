@@ -245,23 +245,23 @@ const HHMM = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 /** "14:30", in the browser's clock. */
 export const clockLabel = (d: Date): string => HHMM.format(d);
 
-/** "09:00 – 10:30", or the honest word for something with no clock. */
+/** "09:00 to 10:30", or the honest word for something with no clock. */
 export function rangeLabel(e: CalendarEvent): string {
   if (e.allDay) {
     const days = eventDays(e).length;
-    return days > 1 ? `all day · ${days} days` : "all day";
+    return days > 1 ? `all day, ${days} days` : "all day";
   }
   const start = eventStart(e);
-  if (!start) return "—";
+  if (!start) return "-";
   const end = eventEnd(e);
-  return end ? `${clockLabel(start)} – ${clockLabel(end)}` : clockLabel(start);
+  return end ? `${clockLabel(start)} to ${clockLabel(end)}` : clockLabel(start);
 }
 
 /** How long it runs. Never a number of hours for an all-day event: there is
  *  no honest one, which is the server's rule too. */
 export function lengthLabel(e: CalendarEvent): string {
   if (e.allDay) return "all day";
-  if (e.minutes === null) return "—";
+  if (e.minutes === null) return "-";
   if (e.minutes < 60) return `${e.minutes}m`;
   const h = Math.floor(e.minutes / 60);
   const m = e.minutes % 60;
@@ -290,7 +290,7 @@ export const MONTHS = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ] as const;
 
-/** "8 – 14 Sep 2026", collapsing whatever the two ends share. */
+/** "8 to 14 Sep 2026", collapsing whatever the two ends share. */
 export function weekHeading(monday: Date): string {
   const sunday = addDays(monday, 6);
   const month = (d: Date) => MONTHS[d.getMonth()]!;
@@ -298,7 +298,7 @@ export function weekHeading(monday: Date): string {
   const sameYear = monday.getFullYear() === sunday.getFullYear();
   const left = sameMonth && sameYear ? `${monday.getDate()}` : `${monday.getDate()} ${month(monday)}`;
   const leftYear = sameYear ? "" : ` ${monday.getFullYear()}`;
-  return `${left}${leftYear} – ${sunday.getDate()} ${month(sunday)} ${sunday.getFullYear()}`;
+  return `${left}${leftYear} to ${sunday.getDate()} ${month(sunday)} ${sunday.getFullYear()}`;
 }
 
 /**
@@ -338,14 +338,17 @@ export const eventKey = (e: CalendarEvent): string => `${e.calendarId}:${e.event
  * chip falls back to the app's own tokens; the collector already refuses one,
  * and this is the second gate because the value ends up in a `style`.
  */
-export function tint(color: string | null, dark: boolean): string | undefined {
+export function tint(color: string | null, dark: boolean, faint = false): string | undefined {
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return undefined;
-  /* A third on the dark theme and a fifth on the light: enough for a block
-     to read as its calendar at a glance, still under the text. */
-  return `${color}${dark ? "55" : "36"}`;
+  /* A third on the dark theme and a quarter on the light: enough for a block
+     to read as its calendar at a glance, still under the text. `faint` is for
+     what is over, which steps back by losing colour and not by fading its
+     words. */
+  if (faint) return `${color}${dark ? "26" : "1c"}`;
+  return `${color}${dark ? "55" : "40"}`;
 }
 
-/** The same colour at full strength, for a 6px rule or a legend dot. */
+/** The same colour at full strength, for a dot. */
 export const dot = (color: string | null): string | undefined =>
   color && /^#[0-9a-f]{6}$/i.test(color) ? color : undefined;
 
@@ -429,7 +432,7 @@ export function relativeDay(d: Date, today: Date): string {
   return dayHeading(d);
 }
 
-/** "Today, 14:00 – 15:00 (1 hr)", "All day, Thursday 1 October", or a span
+/** "Today, 14:00 to 15:00 (1 hr)", "All day, Thursday 1 October", or a span
  *  of days for a multi-day entry. The whole of an event's time in words. */
 export function whenLabel(e: CalendarEvent, today: Date): string {
   const start = eventStart(e);
@@ -438,14 +441,14 @@ export function whenLabel(e: CalendarEvent, today: Date): string {
     const days = eventDays(e);
     if (days.length <= 1) return `All day, ${relativeDay(start, today)}`;
     const last = addDays(start, days.length - 1);
-    return `All day, ${relativeDay(start, today)} – ${relativeDay(last, today)} (${days.length} days)`;
+    return `All day, ${relativeDay(start, today)} to ${relativeDay(last, today)} (${days.length} days)`;
   }
   const end = eventEnd(e);
   const mins = end ? Math.round((end.getTime() - start.getTime()) / 60_000) : null;
   const endText = end
     ? sameDay(start, end)
-      ? ` – ${clockLabel(end)}`
-      : ` – ${relativeDay(end, today)} ${clockLabel(end)}`
+      ? ` to ${clockLabel(end)}`
+      : ` to ${relativeDay(end, today)} ${clockLabel(end)}`
     : "";
   return `${relativeDay(start, today)}, ${clockLabel(start)}${endText}${mins && mins > 0 ? ` (${durationLabel(mins)})` : ""}`;
 }
@@ -463,7 +466,7 @@ export function nowStatus(
   if (start.getTime() > t) return { kind: "upcoming", text: `Starts ${untilText(start, now)}` };
   if (end && end.getTime() > t) {
     const left = Math.max(1, Math.round((end.getTime() - t) / 60_000));
-    return { kind: "now", text: `Happening now · ends in ${durationLabel(left)}` };
+    return { kind: "now", text: `Happening now, ends in ${durationLabel(left)}` };
   }
   return { kind: "past", text: "Finished" };
 }

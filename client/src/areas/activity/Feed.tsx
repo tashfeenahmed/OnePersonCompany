@@ -1,11 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bars } from "@/components/charts";
-import { cn } from "@/lib/utils";
-import { ago, count, day } from "@/lib/format";
+import { Loading } from "@/components/ui/state";
+import { DayBars, Figure, FilterChip } from "@/components/DataPage";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel } from "@/components/Panel";
+import { ago, clock, count, day } from "@/lib/format";
 import { activityApi, type ActivityEvent } from "@/lib/api/activity";
+import { plain } from "@/lib/plain";
+import { eventTitle, readable } from "@/lib/readable";
+import { cn } from "@/lib/utils";
 
 /**
  * THE FEED.
@@ -14,7 +20,7 @@ import { activityApi, type ActivityEvent } from "@/lib/api/activity";
  * timestamp was DERIVED from a daily row must never be drawn as if somebody had
  * observed a clock time. Stripe's charge and ledger tables are one row per UTC
  * day, so a refund's time is the start of its day and nothing more — those rows
- * print the date and the word "day" where the exact ones print a time. Drawing
+ * say "all day" where the exact ones print a time. Drawing
  * "00:00" would be the dashboard inventing a moment, which is the one thing the
  * feed exists to avoid.
  *
@@ -41,22 +47,72 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 /** Colour is reserved for something being judged, the same rule the charts
- *  keep. Only the three kinds that are money going the wrong way get a hue. */
-const KIND_TONE: Record<string, string> = {
-  payment_failed: "text-amber-500",
-  refund: "text-amber-500",
-  dispute: "text-destructive",
-  alert: "text-destructive",
+ *  keep. Only the kinds that are something going the wrong way get a tone. */
+const KIND_TONE: Record<string, "warn" | "destructive"> = {
+  payment_failed: "warn",
+  refund: "warn",
+  dispute: "destructive",
+  alert: "destructive",
 };
 
-function when(e: ActivityEvent): string {
-  const at = new Date(e.ts);
-  const d = day(at);
-  /* THE WHOLE POINT. An exact event gets a clock; a day-resolution one gets the
-     date and the word, because there is no clock to print. */
-  return e.exact
-    ? `${d} ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-    : `${d} · day`;
+/** One event reads in the singular: a row is one signup, a filter is many. */
+const ONE: Record<string, string> = {
+  infrastructure: "Infrastructure", signup: "Signup", charge: "Payment", payment_failed: "Decline", refund: "Refund",
+  dispute: "Dispute", run: "Run", card: "Card done", push: "Push", alert: "Alert",
+};
+
+const names = (kinds: string[]) => kinds.map((k) => (KIND_LABEL[k] ?? k).toLowerCase()).join(", ");
+
+/** The day an event belongs under. An exact one is filed by the reader's own
+ *  clock; a day-resolution one by the day its source named, which is UTC. */
+function dayKey(e: ActivityEvent): string {
+  if (!e.exact) return e.ts.slice(0, 10);
+  const d = new Date(e.ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function dayName(key: string): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const at = new Date(y!, m! - 1, d!);
+  const today = new Date();
+  const back = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() - at.getTime()) / 86_400_000);
+  return back === 0 ? "Today" : back === 1 ? "Yesterday" : day(key, { long: true });
+}
+
+function EventRow({ e }: { e: ActivityEvent }) {
+  const tone = KIND_TONE[e.kind];
+  const label = ONE[e.kind] ?? e.kind;
+  /* A card's title is the owner's own words and is not touched. */
+  const title = e.kind === "card" ? e.title : eventTitle(plain(e.title));
+  const mark = tone ? <Badge variant={tone}>{label}</Badge> : label;
+  const note = typeof e.detail.note === "string" ? e.detail.note : null;
+  return (
+    <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-baseline gap-x-3 py-1.5 sm:grid-cols-[4rem_minmax(0,1fr)_auto]">
+      {/* THE WHOLE POINT. An exact event gets a clock; a day-resolution one
+          does not, because there is no clock to print. */}
+      <span className="type-small text-muted-foreground tabular-nums"
+        title={e.exact ? "The source gave this time." : "The source gives a day, not a time. Nobody saw a time for this."}>
+        {e.exact ? clock(e.ts) : "all day"}
+      </span>
+      <div className="min-w-0">
+        <p className="type-body break-words sm:mr-2 sm:inline">{title}</p>
+        {/* What kind it is stands at the end of a wide row, and under the
+            sentence on a phone. */}
+        <span className={cn("type-small text-muted-foreground inline-flex min-w-0 items-center gap-x-2", !e.product && !note && "sm:hidden")}>
+          <span className="sm:hidden">{mark}</span>
+          {e.product && !title.includes(e.product) && <span className="min-w-0 truncate">{e.product}</span>}
+          {note && <InfoHint label="About this event" className="-my-1 -ml-1"><p>{plain(readable(note))}</p></InfoHint>}
+        </span>
+        {e.kind === "payment_failed" && typeof e.detail.blocked === "number" && (
+          <p className="type-small text-muted-foreground flex items-center gap-0.5">
+            {e.detail.blocked} more blocked by Radar
+            <InfoHint label="About the blocked cards" className="-my-1"><p>These are card tests that Radar stopped before a bank saw them. They are not counted with the declines.</p></InfoHint>
+          </p>
+        )}
+      </div>
+      <span className="type-small text-muted-foreground max-sm:hidden">{mark}</span>
+    </li>
+  );
 }
 
 export function Feed({ days, onlyKind }: { days: number; onlyKind?: string }) {
@@ -67,6 +123,15 @@ export function Feed({ days, onlyKind }: { days: number; onlyKind?: string }) {
     [days, onlyKind, kinds.join(",")],
   );
   const all = useApi(() => activityApi.activity({ days, kind: onlyKind, limit: 1 }), [days, onlyKind]);
+
+  const groups = useMemo(() => {
+    const by = new Map<string, ActivityEvent[]>();
+    for (const e of report.data?.events ?? []) {
+      const key = dayKey(e);
+      by.set(key, [...(by.get(key) ?? []), e]);
+    }
+    return [...by.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }, [report.data]);
 
   async function refresh() {
     setRefreshing(true);
@@ -79,10 +144,8 @@ export function Feed({ days, onlyKind }: { days: number; onlyKind?: string }) {
     }
   }
 
-  if (report.error)
-    return <p className="text-muted-foreground text-[14px]">The API is not answering: {report.error}</p>;
-  if (!report.data || !all.data)
-    return <p className="text-muted-foreground text-[14px]">Reading the feed…</p>;
+  if (report.error) return <p className="type-body text-muted-foreground">The API is not answering: {report.error}</p>;
+  if (!report.data || !all.data) return <Loading what="the activity" />;
 
   const d = report.data;
   /* The chips are built from the UNFILTERED window, so choosing "refunds" does
@@ -91,142 +154,78 @@ export function Feed({ days, onlyKind }: { days: number; onlyKind?: string }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {available.map((k) => {
-          const on = kinds.includes(k.kind);
-          return (
-            <button
-              key={k.kind}
-              type="button"
-              onClick={() =>
-                setKinds((was) => (on ? was.filter((x) => x !== k.kind) : [...was, k.kind]))
-              }
-              className={cn(
-                "hover:bg-accent rounded-lg border px-2.5 py-1 text-[13px]",
-                on && "bg-accent border-foreground/25 font-medium",
-              )}
-            >
-              {KIND_LABEL[k.kind] ?? k.kind}
-              <span className="text-muted-foreground ml-1.5 text-[12px] tabular-nums">{k.n}</span>
-            </button>
-          );
-        })}
-        {!!kinds.length && (
-          <button
-            type="button"
-            onClick={() => setKinds([])}
-            className="text-muted-foreground hover:text-foreground text-[13px] underline underline-offset-2"
-          >
-            clear
-          </button>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          onClick={() => void refresh()}
-          disabled={refreshing}
-        >
-          <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} strokeWidth={1.8} />
-          {refreshing ? "Deriving…" : "Derive now"}
-        </Button>
-      </div>
-
-      <div className="bg-card mb-4 rounded-[14px] px-4.5 py-3.5">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[20px] font-normal tracking-[-0.03em] tabular-nums">
-            {count(d.counts.matching)}
-          </span>
-          <span className="text-muted-foreground text-[12.5px]">
-            event{d.counts.matching === 1 ? "" : "s"} in {d.window.days} days
-          </span>
-          <span className="text-muted-foreground ml-auto text-[12.5px]">
-            last derived {ago(d.coverage.lastPassAt)}
-          </span>
+      {!onlyKind && available.length > 0 && (
+        <div role="group" aria-label="Kinds of event" className="flex flex-wrap items-center gap-1.5">
+          {available.map((k) => {
+            const on = kinds.includes(k.kind);
+            return (
+              <FilterChip key={k.kind} on={on} count={k.n}
+                onClick={() => setKinds((was) => (on ? was.filter((x) => x !== k.kind) : [...was, k.kind]))}>
+                {KIND_LABEL[k.kind] ?? k.kind}
+              </FilterChip>
+            );
+          })}
+          {!!kinds.length && <Button variant="ghost" size="sm" onClick={() => setKinds([])}>Clear</Button>}
         </div>
-        <Bars
-          values={d.counts.byDay.map((b) => b.n)}
-          barLabels={d.counts.byDay.map(
-            (b) =>
-              `${b.day} — ${b.n} event${b.n === 1 ? "" : "s"}${
-                Object.keys(b.kinds).length
-                  ? `: ${Object.entries(b.kinds)
-                      .map(([k, n]) => `${n} ${(KIND_LABEL[k] ?? k).toLowerCase()}`)
-                      .join(", ")}`
-                  : ""
-              }`,
-          )}
-          labels={`Events per day. Counts of events, never of money — four refunds is four whether they were four dollars or four thousand.`}
+      )}
+
+      <Panel>
+        <div className="mb-3 flex items-start gap-3">
+          <Figure small value={count(d.counts.matching)} infoLabel="About these events" info={<>
+            <p>The chart counts events and never money. Four refunds are four, for any amount.</p>
+            <p>{plain(readable(d.coverage.note))}</p>
+            <p>With an exact time: {names(d.coverage.exactKinds)}. With a day only: {names(d.coverage.dayResolutionKinds)}.</p>
+            <p>The first update only reaches back {d.coverage.derivesBackDays} days.</p>
+          </>}>
+            event{d.counts.matching === 1 ? "" : "s"} in {d.window.days} days
+          </Figure>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="type-small text-muted-foreground max-sm:hidden">{d.coverage.lastPassAt ? `Updated ${ago(d.coverage.lastPassAt)}` : "Never updated"}</span>
+            <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={refreshing}
+              title={`Read the connected services again and add any new event. Last updated ${ago(d.coverage.lastPassAt)}.`}>
+              <RefreshCw className={cn("size-3.5", refreshing && "animate-spin motion-reduce:animate-none")} strokeWidth={1.8} />
+              {refreshing ? "Updating…" : "Update now"}
+            </Button>
+          </div>
+        </div>
+        <DayBars
+          label="Events per day"
+          days={d.counts.byDay.map((b) => ({
+            day: b.day,
+            n: b.n,
+            text: `${day(b.day)}: ${b.n} event${b.n === 1 ? "" : "s"}${
+              Object.keys(b.kinds).length
+                ? ` (${Object.entries(b.kinds).map(([k, n]) => `${n} ${(KIND_LABEL[k] ?? k).toLowerCase()}`).join(", ")})`
+                : ""
+            }`,
+          }))}
         />
-      </div>
+      </Panel>
 
       {!d.events.length && (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground max-w-[68ch]">
           {d.coverage.lastPassAt
-            ? "Nothing happened in this window that any of the six sources can date. That is an answer, not a gap."
-            : "The derivation has not run yet. Press “Derive now”, or wait for the next collection."}
+            ? "Nothing happened in this window that the connected services can date."
+            : "No update has run yet. Press “Update now”, or wait for the next collection."}
         </p>
       )}
 
       {!!d.events.length && (
-        <div className="overflow-hidden rounded-[14px] bg-card">
-          {d.events.map((e, i) => (
-            <div
-              key={e.key}
-              className={cn("flex gap-3 px-3.5 py-2.5", i > 0 && "border-line-soft border-t")}
-            >
-              <span
-                className={cn(
-                  "text-muted-foreground w-[92px] shrink-0 pt-px text-[12.5px] tabular-nums",
-                  !e.exact && "italic",
-                )}
-                title={
-                  e.exact
-                    ? "The source published this moment."
-                    : "The source publishes a UTC day, not a moment. This is the start of that day and nobody observed a time."
-                }
-              >
-                {when(e)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className={cn("text-[14px]", KIND_TONE[e.kind])}>{e.title}</span>
-                  {e.product && (
-                    <span className="text-muted-foreground truncate font-mono text-[12px]">
-                      {e.product}
-                    </span>
-                  )}
-                  <span className="text-muted-foreground ml-auto shrink-0 text-[12px]">
-                    {KIND_LABEL[e.kind] ?? e.kind}
-                  </span>
-                </div>
-                {typeof e.detail.note === "string" && (
-                  <p className="text-muted-foreground mt-0.5 text-[12.5px]">{e.detail.note}</p>
-                )}
-                {e.kind === "payment_failed" && typeof e.detail.blocked === "number" && (
-                  <p className="text-muted-foreground mt-0.5 text-[12.5px]">
-                    {e.detail.blocked} more were blocked by Radar and are not counted with these —
-                    card testing stopped before a bank saw it.
-                  </p>
-                )}
-              </div>
-            </div>
+        <Panel className="space-y-4">
+          {groups.map(([key, events]) => (
+            <section key={key} aria-label={dayName(key)}>
+              <h2 className="type-card mb-1 flex items-baseline gap-2">{dayName(key)}<span className="type-small text-muted-foreground font-normal">{events.length}</span></h2>
+              <ul>{events.map((e) => <EventRow key={e.key} e={e} />)}</ul>
+            </section>
           ))}
-        </div>
+        </Panel>
       )}
 
       {d.counts.truncated && (
-        <p className="text-muted-foreground mt-2.5 text-[12.5px]">
-          Showing the newest {d.counts.returned} of {d.counts.matching}. The chart above is over the
-          whole window regardless.
+        <p className="type-small text-muted-foreground">
+          This list shows the newest {d.counts.returned} of {count(d.counts.matching)} events. The chart counts all of them.
         </p>
       )}
-
-      <p className="text-muted-foreground mt-2.5 text-[12.5px] leading-relaxed">
-        {d.coverage.note} Exact: {d.coverage.exactKinds.join(", ")}. Day resolution:{" "}
-        {d.coverage.dayResolutionKinds.join(", ")}. A first derivation only reaches back{" "}
-        {d.coverage.derivesBackDays} days.
-      </p>
     </>
   );
 }

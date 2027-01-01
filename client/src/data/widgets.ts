@@ -2931,13 +2931,13 @@ export const WIDGETS: Record<string, Widget> = {
     src: "openrouter",
     name: "Apps' LLM usage",
     kind: "heading",
-    sub: "What the products spend through OpenRouter and the provider bills — every key is an app.",
+    sub: "What the products spend through OpenRouter and the provider bills. Every key is an app.",
   },
   "llm.headingOpc": {
     src: "llm",
     name: "One Person Company's own LLM usage",
     kind: "heading",
-    sub: "The chief of staff and the sub-agents on this box, from its own ledgers — FreeLLMAPI and the local model included.",
+    sub: "The chief of staff and the sub-agents on this box, from its own ledgers: FreeLLMAPI and the local model included.",
   },
   "llm.today": {
     src: "llm",
@@ -4152,7 +4152,7 @@ export const WIDGETS: Record<string, Widget> = {
   },
   "gsc.strikingRanked": {
     src: "gsc",
-    name: "Page-two opportunities · 5–20",
+    name: "Page-two opportunities · 5 to 20",
     kind: "ranked",
     live: { gsc: true },
   },
@@ -4330,7 +4330,7 @@ export const WIDGETS: Record<string, Widget> = {
   },
   "gsc.projectStriking": {
     src: "gsc",
-    name: "Page-two opportunities · 5–20",
+    name: "Page-two opportunities · 5 to 20",
     kind: "ranked",
     perProject: true,
     live: { gsc: true },
@@ -4551,7 +4551,7 @@ export const WIDGETS: Record<string, Widget> = {
      product's own icon, the videos themselves as thumbnails. One short line
      under each figure. Followers and views are never added across networks.
      ====================================================================== */
-  "social.headAudience": { src: "social", name: "Audience", kind: "heading", sub: "Followers and views per network — never added across networks." },
+  "social.headAudience": { src: "social", name: "Audience", kind: "heading", sub: "Followers and views per network, never added across networks." },
   "social.headTiktok": { src: "tiktok", name: "TikTok", kind: "heading", sub: "Every public video on the watched accounts, read four times a day." },
   "social.headTrends": { src: "tiktok", name: "Trending on TikTok", kind: "heading", sub: "What people search around your products, and what TikTok is featuring." },
   "social.headPosts": { src: "social", name: "Posts and publishing", kind: "heading", sub: "What went out on Facebook, Instagram and Bluesky, and what is queued." },
@@ -6013,7 +6013,7 @@ const HAND_PRESETS: DashboardPreset[] = [
   {
     id: "boxes",
     label: "Boxes & uptime",
-    note: "memory, disks and load from inside the guest — and what is answering",
+    note: "memory, disks and load from inside the guest, and what is answering",
     widgets: [
       "uptime.up",
       "uptime.tls",

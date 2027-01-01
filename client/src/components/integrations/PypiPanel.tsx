@@ -3,6 +3,7 @@ import { useApi } from "@/hooks/useApi";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
+import { plain } from "@/lib/plain";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
@@ -47,7 +48,7 @@ export function PypiPanel({ onCollected }: { onCollected?: () => void }) {
     return (
       <PanelEmpty>
         No packages are set, so there is nothing to ask pypistats about. Add
-        them in Settings above — the list is the whole configuration this
+        them in Settings above. The list is the whole configuration this
         integration has.
       </PanelEmpty>
     );
@@ -80,30 +81,28 @@ export function PypiPanel({ onCollected }: { onCollected?: () => void }) {
         {d.packages.map((p, i) => (
           <Row key={p.package} first={i === 0}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="font-mono text-[14px] font-medium">{p.package}</span>
+              <span className="type-card">{p.package}</span>
               {p.version && (
-                <Badge variant="secondary" className="font-mono font-normal">
-                  {p.version}
-                </Badge>
+                <Badge variant="muted">{p.version}</Badge>
               )}
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
+              <span className="text-muted-foreground ml-auto type-meta">
                 read {ago(p.lastOkAt)}
               </span>
             </div>
             {p.summary && (
-              <p className="text-muted-foreground mt-0.5 truncate text-[13px]">
+              <p className="text-muted-foreground mt-0.5 truncate type-small">
                 {p.summary}
               </p>
             )}
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
               <span>{count(p.last30)} in 30 days</span>
               <span className="text-muted-foreground">
                 {count(p.lastCompleteWeek?.downloads ?? null)} last complete week
               </span>
               {p.currentWeek && (
                 <span className="text-muted-foreground">
-                  {count(p.currentWeek.downloads)} this week so far — partial, not
-                  comparable
+                  {count(p.currentWeek.downloads)} this week so far (partial, not
+                  comparable)
                 </span>
               )}
               <span className="text-muted-foreground">
@@ -111,7 +110,7 @@ export function PypiPanel({ onCollected }: { onCollected?: () => void }) {
               </span>
             </div>
             {p.lastError && (
-              <p className="text-destructive mt-1 text-[12.5px]">{p.lastError}</p>
+              <p className="text-bad-ink mt-1 type-meta">{plain(p.lastError)}</p>
             )}
             <EntityLinks
               map={map.data}

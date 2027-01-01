@@ -3,10 +3,13 @@ import { useApi } from "@/hooks/useApi";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel } from "@/components/Panel";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
-import { Note, PanelEmpty, PanelSection, Row, Rows, Suggest, Tiles } from "./Panel";
+import { Note, PanelEmpty, PanelSection, Suggest, Tiles } from "./Panel";
 
 /**
  * WHO LINKS HERE — ACCORDING TO WHOM.
@@ -95,7 +98,7 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
     return (
       <PanelEmpty>
         No sites are set, so nothing is being asked about. Add them in Settings
-        above — every source here is free and keyless, so a list is the whole
+        above. Every source here is free and needs no key, so a list is the whole
         configuration.
       </PanelEmpty>
     );
@@ -116,24 +119,26 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
         ]}
       />
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         {d.hosts.map((h) => (
-          <div key={h.host} className="rounded-[14px] bg-card p-3.5">
+          <Panel as="div" key={h.host}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-[14px] font-medium">{h.host}</span>
+              <h3 className="type-card">{h.host}</h3>
+              <InfoHint label={`About the figures for ${h.host}`} className="-ml-1.5 self-center">
+                <p className="first-letter:uppercase">{plain(h.referringDomains.note)}</p>
+              </InfoHint>
               {!h.collected && (
-                <Badge variant="secondary">not collected yet</Badge>
+                <Badge variant="muted">Not collected yet</Badge>
               )}
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
+              <span className="text-muted-foreground ml-auto type-meta">
                 {h.links.length} link{h.links.length === 1 ? "" : "s"} held ·{" "}
                 {ago(h.seenAt)}
               </span>
             </div>
 
-            <div className="mt-2.5">
-            <Rows>
-              {h.sources.map((src, i) => (
-                <Row key={src.source} first={i === 0}>
+            <div className="mt-3 flex flex-col gap-4">
+              {h.sources.map((src) => (
+                <div key={src.source}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={cn(
@@ -142,9 +147,10 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
                           ? "bg-ok"
                           : src.ok === false
                             ? "bg-destructive"
-                            : "bg-border",
+                            : "bg-muted-foreground/50",
                       )}
-                      title={
+                      role="img"
+                      aria-label={
                         src.ok === true
                           ? "answered"
                           : src.ok === false
@@ -152,15 +158,13 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
                             : "never asked"
                       }
                     />
-                    <span className="text-[13.5px] font-medium">{src.label}</span>
-                    <Badge variant="secondary" className="font-normal">
-                      confidence {src.confidence}
-                    </Badge>
-                    <span className="text-muted-foreground ml-auto text-[12.5px]">
+                    <span className="type-small font-medium">{src.label}</span>
+                    <span className="type-meta text-muted-foreground">confidence {src.confidence}</span>
+                    <span className="text-muted-foreground ml-auto type-meta">
                       {src.ok === null ? "never asked" : ago(src.seenAt)}
                     </span>
                   </div>
-                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
                     <span>referring domains {count(src.referringDomains)}</span>
                     <span>inbound links {count(src.backlinks)}</span>
                     <span>linked pages {count(src.linkedPages)}</span>
@@ -176,19 +180,16 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
                   {(src.note || src.error) && (
                     <p
                       className={cn(
-                        "mt-1 text-[12.5px]",
-                        src.error ? "text-destructive" : "text-muted-foreground",
+                        "mt-1 type-meta",
+                        src.error ? "text-bad-ink" : "text-muted-foreground",
                       )}
                     >
-                      {src.error ?? src.note}
+                      {plain(src.error ?? src.note ?? "")}
                     </p>
                   )}
-                </Row>
+                </div>
               ))}
-            </Rows>
             </div>
-
-            <Note>{h.referringDomains.note}</Note>
 
             <EntityLinks
               map={map.data}
@@ -197,7 +198,7 @@ export function BacklinksPanel({ onCollected }: { onCollected?: () => void }) {
               label={h.host}
               onLinked={() => map.reload()}
             />
-          </div>
+          </Panel>
         ))}
       </div>
 

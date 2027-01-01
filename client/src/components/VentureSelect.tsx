@@ -17,29 +17,40 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StagePill, VentureMark } from "@/components/VentureChrome";
 import { cn } from "@/lib/utils";
-import type { Venture } from "@/lib/store";
+import type { VentureStage } from "@/lib/api";
+
+/** As much of a venture as the menu draws. The board knows some ventures only
+ *  by name and colour. */
+type Choice = { id: string; name: string; color: string; stage?: VentureStage; /** Shown after the name in the menu. */ hint?: string; brand?: { favicon: string | null } };
 
 export function VentureSelect({
   ventures,
   value,
   onChange,
   none = null,
+  label,
   className,
+  align = "start",
 }: {
-  ventures: Venture[];
+  ventures: Choice[];
   /** The chosen venture's id, or null for none. */
   value: string | null;
   onChange: (id: string | null) => void;
   /** The label of a "no venture" row, or null when one is required. */
   none?: string | null;
+  /** Given when the menu is a FILTER: read out as its name, and the stage is
+   *  left off the button, where it would be a second label beside the first. */
+  label?: string;
   className?: string;
+  align?: "start" | "end";
 }) {
   const chosen = ventures.find((v) => v.id === value) ?? null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        aria-label={label && `${label}: ${chosen?.name ?? none ?? ""}`}
         className={cn(
-          "hover:border-line-strong flex h-9 max-w-full items-center gap-2 rounded-[12px] border px-2.5 text-left text-[13.5px] transition-colors",
+          "bg-control hover:bg-control-hover focus-visible:ring-ring type-small flex h-8 max-w-full items-center gap-2 rounded-lg px-2.5 text-left outline-none focus-visible:ring-2",
           className,
         )}
       >
@@ -49,13 +60,13 @@ export function VentureSelect({
           <FolderClosed className="text-muted-foreground size-3.5" strokeWidth={1.6} />
         )}
         <span className="min-w-0 truncate">{chosen?.name ?? none ?? "Choose a venture"}</span>
-        {chosen && <StagePill stage={chosen.stage} />}
+        {chosen?.stage && !label && <StagePill stage={chosen.stage} />}
         <ChevronDown className="text-muted-foreground ml-auto size-[13px] shrink-0" strokeWidth={1.6} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-[60vh] w-64 overflow-y-auto">
+      <DropdownMenuContent align={align} className="max-h-[60vh] w-64 overflow-y-auto">
         {none !== null && (
           <DropdownMenuItem onSelect={() => onChange(null)}>
-            <span className="border-border size-[7px] shrink-0 rounded-[3px] border" />
+            <FolderClosed className="size-3.5" strokeWidth={1.7} />
             {none}
           </DropdownMenuItem>
         )}
@@ -63,8 +74,8 @@ export function VentureSelect({
           <DropdownMenuItem key={v.id} onSelect={() => onChange(v.id)}>
             <VentureMark venture={v} size={14} />
             <span className="min-w-0 truncate">{v.name}</span>
-            <span className="ml-auto">
-              <StagePill stage={v.stage} />
+            <span className="type-meta text-muted-foreground ml-auto min-w-0 truncate">
+              {v.hint ?? (v.stage && <StagePill stage={v.stage} />)}
             </span>
           </DropdownMenuItem>
         ))}

@@ -49,13 +49,13 @@ export function PageShell({
         {embedded ? (
           action && <div className="mt-3 mb-4 flex justify-end">{action}</div>
         ) : (
-          <div className="mt-3 mb-8 flex items-end gap-4">
+          <div className="mt-1 mb-7 flex items-end gap-4">
             <div>
-              <h1 className="mb-1.5 text-[27px] font-normal tracking-[-0.025em]">
+              <h1 className="type-page mb-1">
                 {title}
               </h1>
               {sub && (
-                <p className="text-muted-foreground text-[14.5px]">{sub}</p>
+                <p className="type-body text-muted-foreground">{sub}</p>
               )}
             </div>
             {action && <div className="ml-auto shrink-0">{action}</div>}
@@ -77,7 +77,7 @@ export function TopBar({
 }) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 px-4.5">
-      <span className="text-muted-foreground px-2 py-1 text-[13.5px]">
+      <span className="text-muted-foreground type-small px-2 py-1">
         {label}
       </span>
       {children && (

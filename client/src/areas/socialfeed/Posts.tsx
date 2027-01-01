@@ -9,7 +9,8 @@
  * and the same component — so the old address keeps working, unchanged, for as
  * long as it is pointed at.
  */
-import { PageShell } from "@/components/PageShell";
+import { PageHeader } from "@/components/PageHeader";
+import { TabBody } from "@/components/studio/TabBody";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { VentureSelect } from "@/components/VentureSelect";
@@ -22,31 +23,29 @@ export function Posts() {
   const [ventureId, setVentureId] = useState<string | null>(null);
 
   return (
-    <PageShell
-      title="Posts"
-      sub={
-        <>
-          The timeline read back from Meta. A post marked <em>from a draft</em> came out of
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        title="Posts"
+        info={<p>
+          The timeline read back from Meta. A post marked “from draft” came out of
           something this box made and filed under{" "}
-          <Link to="/social/studio/publishing" className="underline decoration-dotted">
-            Publishing
-          </Link>
-          ; everything else was posted somewhere else.
-        </>
-      }
-      wide
-    >
-      <PublishedTimeline
-        ventureId={ventureId}
-        lead={
-          <VentureSelect
-            ventures={ventures}
-            value={ventureId}
-            onChange={setVentureId}
-            none="Every venture"
-          />
-        }
+          <Link to="/social/studio/publishing" className="underline underline-offset-2">Publishing</Link>;
+          everything else was posted somewhere else.
+        </p>}
       />
-    </PageShell>
+      <TabBody>
+        <PublishedTimeline
+          ventureId={ventureId}
+          lead={
+            <VentureSelect
+              ventures={ventures}
+              value={ventureId}
+              onChange={setVentureId}
+              none="Every venture"
+            />
+          }
+        />
+      </TabBody>
+    </div>
   );
 }

@@ -24,11 +24,13 @@
  * a number.
  */
 import { useState } from "react";
-import { Check, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { StateWord } from "@/components/integrations/Instance";
+import { Choice } from "@/components/settings/Choice";
+import { SaveNote } from "@/components/settings/SettingField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import { api, type ModelPolicy, type ModelProvider, type ProviderId } from "@/lib/api";
 
 /** How often the gate is re-read while a panel is open. Two seconds is fast
@@ -41,7 +43,7 @@ const MODES: { id: ModelPolicy["mode"]; label: string; note: string }[] = [
   {
     id: "series",
     label: "Series",
-    note: "One at a time, across everything on this box — chat, runs, collectors and the managed agent, which calls the provider through this box's relay. The right default for a single GPU: two completions at once halve the speed of both and can run the card out of memory.",
+    note: "One at a time, across everything on this box: chat, runs, collectors and the managed agent, which calls the provider through this box's relay. The right default for a single GPU: two completions at once halve the speed of both and can run the card out of memory.",
   },
   {
     id: "parallel",
@@ -126,36 +128,26 @@ export function PolicyControls({
   }
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-1.5">
-        <Label>How many at once</Label>
-        <div className="grid gap-2 sm:grid-cols-2">
+    <div className="grid gap-6">
+      <div role="group" aria-label="How many at once">
+        <div className="type-card mb-1.5">How many at once</div>
+        <div className="-mx-3 grid gap-1 md:grid-cols-2">
           {MODES.map((m) => (
-            <button
+            <Choice
               key={m.id}
               disabled={busy}
               onClick={() => void save({ mode: m.id })}
-              aria-pressed={p.mode === m.id}
-              className={cn(
-                "bg-card rounded-[14px] p-4 text-left transition-colors",
-                p.mode === m.id ? "border-foreground" : "hover:border-line-strong",
-              )}
-            >
-              <div className="flex items-center gap-2 text-[14px] font-medium">
-                {m.label}
-                {p.mode === m.id && <Check className="ml-auto size-3.5" strokeWidth={2} />}
-              </div>
-              <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-                {m.note}
-              </p>
-            </button>
+              selected={p.mode === m.id}
+              title={m.label}
+              note={m.note}
+            />
           ))}
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${provider.id}-concurrency`}>Concurrency</Label>
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+        <div>
+          <Label htmlFor={`${provider.id}-concurrency`} className="mb-1.5">Concurrency</Label>
           <Input
             key={`concurrency-${p.concurrency}`}
             id={`${provider.id}-concurrency`}
@@ -166,17 +158,16 @@ export function PolicyControls({
               const n = Number(e.currentTarget.value);
               if (n !== p.concurrency) void save({ concurrency: n });
             }}
-            className="font-mono text-[13.5px]"
           />
-          <p className="text-muted-foreground text-[12px]">
+          <p className="type-meta text-muted-foreground mt-1.5">
             {p.mode === "series"
-              ? "Ignored in series — series IS a ceiling of one."
+              ? "Ignored in series: series is a ceiling of one."
               : "1 to 64. Not a limit of this box: the point past which a number is a typo."}
           </p>
         </div>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor={`${provider.id}-timeout`}>Timeout (seconds)</Label>
+        <div>
+          <Label htmlFor={`${provider.id}-timeout`} className="mb-1.5">Timeout (seconds)</Label>
           <Input
             key={`timeout-${seconds}`}
             id={`${provider.id}-timeout`}
@@ -187,11 +178,10 @@ export function PolicyControls({
               const n = Math.round(Number(e.currentTarget.value) * 1000);
               if (n !== p.timeoutMs) void save({ timeoutMs: n });
             }}
-            className="font-mono text-[13.5px]"
           />
-          <p className="text-muted-foreground text-[12px]">
-            5 to 600. A local model warming up can take a while; past ten
-            minutes a hung endpoint is holding a socket nobody is waiting on.
+          <p className="type-meta text-muted-foreground mt-1.5">
+            5 to 600. A local model warming up can take a while. Past ten minutes a hung endpoint is
+            holding a socket nobody is waiting on.
           </p>
         </div>
       </div>
@@ -200,65 +190,42 @@ export function PolicyControls({
           it is drawn disabled with the reason rather than hidden. Hiding it
           would make "how do I spread across two boxes" a question with no
           visible answer until the second box exists. */}
-      <div className="grid gap-1.5">
-        <Label>Which endpoint takes the next call</Label>
-        <div className="grid gap-2 sm:grid-cols-2">
+      <div role="group" aria-label="Which endpoint takes the next call">
+        <div className="type-card mb-1.5">Which endpoint takes the next call</div>
+        <div className="-mx-3 grid gap-1 md:grid-cols-2">
           {BALANCES.map((b) => (
-            <button
+            <Choice
               key={b.id}
               disabled={busy || provider.endpoints < 2}
               onClick={() => void save({ balance: b.id })}
-              aria-pressed={p.balance === b.id}
-              className={cn(
-                "bg-card rounded-[14px] p-4 text-left transition-colors",
-                p.balance === b.id ? "border-foreground" : "hover:border-line-strong",
-                provider.endpoints < 2 && "opacity-55",
-              )}
-            >
-              <div className="flex items-center gap-2 text-[14px] font-medium">
-                {b.label}
-                {p.balance === b.id && <Check className="ml-auto size-3.5" strokeWidth={2} />}
-              </div>
-              <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-                {b.note}
-              </p>
-            </button>
+              selected={p.balance === b.id}
+              title={b.label}
+              note={b.note}
+            />
           ))}
         </div>
         {provider.endpoints < 2 && (
-          <p className="text-muted-foreground text-[12px]">
-            One endpoint, so both rules pick the same one. This matters from the
-            second endpoint onwards.
+          <p className="type-meta text-muted-foreground mt-1.5">
+            One endpoint, so both rules pick the same one. This matters from the second endpoint
+            onwards.
           </p>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-[12.5px]">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="type-small text-muted-foreground">
           {provider.policyIsDefault
-            ? `Nothing set — these are the defaults for ${provider.id}: ` +
+            ? `Nothing set. These are the defaults for ${provider.id}: ` +
               `${provider.policyDefaults.mode}, ${provider.policyDefaults.concurrency} at once.`
             : "Your settings, not the defaults."}
         </span>
         {!provider.policyIsDefault && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void reset()}
-            className="h-7 px-2 text-[13px]"
-          >
+          <Button variant="outline" size="xs" disabled={busy} onClick={() => void reset()}>
             <RotateCcw className="size-3.5" strokeWidth={1.8} />
             Back to the default
           </Button>
         )}
-        {saved && !problem && (
-          <span className="text-ok flex items-center gap-1.5 text-[13px]">
-            <Check className="size-3.5" strokeWidth={2} />
-            Saved
-          </span>
-        )}
-        {problem && <span className="text-destructive text-[13px]">{problem}</span>}
+        <SaveNote saved={saved} problem={problem} />
       </div>
     </div>
   );
@@ -276,16 +243,10 @@ export function PolicyControls({
 export function GateReadout({ provider }: { provider: ModelProvider }) {
   const { inFlight, queued } = provider.gate;
   return (
-    <span className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
-      <i
-        className={cn(
-          "size-1.5 rounded-full",
-          queued > 0 ? "bg-warn" : inFlight > 0 ? "bg-ok" : "bg-border",
-        )}
-      />
+    <StateWord tone={queued > 0 ? "warn" : inFlight > 0 ? "ok" : "idle"}>
       {inFlight === 0 && queued === 0
-        ? "idle"
-        : `${inFlight} in flight${queued ? ` · ${queued} queued` : ""}`}
-    </span>
+        ? "Idle"
+        : `${inFlight} in flight${queued ? `, ${queued} queued` : ""}`}
+    </StateWord>
   );
 }

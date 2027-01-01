@@ -1,5 +1,6 @@
 import { useState, type RefObject } from "react";
 import { FileDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { printReport } from "@/lib/printReport";
 import type { ReportFact } from "@/lib/reportDocument";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ export function ExportPdf({
   body,
   disabled,
   className,
+  variant = "ghost",
 }: {
   title: string;
   subtitle?: string | null;
@@ -37,6 +39,8 @@ export function ExportPdf({
   body: RefObject<HTMLElement | null>;
   disabled?: boolean;
   className?: string;
+  /** Ghost in a row of small actions, outline where it is the main one. */
+  variant?: "ghost" | "outline";
 }) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -54,19 +58,21 @@ export function ExportPdf({
   return (
     <span className={cn("flex items-center gap-2", className)}>
       {refused && (
-        <span className="text-destructive text-[12px]">
+        <span role="alert" className="type-small text-bad-ink">
           The browser would not open the print dialog.
         </span>
       )}
-      <button
+      <Button
+        size="sm"
+        variant={variant}
         onClick={() => void go()}
         disabled={disabled || busy}
-        title="Opens your browser's print dialog — choose “Save as PDF” as the destination"
-        className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] disabled:opacity-50"
+        title="Opens your browser's print dialog. Choose “Save as PDF” as the destination."
+        className={variant === "ghost" ? "text-muted-foreground font-normal" : undefined}
       >
         <FileDown className="size-3.5" strokeWidth={1.6} />
         {busy ? "Printing…" : "Export PDF"}
-      </button>
+      </Button>
     </span>
   );
 }

@@ -3,7 +3,6 @@ import { useApi } from "@/hooks/useApi";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations, type PresenceStatus } from "@/lib/api/integrations";
-import { cn } from "@/lib/utils";
 import { ago } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Rows, Row, Suggest, Tiles } from "./Panel";
@@ -18,11 +17,11 @@ import { ListingsPanel } from "@/areas/seoops/ListingsPanel";
  *  ABSENCE OF ONE — this source has never been asked about this product, which
  *  is not the same as having been asked and refused. */
 function cellClass(status: PresenceStatus | null): string {
-  if (status === null) return "text-muted-foreground border-dotted opacity-70";
-  if (status === "present") return "bg-ok-bg text-ok border-transparent";
-  if (status === "blocked") return "border-dashed";
-  if (status === "error") return "text-destructive border-transparent";
-  return "text-muted-foreground";
+  if (status === null) return "text-muted-foreground";
+  if (status === "present") return "bg-ok-bg text-ok-ink hover:bg-ok-bg/70";
+  if (status === "blocked") return "bg-warn-bg text-warn-ink";
+  if (status === "error") return "bg-bad-bg text-bad-ink";
+  return "bg-control text-muted-foreground";
 }
 
 function cellLabel(status: PresenceStatus | null): string {
@@ -42,8 +41,8 @@ function cellLabel(status: PresenceStatus | null): string {
  * urls carry a numeric id that cannot be derived from a name and which
  * publishes no keyless lookup. Reporting a product as unlisted because a
  * firewall answered is the single worst mistake available on this page, so
- * blocked cells are drawn dashed, labelled "not checked", and counted in their
- * own column.
+ * blocked cells have a colour of their own, say "not checked", and are counted
+ * in their own column.
  *
  * `PRESENT` MEANS THE RECORD NAMED THE BRAND AND POINTED BACK. Half these
  * names are two ordinary English words and strangers own projects with the
@@ -122,7 +121,7 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
     return (
       <PanelEmpty>
         No products are set. Each line is <code>Name = host</code> in Settings
-        above — the name is what a directory would have called it, and the host
+        above. The name is what a directory would have called it, and the host
         is what proves a record found that way is yours.
       </PanelEmpty>
     );
@@ -150,7 +149,7 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
           { v: String(totals.present), k: "listings found" },
           {
             v: String(totals.blocked),
-            k: "cells not checked — never “unlisted”",
+            k: "not checked, which is never “unlisted”",
           },
         ]}
       />
@@ -159,11 +158,11 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
         {d.products.map((p, i) => (
           <Row key={p.product} first={i === 0}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-[14px] font-medium">{p.product}</span>
-              <span className="text-muted-foreground font-mono text-[12.5px]">
+              <span className="type-card">{p.product}</span>
+              <span className="text-muted-foreground type-meta">
                 {p.host}
               </span>
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
+              <span className="text-muted-foreground ml-auto type-meta">
                 {p.summary.present} listed · {p.summary.absent} not found ·{" "}
                 {p.summary.blocked} not checked · {ago(p.checkedAt)}
               </span>
@@ -174,7 +173,7 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
                 const inner = (
                   <>
                     {src.label}
-                    <span className="opacity-70"> {cellLabel(src.status)}</span>
+                    <span className="font-normal">{cellLabel(src.status)}</span>
                   </>
                 );
                 return src.url ? (
@@ -186,8 +185,8 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
                     title={src.note ?? src.method}
                   >
                     <Badge
-                      variant="outline"
-                      className={cn("font-normal", cellClass(src.status))}
+                      variant="ghost"
+                      className={cellClass(src.status)}
                     >
                       {inner}
                     </Badge>
@@ -195,9 +194,9 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
                 ) : (
                   <Badge
                     key={src.source}
-                    variant="outline"
+                    variant="ghost"
                     title={src.note ?? src.method}
-                    className={cn("font-normal", cellClass(src.status))}
+                    className={cellClass(src.status)}
                   >
                     {inner}
                   </Badge>
@@ -207,9 +206,9 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
 
             {!!p.candidates.length && (
               <div className="mt-2">
-                <div className="text-muted-foreground text-[12.5px]">
+                <div className="text-muted-foreground type-meta">
                   {p.candidates.length} candidate
-                  {p.candidates.length === 1 ? "" : "s"} — named the brand but did
+                  {p.candidates.length === 1 ? "" : "s"} named the brand but did
                   not point back at {p.host}, so they are yours to judge:
                 </div>
                 {p.candidates.map((cand) => (
@@ -218,9 +217,9 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
                     href={cand.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-muted-foreground hover:text-foreground block truncate font-mono text-[12.5px]"
+                    className="text-muted-foreground hover:text-foreground block truncate type-meta"
                   >
-                    {cand.source} → {cand.url}
+                    {cand.source}: {cand.url}
                   </a>
                 ))}
               </div>
@@ -244,7 +243,7 @@ export function PresencePanel({ onCollected }: { onCollected?: () => void }) {
         busy={busy}
         noun="product"
         nothing="Every venture with a website is already a product here."
-        note="Each line is “Name = host”. The name is what a directory would have called it — rename one in the field above if the venture's own name is not the brand."
+        note="Each line is “Name = host”. The name is what a directory would have called it. Rename one in the field above if the venture's own name is not the brand."
         problem={problem}
       />
 

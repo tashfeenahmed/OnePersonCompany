@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
+import { plain } from "@/lib/plain";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
-import { Note, PanelEmpty, PanelSection, Tiles } from "./Panel";
+import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
 
 /**
  * WHAT IS OPEN IN GLITCHTIP, PER PROJECT. A project that has never sent an
@@ -44,7 +45,7 @@ export function GlitchTipPanel({ onCollected }: { onCollected?: () => void }) {
       onCollect={() => void collect()}
       collecting={collecting}
     >
-      {progress && <p className="text-muted-foreground mb-3 text-[13px]">{progress}</p>}
+      {progress && <p className="text-muted-foreground mb-3 type-small">{plain(progress)}</p>}
       <Tiles
         items={[
           { v: `${count(s.open)}${s.openCapped ? "+" : ""}`, k: "open errors" },
@@ -53,18 +54,18 @@ export function GlitchTipPanel({ onCollected }: { onCollected?: () => void }) {
           { v: count(s.eventsWeek), k: "times seen in 7 days" },
         ]}
       />
-      <div className="flex flex-col gap-1.5">
+      <Rows>
         {sorted.map((p) => (
-          <div key={`${p.accountId}:${p.entity}`} className="bg-card rounded-[14px] px-3.5 py-2.5">
+          <Row key={`${p.accountId}:${p.entity}`}>
             <div className="flex flex-wrap items-baseline gap-2">
-              <a href={p.link} target="_blank" rel="noreferrer noopener" className="text-[14px] font-medium underline-offset-2 hover:underline">
+              <a href={p.link} target="_blank" rel="noreferrer noopener" className="type-card underline-offset-2 hover:underline">
                 {p.name}
               </a>
-              {p.platform && <span className="text-muted-foreground text-[12.5px]">{p.platform}</span>}
-              <span className="text-muted-foreground ml-auto text-[12.5px]">read {ago(p.seenAt)}</span>
+              {p.platform && <span className="text-muted-foreground type-meta">{p.platform}</span>}
+              <span className="text-muted-foreground ml-auto type-meta">read {ago(p.seenAt)}</span>
             </div>
             {p.reporting ? (
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
                 <span>{count(p.open)}{p.openCapped ? "+" : ""} open</span>
                 <span>{count(p.newLastWeek)} new in 7 days</span>
                 <span className="text-muted-foreground">
@@ -72,13 +73,13 @@ export function GlitchTipPanel({ onCollected }: { onCollected?: () => void }) {
                 </span>
               </div>
             ) : (
-              <p className="text-muted-foreground mt-1 text-[13px]">No event has ever arrived, so nothing is known about its errors.</p>
+              <p className="text-muted-foreground mt-1 type-small">No event has ever arrived, so nothing is known about its errors.</p>
             )}
-            {p.error && <p className="text-destructive mt-1 text-[12.5px]">{p.error}</p>}
+            {p.error && <p className="text-bad-ink mt-1 type-meta">{plain(p.error)}</p>}
             <EntityLinks map={map.data} plugin="glitchtip" entity={p.entity} label={p.name} onLinked={() => map.reload()} />
-          </div>
+          </Row>
         ))}
-      </div>
+      </Rows>
       <Note>New means first seen in that time and still open. Nothing here can resolve or change an issue.</Note>
     </PanelSection>
   );

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { Section } from "@/components/settings/Section";
+import { SaveNote } from "@/components/settings/SettingField";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
 
@@ -70,7 +70,8 @@ export function CurrencySettings() {
   return (
     <Section
       title="Currency"
-      hint="Combined ARR, revenue by source, costs and the Overview's money cards are all shown in this currency. Money earned in other currencies is converted at the day's reference rate (or a rate you typed on the Finance page) and marked ≈."
+      hint="Every combined money figure is shown in this currency."
+      info="Combined ARR, revenue by source, costs and the Overview's money cards all use it. Money earned in other currencies is converted at the day's reference rate, or at a rate you typed on the Finance page, and marked ≈."
     >
       <div className="flex flex-wrap items-center gap-2">
         <SelectField
@@ -86,14 +87,10 @@ export function CurrencySettings() {
             </SelectOption>
           ))}
         </SelectField>
-        {saving && <span className="text-muted-foreground text-[13px]">Saving…</span>}
-        {saved && !problem && !saving && (
-          <span className="text-ok flex items-center gap-1.5 text-[13px]">
-            <Check className="size-3.5" strokeWidth={2} />
-            Saved — dashboards pick it up on their next refresh
-          </span>
-        )}
-        {(problem || cfg.error) && <span className="text-destructive text-[13px]">{problem ?? cfg.error}</span>}
+        {saving && <span className="text-muted-foreground type-small">Saving…</span>}
+        <SaveNote saved={saved && !saving} problem={problem ?? cfg.error}>
+          Saved. Dashboards use it on their next refresh.
+        </SaveNote>
       </div>
     </Section>
   );

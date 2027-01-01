@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { CalendarOff, ChevronLeft, ChevronRight, Keyboard, Plus } from "lucide-react";
+import { CalendarOff, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 
-import { PageShell } from "@/components/PageShell";
+import { EmptyState } from "@/areas/mailflow/parts";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { calendarEvents, reports, type CalendarEvent, type CalendarReport } from "@/lib/api/reports";
+import { plain } from "@/lib/plain";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { Agenda } from "./Agenda";
@@ -133,20 +137,21 @@ function agoLabel(iso: string | null | undefined, now: Date): string {
 }
 
 const VIEW_LABEL: Record<View, string> = { day: "Day", week: "Week", month: "Month", agenda: "Agenda" };
+const VIEW_OPTIONS = (Object.keys(VIEW_LABEL) as View[]).map((v) => ({ key: v, label: VIEW_LABEL[v], title: `${VIEW_LABEL[v]} (${v[0]!.toUpperCase()})` }));
 const VIEW_KEYS: Record<string, View> = { d: "day", w: "week", m: "month", a: "agenda" };
 
 function NotConnected() {
   return (
-    <div className="bg-card flex flex-col items-center gap-2 rounded-[14px] px-6 py-14 text-center">
-      <CalendarOff className="text-muted-foreground size-8" strokeWidth={1.5} />
-      <div className="text-[16px] font-medium">Connect your Google Calendar</div>
-      <p className="text-muted-foreground max-w-md text-[13.5px]">
-        The calendar needs its own Google grant (the Gmail one can't read calendars).
-      </p>
-      <Button asChild size="sm" className="mt-1">
-        <Link to="/integrations/calendar">Connect Google Calendar</Link>
-      </Button>
-    </div>
+    <EmptyState
+      icon={CalendarOff}
+      title="Connect your Google Calendar"
+      body="The calendar needs its own Google grant. The Gmail one can't read calendars."
+      action={
+        <Button asChild size="sm">
+          <Link to="/integrations/calendar">Connect Google Calendar</Link>
+        </Button>
+      }
+    />
   );
 }
 
@@ -362,34 +367,39 @@ export function Calendar() {
 
   /* ------------------------------------------------------------ render */
 
-  const sub = `Your Google calendars${data && !data.canWrite ? ", read-only" : ""} · times in ${TIMEZONE}`;
+  const about = (
+    <>
+      <p>Your Google calendars{data && !data.canWrite ? ", read-only" : ""}. Times are in {TIMEZONE}.</p>
+      <div className="max-md:hidden">
+        <p className="mb-1.5">Keyboard</p>
+        <dl className="text-muted-foreground grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+          <dt className="flex gap-1"><Kbd>T</Kbd></dt><dd>today</dd>
+          <dt className="flex gap-1"><Kbd>←</Kbd><Kbd>→</Kbd></dt><dd>move</dd>
+          <dt className="flex gap-1"><Kbd>D</Kbd><Kbd>W</Kbd><Kbd>M</Kbd><Kbd>A</Kbd></dt><dd>switch view</dd>
+          {data?.canWrite && <><dt className="flex gap-1"><Kbd>C</Kbd></dt><dd>new event</dd></>}
+          <dt className="flex gap-1"><Kbd>Esc</Kbd></dt><dd>close</dd>
+        </dl>
+      </div>
+    </>
+  );
 
-  if (report.error)
+  if (report.error || !data || !data.connected)
     return (
-      <PageShell title="Calendar" sub={sub} wide>
-        <div className="bg-card rounded-[14px] px-4.5 py-4 text-[14px]">
-          Couldn't load the calendar: <span className="text-muted-foreground">{report.error}</span>
-          <Button variant="outline" size="xs" className="ml-3" onClick={report.reload}>
-            Try again
-          </Button>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageHeader title="Calendar" info={about} />
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+          {report.error ? (
+            <div className="bg-bad-bg flex flex-wrap items-center gap-3 rounded-xl px-4 py-3">
+              <p role="alert" className="type-small text-bad-ink min-w-0 flex-1">Couldn't load the calendar. {plain(report.error)}</p>
+              <Button variant="outline" size="sm" onClick={report.reload}>Try again</Button>
+            </div>
+          ) : !data ? (
+            <p role="status" className="type-body text-muted-foreground">Loading your calendar…</p>
+          ) : (
+            <NotConnected />
+          )}
         </div>
-      </PageShell>
-    );
-
-  if (!data)
-    return (
-      <PageShell title="Calendar" sub={sub} wide>
-        <div className="bg-card text-muted-foreground animate-pulse rounded-[14px] px-4.5 py-16 text-center text-[14px]">
-          Loading your calendar…
-        </div>
-      </PageShell>
-    );
-
-  if (!data.connected)
-    return (
-      <PageShell title="Calendar" sub={sub} wide>
-        <NotConnected />
-      </PageShell>
+      </div>
     );
 
   const read = data.calendars.filter((k) => k.selected);
@@ -408,94 +418,86 @@ export function Calendar() {
   );
 
   return (
-    <PageShell title="Calendar" sub={sub} wide>
-      {/* Phones: the one line that matters, above everything. */}
-      {nextUp && (
-        <button
-          type="button"
-          onClick={(e) => openAt(nextUp.e, e)}
-          className="bg-card mb-3 block w-full rounded-[14px] px-4 py-3 text-left text-[14px] lg:hidden"
-        >
-          <span className="text-muted-foreground">Next: </span>
-          <span className="font-medium">{titleOf(nextUp.e)}</span>{" "}
-          {untilText(nextUp.s!, now)}
-        </button>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_248px]">
-        <div className="min-w-0">
-          {/* Toolbar */}
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        title="Calendar"
+        info={about}
+        actions={
+          <>
+            <Segmented
+              label="Calendar view"
+              className="max-sm:hidden"
+              value={view}
+              onChange={(v) => go(anchor, v)}
+              options={VIEW_OPTIONS}
+            />
             {data.canWrite && (
               <Button size="sm" onClick={newEvent} title="New event (C)">
-                <Plus strokeWidth={1.75} />
+                <Plus />
                 New event
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => go(today)}
-              disabled={onToday}
-              title="Go to today (T)"
-            >
-              Today
-            </Button>
-            <div className="flex items-center">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={!canPrev}
-                onClick={() => go(stepPeriod(view, anchor, -1))}
-                aria-label={`Previous ${view === "agenda" ? "week" : view}`}
-                title={canPrev ? "Previous (←)" : `Nothing is collected before ${dayHeading(heldFrom)}`}
-              >
-                <ChevronLeft strokeWidth={1.75} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                disabled={!canNext}
-                onClick={() => go(stepPeriod(view, anchor, 1))}
-                aria-label={`Next ${view === "agenda" ? "week" : view}`}
-                title={canNext ? "Next (→)" : `Nothing is collected after ${dayHeading(heldTo)}`}
-              >
-                <ChevronRight strokeWidth={1.75} />
-              </Button>
-            </div>
-            <h2 className="min-w-0 text-[17px] font-medium tracking-[-0.01em] tabular-nums">
-              {periodHeading(view, anchor)}
-            </h2>
-            {view !== "agenda" && view !== "day" && (
-              <span className="text-muted-foreground hidden text-[12.5px] sm:inline">
-                {periodBusy > 0 ? `${durationLabel(periodBusy)} busy` : "nothing booked"}
-              </span>
-            )}
-            <div
-              role="tablist"
-              aria-label="Calendar view"
-              className="bg-muted ml-auto flex rounded-lg p-0.5"
-            >
-              {(Object.keys(VIEW_LABEL) as View[]).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === v}
-                  onClick={() => go(anchor, v)}
-                  title={`${VIEW_LABEL[v]} (${v[0]!.toUpperCase()})`}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 text-[12.5px]",
-                    view === v
-                      ? "bg-card text-foreground font-medium shadow-sm"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {VIEW_LABEL[v]}
-                </button>
-              ))}
-            </div>
+          </>
+        }
+      >
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-2 md:-ml-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!canPrev}
+            onClick={() => go(stepPeriod(view, anchor, -1))}
+            aria-label={`Previous ${view === "agenda" ? "week" : view}`}
+            title={canPrev ? "Previous (←)" : `Nothing is collected before ${dayHeading(heldFrom)}`}
+          >
+            <ChevronLeft />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="-ml-1"
+            disabled={!canNext}
+            onClick={() => go(stepPeriod(view, anchor, 1))}
+            aria-label={`Next ${view === "agenda" ? "week" : view}`}
+            title={canNext ? "Next (→)" : `Nothing is collected after ${dayHeading(heldTo)}`}
+          >
+            <ChevronRight />
+          </Button>
+          <h2 className="type-section min-w-0 tabular-nums">{periodHeading(view, anchor)}</h2>
+          {view !== "agenda" && view !== "day" && (
+            <span className="type-small text-muted-foreground ml-1 max-sm:hidden">
+              {periodBusy > 0 ? `${durationLabel(periodBusy)} busy` : "nothing booked"}
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-1.5 max-sm:ml-auto"
+            onClick={() => go(today)}
+            disabled={onToday}
+            title="Go to today (T)"
+          >
+            Today
+          </Button>
+          <div className="basis-full sm:hidden">
+            <Segmented label="Calendar view" value={view} onChange={(v) => go(anchor, v)} options={VIEW_OPTIONS} className="flex *:flex-1" />
           </div>
+        </div>
+      </PageHeader>
+
+      <div className="flex min-h-0 flex-1 gap-8 px-4 pt-1.5 max-lg:flex-col max-lg:overflow-y-auto max-lg:pb-16 md:px-7">
+        <div className="flex min-w-0 flex-col max-lg:shrink-0 lg:min-h-0 lg:flex-1 lg:pb-5">
+          {/* Narrow screens: the one line that matters, above everything. */}
+          {nextUp && (
+            <button
+              type="button"
+              onClick={(e) => openAt(nextUp.e, e)}
+              className="type-small bg-card hover:bg-card-hover focus-visible:ring-ring mb-3 block w-full rounded-xl px-3.5 py-2.5 text-left outline-none focus-visible:ring-2 lg:hidden"
+            >
+              <span className="text-muted-foreground">Next: </span>
+              <span className="font-medium">{titleOf(nextUp.e)}</span>{" "}
+              {untilText(nextUp.s!, now)}
+            </button>
+          )}
 
           {(view === "day" || view === "week") && (
             <TimeGrid
@@ -511,8 +513,8 @@ export function Calendar() {
             />
           )}
           {view === "day" && columns[0] && columns[0].held && columns[0].timed.length + columns[0].allDay.length === 0 && (
-            <p className="text-muted-foreground mt-2 text-center text-[13px]">
-              Nothing on {sameDay(anchor, today) ? "today" : dayHeading(anchor)} — a clear day.
+            <p className="type-small text-muted-foreground mt-2 text-center">
+              Nothing on {sameDay(anchor, today) ? "today" : dayHeading(anchor)}, a clear day.
             </p>
           )}
           {view === "month" && (
@@ -540,26 +542,20 @@ export function Calendar() {
               onOpen={openAt}
             />
           )}
-
-          <div className="text-muted-foreground mt-3 hidden items-center gap-1.5 text-[12px] md:flex">
-            <Keyboard className="size-3.5" strokeWidth={1.75} />
-            <Kbd>T</Kbd> today <Kbd>←</Kbd>
-            <Kbd>→</Kbd> move <Kbd>D</Kbd>
-            <Kbd>W</Kbd>
-            <Kbd>M</Kbd>
-            <Kbd>A</Kbd> switch view{data.canWrite && <> <Kbd>C</Kbd> new event</>} <Kbd>Esc</Kbd> close
-          </div>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-3">
-          <MiniMonth
-            anchor={anchor}
-            today={today}
-            view={view}
-            hasEvents={(d) => (byDay.get(d)?.length ?? 0) > 0}
-            isHeld={isHeld}
-            onPick={(d) => go(d, view === "month" || view === "agenda" ? "day" : view)}
-          />
+        <aside className="flex min-w-0 flex-col gap-7 max-lg:mt-3 lg:-mx-2 lg:w-[264px] lg:shrink-0 lg:overflow-y-auto lg:px-2 lg:pb-10">
+          {/* Under the month itself on a narrow screen it would be the same page twice. */}
+          <div className={cn(view === "month" && "max-lg:hidden")}>
+            <MiniMonth
+              anchor={anchor}
+              today={today}
+              view={view}
+              hasEvents={(d) => (byDay.get(d)?.length ?? 0) > 0}
+              isHeld={isHeld}
+              onPick={(d) => go(d, view === "month" || view === "agenda" ? "day" : view)}
+            />
+          </div>
           <div className="hidden lg:block">{upNext}</div>
           <DaySummary
             date={summaryDay}
@@ -578,30 +574,29 @@ export function Calendar() {
             onToggle={toggle}
             onShowAll={showAll}
           />
-          <details className="text-muted-foreground px-1 text-[12px] leading-relaxed">
-            <summary className="hover:text-foreground cursor-pointer select-none">
-              Synced {agoLabel(data.accounts[0]?.lastReadAt, now)} · about this calendar
-            </summary>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4">
-              <li>
-                {data.canWrite ? "Synced with" : "Read-only, from"}{" "}
-                {data.accounts.map((a) => a.label).join(", ") || "Google"}. Only calendars ticked in Google
-                are read; hiding one here only changes this browser's view.
-              </li>
-              {!data.canWrite && (
+          <div>
+            <InfoHint wide align="end" label="About this calendar" text={`${data.accounts[0]?.lastReadAt ? `Synced ${agoLabel(data.accounts[0].lastReadAt, now)}` : "Never synced"}. About this calendar`}>
+              <ul className="list-disc space-y-1.5 pl-4">
                 <li>
-                  To add and edit events here (and let the agent do it), reconnect the calendar with a
-                  token minted with the full <code>calendar</code> scope — <code>npm run calendar-token</code>.
+                  {data.canWrite ? "Synced with" : "Read-only, from"}{" "}
+                  {data.accounts.map((a) => a.label).join(", ") || "Google"}. Only calendars ticked in Google
+                  are read; hiding one here only changes this browser's view.
                 </li>
-              )}
-              <li>
-                Covers {dayHeading(heldFrom)} to {dayHeading(heldTo)}. Hatched days are outside that
-                window — unknown, not free.
-              </li>
-              <li>Busy time merges overlaps. All-day entries and declined invitations count as free.</li>
-              <li>Guests are shown as a count; names and descriptions are never collected.</li>
-            </ul>
-          </details>
+                {!data.canWrite && (
+                  <li>
+                    To add and edit events here (and let the agent do it), reconnect the calendar with a
+                    token minted with the full <code>calendar</code> scope: <code>npm run calendar-token</code>.
+                  </li>
+                )}
+                <li>
+                  Covers {dayHeading(heldFrom)} to {dayHeading(heldTo)}. Hatched days are outside that
+                  window: unknown, not free.
+                </li>
+                <li>Busy time merges overlaps. All-day entries and declined invitations count as free.</li>
+                <li>Guests are shown as a count; names and descriptions are never collected.</li>
+              </ul>
+            </InfoHint>
+          </div>
         </aside>
       </div>
 
@@ -647,7 +642,7 @@ export function Calendar() {
           }}
         />
       )}
-    </PageShell>
+    </div>
   );
 }
 
@@ -661,6 +656,6 @@ function newEventAt(anchor: Date, today: Date, now: Date): Date {
 
 function Kbd({ children }: { children: string }) {
   return (
-    <kbd className="bg-muted text-foreground/80 rounded border px-1 font-sans text-[10.5px]">{children}</kbd>
+    <kbd className="bg-control text-foreground grid h-5 min-w-5 place-items-center rounded-[5px] px-1 font-sans text-[12px]">{children}</kbd>
   );
 }

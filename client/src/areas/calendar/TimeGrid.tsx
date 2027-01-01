@@ -4,7 +4,6 @@ import { cn } from "@/lib/utils";
 import {
   clockLabel,
   daysBetween,
-  dot,
   durationLabel,
   eventDays,
   eventEnd,
@@ -23,7 +22,9 @@ import {
  * Day and Week views: a clock down the side, one column per day.
  *
  * The whole 24 hours is drawn at a fixed scale inside its own scroller, the
- * way Google and Notion do it, and the scroller opens on the working morning
+ * way Google and Notion do it. Days are columns of shade with a gap between
+ * them and every second hour is a tone darker, so nothing here needs a ruled
+ * line to be read. The scroller opens on the working morning
  * (or just before now, on a view with today in it) — so a 02:30 flight is
  * there when you scroll up, and a normal day is not squashed to make room
  * for it.
@@ -47,12 +48,24 @@ export type DayColumn = {
 
 const HOUR_PX = 48;
 const MIN_BLOCK_MIN = 20;
-/** Below this a seven-column week scrolls sideways inside its card. */
-const MIN_WEEK_PX = 640;
+/** Below this a seven-column week scrolls sideways. */
+const MIN_WEEK_PX = 680;
+
+const bands = {
+  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX}px, color-mix(in oklab, var(--foreground) 3.5%, transparent) ${HOUR_PX}px ${HOUR_PX * 2}px)`,
+};
 
 const hatch = {
   backgroundImage:
     "repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in oklch, var(--muted-foreground) 14%, transparent) 7px 8px)",
+};
+
+/** "2h 15m" of busy time, for the width a day of a week has. The full words
+ *  are in the tooltip and on the day itself. */
+const hoursShort = (minutes: number) => {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [h ? `${h}h` : "", m ? `${m}m` : ""].filter(Boolean).join(" ");
 };
 
 type OnOpen = (event: CalendarEvent, e: MouseEvent<HTMLElement>) => void;
@@ -88,7 +101,8 @@ function Block({
   const declined = event.response === "declined";
   const past = end ? end.getTime() < now.getTime() : false;
   const roomy = heightPx >= 38;
-  const time = `${clockLabel(start)}${end ? ` – ${clockLabel(end)}` : ""}`;
+  const time = `${clockLabel(start)}${end ? ` to ${clockLabel(end)}` : ""}`;
+  const quiet = past || cancelled || declined;
 
   return (
     <button
@@ -97,41 +111,40 @@ function Block({
       aria-label={`${titleOf(event)}, ${time}, ${event.calendar}`}
       style={{
         top: (startMin / 60) * HOUR_PX,
-        height: heightPx - 1,
-        left: `calc(${(lane / of) * 100}% + 1px)`,
-        width: `calc(${100 / of}% - 3px)`,
-        backgroundColor: tint(color, dark),
-        borderLeftColor: dot(color),
+        height: heightPx - 2,
+        left: `calc(${(lane / of) * 100}% + 2px)`,
+        width: `calc(${100 / of}% - 4px)`,
+        backgroundColor: tint(color, dark, quiet),
       }}
       className={cn(
-        "absolute overflow-hidden rounded-[6px] border-l-[3px] px-1.5 py-0.5 text-left transition-shadow",
-        "hover:ring-ring focus-visible:ring-ring hover:z-10 hover:ring-1 focus-visible:ring-2 focus-visible:outline-none",
-        !color && "bg-muted border-l-muted-foreground/40",
+        "absolute overflow-hidden rounded-lg px-2 text-left",
+        roomy ? "flex flex-col items-stretch justify-start py-1" : "flex items-center",
+        "hover:ring-ring focus-visible:ring-ring hover:z-10 hover:ring-1 focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none",
+        !color && "bg-control",
         active && "ring-ring z-10 ring-2",
-        (cancelled || declined) && "opacity-50",
-        past && !active && "opacity-70",
+        quiet && "text-muted-foreground",
       )}
     >
       {roomy ? (
         <>
           <span
             className={cn(
-              "block truncate leading-tight font-medium",
-              single ? "text-[13px]" : "text-[11.5px]",
+              "block truncate leading-[1.3] font-medium",
+              single ? "text-[13px]" : "text-[12px]",
               cancelled && "line-through",
             )}
           >
             {titleOf(event)}
           </span>
-          <span className="text-muted-foreground block truncate text-[10.5px] leading-tight tabular-nums">
-            {time}
-            {single && event.location ? ` · ${event.location}` : ""}
+          <span className={cn("block truncate text-[12px] leading-[1.3] tabular-nums", !quiet && "text-foreground/80")}>
+            {single ? time : clockLabel(start)}
+            {single && event.location ? `, ${event.location}` : ""}
           </span>
         </>
       ) : (
-        <span className={cn("flex items-baseline gap-1 truncate text-[11px] leading-tight", cancelled && "line-through")}>
-          <span className="truncate font-medium">{titleOf(event)}</span>
-          <span className="text-muted-foreground shrink-0 text-[10px] tabular-nums">{clockLabel(start)}</span>
+        <span className={cn("flex min-w-0 items-baseline gap-1.5 text-[12px] leading-none", cancelled && "line-through")}>
+          <span className="truncate leading-[1.3] font-medium">{titleOf(event)}</span>
+          {single && <span className="shrink-0 tabular-nums">{clockLabel(start)}</span>}
         </span>
       )}
     </button>
@@ -196,7 +209,7 @@ export function TimeGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const todayIndex = columns.findIndex((c) => sameDay(c.date, today));
   const nowMin = minutesInto(now);
-  const cols = `52px repeat(${columns.length}, minmax(0, 1fr))`;
+  const cols = `44px repeat(${columns.length}, minmax(0, 1fr))`;
   const { bars, rows } = allDayBars(columns);
   const viewKey = columns.map((c) => c.day).join();
 
@@ -213,16 +226,12 @@ export function TimeGrid({
   const hours = Array.from({ length: 24 }, (_, h) => h);
 
   return (
-    <div className="bg-card overflow-hidden rounded-[14px]">
-      <div
-        ref={scroller}
-        className="overflow-auto"
-        style={{ maxHeight: "max(440px, calc(100vh - 230px))" }}
-      >
+    <div className="flex min-h-0 flex-col lg:flex-1">
+      <div ref={scroller} tabIndex={0} role="region" aria-label="Hours of the day" className="focus-visible:ring-ring overflow-auto rounded-xl outline-none focus-visible:ring-2 max-lg:max-h-[max(440px,68dvh)] lg:min-h-0 lg:flex-1">
         <div style={{ minWidth: single ? undefined : MIN_WEEK_PX }}>
           {/* Day headings and the all-day strip stay put while the clock scrolls. */}
-          <div className="bg-card border-line-soft sticky top-0 z-20 border-b">
-            <div className="grid" style={{ gridTemplateColumns: cols }}>
+          <div className="bg-background after:from-background sticky top-0 z-20 pb-1.5 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-linear-to-b after:to-transparent after:content-['']">
+            <div className="grid gap-x-1" style={{ gridTemplateColumns: cols }}>
               <div />
               {columns.map((col) => {
                 const isToday = sameDay(col.date, today);
@@ -234,29 +243,24 @@ export function TimeGrid({
                     title={single ? undefined : "Open this day"}
                     aria-current={isToday ? "date" : undefined}
                     className={cn(
-                      "hover:bg-accent/60 flex items-center gap-2 px-2 pt-2 pb-1.5 text-left",
-                      single && "cursor-default hover:bg-transparent",
+                      "focus-visible:ring-ring flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                      single ? "cursor-default" : "hover:bg-control",
                     )}
                   >
                     <span
                       className={cn(
                         "grid size-8 shrink-0 place-items-center rounded-full text-[16px] tabular-nums",
-                        isToday && "bg-primary text-primary-foreground font-medium",
+                        isToday && "bg-foreground text-background font-medium",
                       )}
                     >
                       {col.date.getDate()}
                     </span>
                     <span className="min-w-0 leading-tight">
-                      <span
-                        className={cn(
-                          "block text-[11px] tracking-[0.06em] uppercase",
-                          isToday ? "text-primary font-medium" : "text-muted-foreground",
-                        )}
-                      >
+                      <span className={cn("type-small block", isToday && "font-medium")}>
                         {WEEKDAYS[(col.date.getDay() + 6) % 7]}
                       </span>
-                      <span className="text-muted-foreground block truncate text-[10.5px] tabular-nums">
-                        {!col.held ? "not read" : col.busyMinutes > 0 ? `${durationLabel(col.busyMinutes)} busy` : "free"}
+                      <span className="type-meta text-muted-foreground block truncate tabular-nums" title={col.held && col.busyMinutes > 0 ? `${durationLabel(col.busyMinutes)} busy` : undefined}>
+                        {!col.held ? "not read" : col.busyMinutes > 0 ? (single ? `${durationLabel(col.busyMinutes)} busy` : hoursShort(col.busyMinutes)) : "free"}
                       </span>
                     </span>
                   </button>
@@ -264,55 +268,61 @@ export function TimeGrid({
               })}
             </div>
 
-            <div
-              className="grid py-1"
-              style={{
-                gridTemplateColumns: cols,
-                gridTemplateRows: `repeat(${Math.max(rows, 1)}, 22px)`,
-                rowGap: 2,
-              }}
-            >
+            {rows > 0 && (
               <div
-                className="text-muted-foreground self-center pr-2 text-right text-[10px]"
-                style={{ gridColumn: 1, gridRow: `1 / span ${Math.max(rows, 1)}` }}
+                className="grid gap-x-1 pt-1"
+                style={{
+                  gridTemplateColumns: cols,
+                  gridTemplateRows: `repeat(${rows}, 24px)`,
+                  rowGap: 2,
+                }}
               >
-                all day
+                <div
+                  className="type-meta text-muted-foreground self-center pr-2 text-right leading-none"
+                  style={{ gridColumn: 1, gridRow: `1 / span ${rows}` }}
+                >
+                  all day
+                </div>
+                {bars.map(({ event, from, to, row }) => {
+                  const color = colors.get(event.calendarId) ?? null;
+                  return (
+                    <button
+                      key={eventKey(event)}
+                      type="button"
+                      onClick={(e) => onOpen(event, e)}
+                      style={{
+                        gridColumn: `${from + 2} / ${to + 3}`,
+                        gridRow: row + 1,
+                        backgroundColor: tint(color, dark, event.status === "cancelled"),
+                      }}
+                      className={cn(
+                        "mx-0.5 truncate rounded-md px-2 text-left text-[12px] leading-6 font-medium",
+                        "hover:ring-ring focus-visible:ring-ring hover:ring-1 focus-visible:ring-2 focus-visible:outline-none",
+                        !color && "bg-control",
+                        activeKey === eventKey(event) && "ring-ring ring-2",
+                        event.status === "cancelled" && "text-muted-foreground line-through",
+                      )}
+                    >
+                      {titleOf(event)}
+                    </button>
+                  );
+                })}
               </div>
-              {bars.map(({ event, from, to, row }) => {
-                const color = colors.get(event.calendarId) ?? null;
-                return (
-                  <button
-                    key={eventKey(event)}
-                    type="button"
-                    onClick={(e) => onOpen(event, e)}
-                    style={{
-                      gridColumn: `${from + 2} / ${to + 3}`,
-                      gridRow: row + 1,
-                      backgroundColor: tint(color, dark),
-                      borderLeftColor: dot(color),
-                    }}
-                    className={cn(
-                      "mx-0.5 truncate rounded-[5px] border-l-[3px] px-1.5 text-left text-[11.5px] leading-[22px] font-medium",
-                      "hover:ring-ring focus-visible:ring-ring hover:ring-1 focus-visible:ring-2 focus-visible:outline-none",
-                      !color && "bg-muted border-l-muted-foreground/40",
-                      activeKey === eventKey(event) && "ring-ring ring-2",
-                      event.status === "cancelled" && "line-through opacity-50",
-                    )}
-                  >
-                    {titleOf(event)}
-                  </button>
-                );
-              })}
-            </div>
+            )}
           </div>
 
-          <div className="relative grid" style={{ gridTemplateColumns: cols, height: 24 * HOUR_PX }}>
+          <div className="relative grid gap-x-1" style={{ gridTemplateColumns: cols, height: 24 * HOUR_PX }}>
             <div className="relative">
               {hours.slice(1).map((h) => (
                 <span
                   key={h}
                   style={{ top: h * HOUR_PX }}
-                  className="text-muted-foreground absolute right-2 -translate-y-1/2 text-[10.5px] tabular-nums"
+                  className={cn(
+                    "text-muted-foreground absolute right-2 -translate-y-1/2 text-[12px] tabular-nums",
+                    /* The clock label of this minute takes the place of an
+                       hour it would sit on top of. */
+                    todayIndex >= 0 && Math.abs(h * 60 - nowMin) < 18 && "invisible",
+                  )}
                 >
                   {minutesLabel(h * 60)}
                 </span>
@@ -320,7 +330,7 @@ export function TimeGrid({
               {todayIndex >= 0 && (
                 <span
                   style={{ top: (nowMin / 60) * HOUR_PX }}
-                  className="absolute right-1 z-10 -translate-y-1/2 rounded bg-red-500 px-1 text-[10px] font-medium text-white tabular-nums"
+                  className="bg-bad-ink text-background absolute right-1 z-10 -translate-y-1/2 rounded-[5px] px-1 text-[12px] leading-[18px] font-medium tabular-nums"
                 >
                   {clockLabel(now)}
                 </span>
@@ -340,8 +350,8 @@ export function TimeGrid({
               return (
                 <div
                   key={col.day}
-                  className="border-line-soft relative border-l"
-                  style={col.held ? undefined : hatch}
+                  className="bg-card relative rounded-xl"
+                  style={col.held ? bands : hatch}
                   title={col.held ? undefined : "Outside the days the calendar collector reads"}
                   onClick={
                     onCreateAt && col.held
@@ -356,13 +366,6 @@ export function TimeGrid({
                       : undefined
                   }
                 >
-                  {hours.slice(1).map((h) => (
-                    <div
-                      key={h}
-                      style={{ top: h * HOUR_PX }}
-                      className="border-line-soft absolute inset-x-0 border-t"
-                    />
-                  ))}
                   {placed.map((e, j) => (
                     <Block
                       key={eventKey(e)}
@@ -380,9 +383,9 @@ export function TimeGrid({
                   {i === todayIndex && (
                     <div
                       style={{ top: (nowMin / 60) * HOUR_PX }}
-                      className="pointer-events-none absolute inset-x-0 z-10 h-[2px] -translate-y-1/2 bg-red-500"
+                      className="bg-bad-ink pointer-events-none absolute inset-x-0 z-10 h-[2px] -translate-y-1/2 rounded-full"
                     >
-                      <span className="absolute -top-[4px] -left-[5px] size-[10px] rounded-full bg-red-500" />
+                      <span className="bg-bad-ink absolute -top-[3px] -left-[3px] size-2 rounded-full" />
                     </div>
                   )}
                 </div>

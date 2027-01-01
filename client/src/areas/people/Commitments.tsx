@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Handshake, Loader2, Search } from "lucide-react";
-import { PageShell } from "@/components/PageShell";
+import { TabBody } from "@/components/studio/TabBody";
 import { Button } from "@/components/ui/button";
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { useApi } from "@/hooks/useApi";
 import { peopleApi, type ScanResult } from "@/lib/api/people";
 import { humanizeStamps, plural } from "@/lib/mailText";
-import { EmptyState, FilterChips, Problem, SmallPrint } from "@/areas/mailflow/parts";
+import { plain } from "@/lib/plain";
+import { FinePrint, MailLoading } from "@/areas/mailflow/MailTab";
+import { EmptyState, FilterChips, Problem } from "@/areas/mailflow/parts";
 import { CommitmentRow } from "./parts";
 
 /**
@@ -58,18 +60,23 @@ export function Commitments() {
   }
 
   return (
-    <PageShell
-      title="Promises"
-      wide
-      action={
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground text-[12.5px]">Check sent mail from the last</span>
-          <SelectField
-            aria-label="How far back to look"
-            value={days}
-            onValueChange={setDays}
-            className="border-line-soft flex h-8 rounded-md border px-2 text-[13px]"
-          >
+    <TabBody>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <FilterChips
+          label="Show"
+          value={status}
+          onChange={setStatus}
+          className="-mx-2.5 pb-0"
+          chips={[
+            { key: "open", label: "To do", count: d?.counts.open, urgent: true },
+            { key: "done", label: "Done", count: d?.counts.done },
+            { key: "dismissed", label: "Dismissed", count: d?.counts.dismissed },
+            { key: "all", label: "All" },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <span className="type-small text-muted-foreground">Check sent mail from the last</span>
+          <SelectField aria-label="How far back to look" size="sm" value={days} onValueChange={setDays}>
             <SelectOption value="7">7 days</SelectOption>
             <SelectOption value="14">14 days</SelectOption>
             <SelectOption value="30">30 days</SelectOption>
@@ -80,47 +87,34 @@ export function Commitments() {
             {busy === "scan" ? "Looking…" : "Look for new promises"}
           </Button>
         </div>
-      }
-    >
-      <FilterChips
-        label="Show"
-        value={status}
-        onChange={setStatus}
-        className="mb-4"
-        chips={[
-          { key: "open", label: "To do", count: d?.counts.open, urgent: true },
-          { key: "done", label: "Done", count: d?.counts.done },
-          { key: "dismissed", label: "Dismissed", count: d?.counts.dismissed },
-          { key: "all", label: "All" },
-        ]}
-      />
+      </div>
 
       {d && d.overdue > 0 && status !== "done" && status !== "dismissed" && (
-        <p className="text-destructive mb-3 text-[13.5px]">{plural(d.overdue, "promise")} past the date you gave.</p>
+        <p className="type-small text-bad-ink mb-2">{plural(d.overdue, "promise")} past the date you gave.</p>
       )}
 
-      {problem && <Problem className="mb-3">{problem}</Problem>}
+      {problem && <Problem className="mb-3">{plain(problem)}</Problem>}
 
       {scan && (
-        <div className="border-line-soft mb-4 rounded-lg border p-3 text-[13px]">
+        <div role="status" className="bg-card type-small mb-4 rounded-xl px-3.5 py-2.5">
           {scan.ok ? (
             <p>
-              Checked {plural(scan.scanned, "sent email")} from the last {scan.days} days —{" "}
+              Checked {plural(scan.scanned, "sent email")} from the last {scan.days} days,{" "}
               {scan.filed ? `found ${plural(scan.filed, "new promise")}.` : "no new promises."}
               {!scan.judgeModel && (
-                <span className="text-warn"> The AI didn't answer, so nothing could be checked.</span>
+                <span className="text-warn-ink"> The AI didn't answer, so nothing could be checked.</span>
               )}
             </p>
           ) : (
-            <p className="text-destructive">{scan.error ?? "The check failed."}</p>
+            <p className="text-bad-ink">{plain(scan.error ?? "The check failed.")}</p>
           )}
           {scan.ok && (
-            <SmallPrint summary="Details" className="mt-1.5">
+            <FinePrint summary="Details" className="mt-1">
               <p>
-                {scan.scanned} of {scan.listed} sent emails read · {scan.candidates} sentences checked · {scan.filed} added ·{" "}
-                {scan.alreadyKnown} already known · {scan.notPromise} not a promise · {scan.refusedSpans} refused as not
-                word-for-word · {scan.noRecipient} with no readable recipient
-                {scan.unshown ? ` · ${scan.unshown} past the per-email limit, not checked` : ""}.
+                {scan.scanned} of {scan.listed} sent emails read, {scan.candidates} sentences checked, {scan.filed} added,{" "}
+                {scan.alreadyKnown} already known, {scan.notPromise} not a promise, {scan.refusedSpans} refused as not
+                word-for-word, {scan.noRecipient} with no readable recipient
+                {scan.unshown ? `, ${scan.unshown} past the per-email limit, not checked` : ""}.
               </p>
               <p>
                 {scan.judgeModel
@@ -129,21 +123,17 @@ export function Commitments() {
                 {scan.unjudged && scan.judgeModel ? ` ${scan.unjudged} sentences went unchecked and were not added.` : ""}
                 {scan.model ? ` Wording tightened by ${scan.model}.` : ""}
               </p>
-              {scan.note && <p>{scan.note}</p>}
-            </SmallPrint>
+              {scan.note && <p>{plain(scan.note)}</p>}
+            </FinePrint>
           )}
         </div>
       )}
 
-      {doc.error && <Problem>{doc.error}</Problem>}
-      {doc.loading && !d && (
-        <p className="text-muted-foreground text-[14px]">
-          <Loader2 className="mr-1.5 inline size-3.5 animate-spin" /> Loading…
-        </p>
-      )}
+      {doc.error && <Problem>{plain(doc.error)}</Problem>}
+      {doc.loading && !d && <MailLoading />}
 
       {d && d.commitments.length > 0 && (
-        <div className="border-line-soft bg-card overflow-hidden rounded-xl border">
+        <ul className="-mx-2.5 flex flex-col gap-1">
           {d.commitments.map((c) => (
             <CommitmentRow
               key={c.id}
@@ -152,7 +142,7 @@ export function Commitments() {
               onDecide={(action) => decide(c.id, action)}
             />
           ))}
-        </div>
+        </ul>
       )}
 
       {!doc.loading && d && !d.commitments.length && (
@@ -160,20 +150,20 @@ export function Commitments() {
           icon={Handshake}
           title={status === "open" ? "No open promises" : "Nothing here"}
           body={
-            (d.note ? humanizeStamps(d.note) : null) ??
+            (d.note ? plain(humanizeStamps(d.note)) : null) ??
             (status === "open"
-              ? "Nothing you've promised in your sent mail is waiting. Use “Look for new promises” to check recent emails."
+              ? "Nothing you've promised in your sent mail is waiting. Use Look for new promises to check recent emails."
               : "Pick another filter above.")
           }
         />
       )}
 
-      <SmallPrint summary="How this works" className="mt-8">
+      <FinePrint summary="How this works" className="mt-8">
         <p>
-          Promises are found in your own sent mail. Only the sentence you wrote, who it was to and the date are kept —
-          the rest of the email is read and thrown away. A promise without a date is never marked overdue.
+          Promises are found in your own sent mail. Only the sentence you wrote, who it was to and the date are kept.
+          The rest of the email is read and thrown away. A promise without a date is never marked overdue.
         </p>
-      </SmallPrint>
-    </PageShell>
+      </FinePrint>
+    </TabBody>
   );
 }

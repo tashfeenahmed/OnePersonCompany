@@ -4,8 +4,12 @@ import { ChevronLeft } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Bars } from "@/components/charts";
-import { cn } from "@/lib/utils";
+import { Loading } from "@/components/ui/state";
+import { DataCell, DataRow, DataTable, DayBars, FilterChip } from "@/components/DataPage";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { plain } from "@/lib/plain";
+import { readable } from "@/lib/readable";
 import { count, day } from "@/lib/format";
 import { activityApi } from "@/lib/api/activity";
 
@@ -54,160 +58,98 @@ export function UserProduct({ product }: { product: string }) {
     return (
       <>
         <Back />
-        <p className="text-muted-foreground text-[14px]">{list.error}</p>
+        <p className="type-body text-muted-foreground">{list.error}</p>
       </>
     );
-  if (!list.data) return <p className="text-muted-foreground text-[14px]">Reading…</p>;
+  if (!list.data) return <Loading what="the users" />;
   const d = list.data;
   const bars = (card?.days ?? []).filter((x) => x.signups !== null);
 
   return (
     <>
-      <Back />
-      <div className="mb-4 flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[20px] font-normal tracking-[-0.025em]">{d.product}</h2>
-        <span className="text-muted-foreground text-[13.5px]">
-          {d.total !== null ? (
-            <>
-              {count(d.total)} users by the product's own count
-              {d.total > d.rowsHeld && ` · ${count(d.rowsHeld)} of them listed here`}
-            </>
-          ) : (
-            <>{count(d.rowsHeld)} rows held — the endpoint published no total, so this is a floor</>
-          )}
-        </span>
+      <div>
+        <Back />
+        <SectionHeading
+          meta={d.total !== null
+            ? `${count(d.total)} users${d.total > d.rowsHeld ? `, ${count(d.rowsHeld)} of them listed here` : ""}`
+            : `at least ${count(d.rowsHeld)} users`}
+          info={<>
+            <p>{d.total !== null ? "The total is the product's own count." : "The product gave no total, so this counts the rows held here."}</p>
+            <p>{plain(readable(d.filters.note))}</p>
+          </>}
+        >
+          {d.product}
+        </SectionHeading>
       </div>
 
       {bars.length > 1 && (
-        <div className="bg-card mb-4 rounded-[14px] px-4.5 py-3.5">
-          <Bars
-            values={bars.map((x) => x.signups ?? 0)}
-            barLabels={bars.map((x) => `${x.day} — ${x.signups} signup${x.signups === 1 ? "" : "s"}`)}
-            labels="Signups per day, bucketed from each row's own createdAt — the product's timestamp, not ours."
-          />
-        </div>
+        <Panel>
+          <div className="type-small text-muted-foreground flex items-center gap-1">Signups per day<InfoHint label="About the signups per day"><p>Each user is counted on the day the product says they joined.</p></InfoHint></div>
+          <DayBars className="mt-2" label="Signups per day"
+            days={bars.map((x) => ({ day: x.day, n: x.signups ?? 0, text: `${day(x.day)}: ${x.signups} signup${x.signups === 1 ? "" : "s"}` }))} />
+        </Panel>
       )}
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Input
+          type="search"
+          aria-label="Find a user"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
             setOffset(0);
           }}
-          placeholder="id, plan, country or mail domain"
-          className="h-8 max-w-[280px] text-[13.5px]"
+          placeholder="ID, plan, country or mail domain"
+          className="h-8 w-64 max-sm:w-full"
         />
         {d.facets.plans.slice(0, 8).map((p) => (
-          <Chip key={p} on={plan === p} onClick={() => { setPlan(plan === p ? null : p); setOffset(0); }}>
-            {p}
-          </Chip>
+          <FilterChip key={p} on={plan === p} onClick={() => { setPlan(plan === p ? null : p); setOffset(0); }}>{p}</FilterChip>
         ))}
         {(["true", "false", "unknown"] as const).map((v) => (
-          <Chip key={v} on={paid === v} onClick={() => { setPaid(paid === v ? null : v); setOffset(0); }}>
+          <FilterChip key={v} on={paid === v} onClick={() => { setPaid(paid === v ? null : v); setOffset(0); }}>
             {/* "not paying" rather than "free": a product's own plan values
                 often include a plan CALLED free, and two chips reading "free"
                 that filter on different columns is the kind of ambiguity a
                 reader resolves by clicking one and being surprised. */}
-            {v === "true" ? "paying" : v === "false" ? "not paying" : "paid not said"}
-          </Chip>
+            {v === "true" ? "paying" : v === "false" ? "not paying" : "payment not said"}
+          </FilterChip>
         ))}
-        <span className="text-muted-foreground ml-auto text-[12.5px] tabular-nums">
-          {count(d.matching)} match{d.matching === 1 ? "" : "es"}
-        </span>
+        <span role="status" className="type-small text-muted-foreground ml-auto tabular-nums">{count(d.matching)} match{d.matching === 1 ? "" : "es"}</span>
       </div>
 
-      <div className="overflow-x-auto rounded-[14px] bg-card">
-        <table className="w-full min-w-[560px] text-[13.5px]">
-          <thead>
-            <tr className="text-muted-foreground border-line-soft border-b text-left text-[12px] tracking-[0.04em] uppercase">
-              <th className="px-3.5 py-2 font-normal">Joined</th>
-              <th className="px-3.5 py-2 font-normal">Id</th>
-              <th className="px-3.5 py-2 font-normal">Mail domain</th>
-              <th className="px-3.5 py-2 font-normal">Plan</th>
-              <th className="px-3.5 py-2 font-normal">Paying</th>
-              <th className="px-3.5 py-2 font-normal">Country</th>
-              <th className="px-3.5 py-2 font-normal">Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
+      {d.users.length ? (
+        <Panel>
+          <DataTable label={`Users of ${d.product}`} className="md:-mx-3 md:w-[calc(100%+1.5rem)]"
+            columns={[{ label: "Joined" }, { label: "ID" }, { label: "Mail domain" }, { label: "Plan" }, { label: "Paying" }, { label: "Country" }, { label: "Last seen" }]}>
             {d.users.map((u) => (
-              <tr key={u.id} className="border-line-soft border-t">
-                <td className="px-3.5 py-2 tabular-nums whitespace-nowrap">
-                  {day(u.createdAt, { year: "2-digit" })}
-                </td>
-                <td className="text-muted-foreground max-w-[180px] truncate px-3.5 py-2 font-mono text-[12.5px]">
-                  {u.id}
-                </td>
-                <td className="px-3.5 py-2">{u.emailDomain ?? <Dash />}</td>
-                <td className="px-3.5 py-2">{u.plan ?? <Dash />}</td>
-                <td className="px-3.5 py-2">
-                  {u.paid === null ? (
-                    <span className="text-muted-foreground" title="The product does not publish this field. Not “no”.">
-                      not said
-                    </span>
-                  ) : u.paid ? (
-                    "yes"
-                  ) : (
-                    "no"
-                  )}
-                </td>
-                <td className="px-3.5 py-2">{u.country ?? <Dash />}</td>
-                <td className="px-3.5 py-2 tabular-nums whitespace-nowrap">
-                  {u.lastSeenAt ? day(u.lastSeenAt) : <Dash />}
-                </td>
-              </tr>
+              <DataRow key={u.id}>
+                <DataCell className="tabular-nums whitespace-nowrap max-md:order-1">{day(u.createdAt, { year: "2-digit" })}</DataCell>
+                <DataCell className="text-muted-foreground max-w-[220px] truncate max-md:order-2 max-md:max-w-none max-md:flex-1 max-md:text-right" title={u.id}>{u.id}</DataCell>
+                <DataCell className="max-md:order-3 max-md:basis-full">{u.emailDomain ?? "-"}</DataCell>
+                <DataCell name="Plan" className="max-md:order-3">{u.plan ?? "-"}</DataCell>
+                <DataCell name="Paying" className="max-md:order-3">
+                  {u.paid === null
+                    ? <span className="text-muted-foreground" title="The product does not say. This does not mean no.">not said</span>
+                    : u.paid ? "yes" : "no"}
+                </DataCell>
+                <DataCell name="Country" className="max-md:order-3">{u.country ?? "-"}</DataCell>
+                <DataCell name="Last seen" className="tabular-nums whitespace-nowrap max-md:order-3">{u.lastSeenAt ? day(u.lastSeenAt) : "-"}</DataCell>
+              </DataRow>
             ))}
-          </tbody>
-        </table>
-      </div>
-
-      {!d.users.length && (
-        <p className="text-muted-foreground mt-2.5 text-[14px]">
-          Nothing matches those filters. That is a fact about the filters, not about the product.
-        </p>
+          </DataTable>
+        </Panel>
+      ) : (
+        <p className="type-body text-muted-foreground">No user matches these filters.</p>
       )}
 
       {(offset > 0 || d.matching > offset + d.users.length) && (
-        <div className="mt-3 flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            Previous
-          </Button>
-          <span className="text-muted-foreground text-[12.5px] tabular-nums">
-            {offset + 1}–{offset + d.users.length} of {count(d.matching)}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={offset + d.users.length >= d.matching}
-            onClick={() => setOffset(offset + PAGE)}
-          >
-            Next
-          </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>
+          <span className="type-small text-muted-foreground tabular-nums">{offset + 1} to {offset + d.users.length} of {count(d.matching)}</span>
+          <Button variant="outline" size="sm" disabled={offset + d.users.length >= d.matching} onClick={() => setOffset(offset + PAGE)}>Next</Button>
         </div>
       )}
-
-      <p className="text-muted-foreground mt-2.5 text-[12.5px] leading-relaxed">{d.filters.note}</p>
     </>
-  );
-}
-
-function Dash() {
-  return <span className="text-muted-foreground">—</span>;
-}
-
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "hover:bg-accent rounded-lg border px-2.5 py-1 text-[13px]",
-        on && "bg-accent border-foreground/25 font-medium",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -215,7 +157,7 @@ function Back() {
   return (
     <Link
       to="/activity/users"
-      className="text-muted-foreground hover:text-foreground mb-3 inline-flex items-center gap-1 text-[13.5px]"
+      className="type-small text-muted-foreground hover:text-foreground focus-visible:ring-ring mb-1 -ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2"
     >
       <ChevronLeft className="size-3.5" strokeWidth={1.8} />
       All products

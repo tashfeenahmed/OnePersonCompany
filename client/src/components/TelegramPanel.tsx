@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { StateWord } from "@/components/integrations/Instance";
+import { Note, PanelSection, Row, Rows } from "@/components/integrations/Panel";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useApi } from "@/hooks/useApi";
 import { api, type TelegramBot } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 
 /**
  * What the bridge is doing right now, under the credentials on the Telegram
@@ -45,13 +46,8 @@ export function TelegramPanel() {
   }
 
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-        Bridge
-      </div>
-
-      <div className="flex flex-col gap-3">
+    <PanelSection title="Bridge">
+      <Rows>
         {bots.map((b) => (
           <BotRow
             key={b.accountId}
@@ -60,31 +56,31 @@ export function TelegramPanel() {
             onUnpair={() => unpair(b.accountId)}
           />
         ))}
-      </div>
+      </Rows>
 
       {/* The agent line is the same for every bot, because there is one live
-          backend for the whole app — see chat/backend.ts. */}
-      <p className="text-muted-foreground mt-4 text-[13px]">
+          backend for the whole app: see chat/backend.ts. */}
+      <Note>
         {agent.connected && agent.label
           ? `Replies come from ${agent.label}.`
           : "No agent is live, so a message gets a sentence saying so rather than silence. Connect Hermes or OpenClaw and make one live."}
-      </p>
+      </Note>
 
       {next && (
-        <p className="mt-2 text-[13.5px]">
-          <span className="font-medium">Next:</span> {next}
+        <p className="type-small mt-1.5">
+          <span className="font-medium">Next:</span> {plain(next)}
         </p>
       )}
-    </>
+    </PanelSection>
   );
 }
 
 const STATE_WORD: Record<TelegramBot["poller"]["state"], string> = {
-  starting: "starting",
-  polling: "polling",
-  conflict: "another poll is open",
-  backoff: "backing off",
-  stopped: "stopped",
+  starting: "Starting",
+  polling: "Polling",
+  conflict: "Another poll is open",
+  backoff: "Backing off",
+  stopped: "Stopped",
 };
 
 function BotRow({
@@ -103,50 +99,31 @@ function BotRow({
   const quiet = p.state === "backoff" || (p.state === "conflict" && !worrying);
 
   return (
-    <div className="bg-card rounded-[14px] p-4.5">
-      <div className="flex items-center gap-2 text-[14px]">
-        <span className="font-medium">{bot.label}</span>
-        <span
-          className={cn(
-            "ml-auto flex items-center gap-1.5 text-[12.5px]",
-            worrying
-              ? "text-destructive"
-              : quiet
-                ? "text-warn"
-                : "text-muted-foreground",
-          )}
-        >
-          <i
-            className={cn(
-              "size-1.5 rounded-full",
-              worrying ? "bg-destructive" : quiet ? "bg-warn" : "bg-ok",
-            )}
-          />
+    <Row>
+      <div className="flex min-h-7 items-center gap-2">
+        <span className="type-card">{bot.label}</span>
+        <StateWord tone={worrying ? "bad" : quiet ? "warn" : "ok"} className="ml-auto">
           {STATE_WORD[p.state]}
           {p.state === "backoff" && p.nextAttemptAt
-            ? ` · retry ${ago(p.nextAttemptAt).replace(" ago", "")}`
+            ? `, retry ${ago(p.nextAttemptAt).replace(" ago", "")}`
             : ""}
-        </span>
+        </StateWord>
       </div>
 
       {bot.chat.locked && bot.chat.chatId ? (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
-            Paired with chat{" "}
-            <span className="tabular-nums">{bot.chat.chatId}</span>
+            Paired with chat <span className="tabular-nums">{bot.chat.chatId}</span>
           </span>
           <span className="text-muted-foreground">
             {bot.messages.handled} handled
-            {bot.messages.ignored
-              ? ` · ${bot.messages.ignored} from other chats ignored`
-              : ""}
-            {bot.messages.lastReplyAt
-              ? ` · last reply ${ago(bot.messages.lastReplyAt)}`
-              : ""}
+            {bot.messages.ignored ? `, ${bot.messages.ignored} from other chats ignored` : ""}
+            {bot.messages.lastReplyAt ? `, last reply ${ago(bot.messages.lastReplyAt)}` : ""}
           </span>
           <Button
-            variant="ghost"
-            className="ml-auto h-7 px-2 text-[13px]"
+            variant="outline"
+            size="xs"
+            className="ml-auto"
             disabled={busy}
             onClick={onUnpair}
           >
@@ -154,20 +131,14 @@ function BotRow({
           </Button>
         </div>
       ) : (
-        <p className="text-muted-foreground mt-2 text-[13px]">
-          Not paired yet. The first message the bot receives — from any chat —
-          locks it to that chat; everyone else is ignored and counted.
-          {bot.messages.ignored
-            ? ` ${bot.messages.ignored} so far.`
-            : ""}
+        <p className="text-muted-foreground">
+          Not paired yet. The first message the bot receives, from any chat, locks it to that chat.
+          Everyone else is ignored and counted.
+          {bot.messages.ignored ? ` ${bot.messages.ignored} so far.` : ""}
         </p>
       )}
 
-      {worrying && p.lastError && (
-        <p className="text-destructive mt-2 text-[12.5px] leading-snug">
-          {p.lastError}
-        </p>
-      )}
-    </div>
+      {worrying && p.lastError && <p className="text-bad-ink mt-1">{plain(p.lastError)}</p>}
+    </Row>
   );
 }

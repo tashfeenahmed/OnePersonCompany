@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -10,8 +10,13 @@ import {
   Radio,
   RefreshCw,
   TriangleAlert,
+  UserSearch,
   type LucideIcon,
 } from "lucide-react";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { Choice, Problem, Quiet } from "@/components/ventures/PageBody";
 import { Markdown } from "@/components/Markdown";
 import { ReportFrame } from "@/components/runs/ReportFrame";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +27,7 @@ import {
   Movement,
   PersonDialog,
   PersonHeader,
+  PersonIntro,
   UNFILED,
   WatchlistButton,
   WatchlistDrawer,
@@ -30,6 +36,7 @@ import {
 import { useApi } from "@/hooks/useApi";
 import { WORK_CHANGED } from "@/hooks/useRunQueue";
 import { ago, count, day, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import type { DeltaKey } from "@/lib/watchDeltas";
 import { isHtmlReport } from "@/lib/report";
@@ -167,6 +174,7 @@ export function Person() {
    *  what makes the list reachable rather than a second way to the same place
    *  on the one width that already had one. */
   const [watchOpen, setWatchOpen] = useState(false);
+  const closeWatch = useCallback(() => setWatchOpen(false), []);
   const [saving, setSaving] = useState(false);
   const [formProblem, setFormProblem] = useState<string | null>(null);
 
@@ -243,38 +251,41 @@ export function Person() {
 
   const gone = !person && !file.loading;
 
+  const ways = (
+    <>
+      <WatchlistButton
+        open={watchOpen}
+        total={people.length}
+        onClick={() => setWatchOpen((was) => !was)}
+      />
+      <Button variant="ghost" size="sm" asChild>
+        <Link to="/team/people" title="The People Analyst, and everyone on the list">
+          <UserSearch className="size-4" strokeWidth={1.7} />
+          <span className="max-sm:sr-only">The analyst</span>
+        </Link>
+      </Button>
+    </>
+  );
+
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-1 px-4.5">
-        <Link
-          to="/subagents"
-          className="text-muted-foreground hover:text-foreground px-2 py-1 text-[13.5px]"
-        >
-          Sub-agents
-        </Link>
-        <span className="text-muted-foreground text-[13.5px]">/</span>
-        <Link
-          to="/team/people"
-          className="text-muted-foreground hover:text-foreground px-2 py-1 text-[13.5px]"
-        >
-          The watchlist
-        </Link>
-        <span className="text-muted-foreground text-[13.5px]">/</span>
-        <span className="px-2 py-1 text-[13.5px]">{person?.name ?? "…"}</span>
-        <div className="ml-auto flex items-center gap-0.5">
-          <WatchlistButton
-            open={watchOpen}
-            total={people.length}
-            onClick={() => setWatchOpen((was) => !was)}
-          />
-          <Link
-            to="/team/people"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg px-2 py-1 text-[13.5px]"
-          >
-            The analyst
-          </Link>
-        </div>
-      </header>
+      {person ? (
+        <PersonHeader
+          /* KEYED, so an armed "Really remove" does not survive a switch to
+             somebody else in the rail. */
+          key={person.id}
+          person={person}
+          actions={ways}
+          removing={removing}
+          onEdit={() => {
+            setFormProblem(null);
+            setEditing("this");
+          }}
+          onRemove={() => void removePerson()}
+        />
+      ) : (
+        <PageHeader title={gone && !file.error ? "Nobody at this address" : "…"} actions={ways} />
+      )}
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <WatchRail
@@ -300,60 +311,36 @@ export function Person() {
           }}
         />
 
-        <section className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-6 pb-10">
-          <div className="w-full max-w-[760px]">
-            {file.error && (
-              <div className="border-line-strong bg-card mb-5 rounded-[14px] border px-4.5 py-3.5 text-[13.5px]">
-                <span className="font-medium">This file could not be read.</span>{" "}
-                <span className="text-muted-foreground">{file.error}</span>
-              </div>
-            )}
+        <section className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+          <div className="flex w-full max-w-[1100px] flex-col gap-8">
+            {file.error && <Problem>This file could not be read. {file.error}</Problem>}
 
             {gone && !file.error && (
-              <>
-                <h1 className="mb-1.5 text-[24px] font-normal tracking-[-0.02em]">
-                  Nobody at this address
-                </h1>
-                <p className="text-muted-foreground text-[14px]">
-                  There is no watched person with that id — they may have been
-                  taken off the list. The dossiers written about them are kept;
-                  they are on{" "}
-                  <Link to="/team/people?person=unfiled" className="underline">
-                    the unfiled pile
-                  </Link>
-                  .
-                </p>
-              </>
+              <p className="type-body text-muted-foreground max-w-[60ch]">
+                There is no watched person with that id. They may have been
+                taken off the list. The dossiers written about them are kept;
+                they are on{" "}
+                <Link to="/team/people?person=unfiled" className="text-foreground underline underline-offset-2">
+                  the unfiled pile
+                </Link>
+                .
+              </p>
             )}
 
-            {!person && !gone && !file.error && (
-              <p className="text-muted-foreground text-[13.5px]">Opening the file…</p>
-            )}
+            {!person && !gone && !file.error && <Quiet>Opening the file…</Quiet>}
 
             {person && doc && (
               <>
-                <PersonHeader
-                  /* KEYED, so an armed "Really remove" does not survive a
-                     switch to somebody else in the rail. */
-                  key={person.id}
-                  person={person}
-                  removing={removing}
-                  writing={writing}
-                  onEdit={() => {
-                    setFormProblem(null);
-                    setEditing("this");
-                  }}
-                  onRemove={() => void removePerson()}
-                  onWrite={(focus) => void writeDossier(focus)}
-                />
-
-                {problem && (
-                  <p role="alert" className="text-destructive mb-4 text-[13px]">
-                    {problem}
-                  </p>
-                )}
-
-                <Relationship contact={doc.contact} />
+                <div className="flex flex-col gap-4">
+                  <PersonIntro
+                    key={person.id}
+                    person={person}
+                    writing={writing}
+                    onWrite={(focus) => void writeDossier(focus)}
+                  />
+                  {problem && <Problem>{problem}</Problem>}
+                  <Relationship contact={doc.contact} />
+                </div>
 
                 <Numbers
                   person={person}
@@ -370,101 +357,71 @@ export function Person() {
                 />
 
                 {/* ------------------------------------------- the shelf */}
-                <h2 className="mb-2 text-[14px] font-medium">Dossiers</h2>
-                {dossiers.length === 0 ? (
-                  <p className="text-muted-foreground text-[13.5px]">
-                    No dossier yet. The button at the top writes the first one.
-                  </p>
-                ) : (
-                  <>
-                    <div className="mb-3 flex flex-wrap items-center gap-1.5">
-                      {dossiers.map((r) => (
-                        <button
-                          key={r.id}
-                          onClick={() => setPicked(r.id)}
-                          title={`${r.title} · ${statusWord(r.status)}`}
-                          className={cn(
-                            "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] transition-colors",
-                            r.id === shownId
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-card hover:bg-card-hover",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "size-1.5 shrink-0 rounded-full",
-                              statusTone(r.status),
-                            )}
-                          />
-                          {day(r.finishedAt ?? r.queuedAt)}
-                        </button>
-                      ))}
-                    </div>
-
-                    {report.data ? (
-                      <article>
-                        {report.data.error && (
-                          <p className="text-destructive mb-2 text-[13.5px] leading-relaxed">
-                            {report.data.error}
-                          </p>
-                        )}
-                        {body &&
-                          (bodyIsHtml ? (
-                            <ReportFrame
-                              html={body}
-                              title={report.data.title}
-                              fileName={report.data.title}
-                            />
-                          ) : (
-                            <Markdown text={body} />
-                          ))}
-                        {report.data.status === "running" && (
-                          <p className="text-muted-foreground mt-2 text-[13.5px]">
-                            writing…
-                          </p>
-                        )}
-                        {report.data.status === "queued" && (
-                          <p className="text-muted-foreground text-[13.5px]">
-                            Waiting its turn. One run at a time on this box.
-                          </p>
-                        )}
-                        {!body &&
-                          !report.data.error &&
-                          report.data.status !== "running" &&
-                          report.data.status !== "queued" && (
-                            <p className="text-muted-foreground text-[13.5px]">
-                              Nothing was written.
-                            </p>
-                          )}
-                        {report.data.status === "failed" && body && (
-                          <p className="text-muted-foreground mt-1 text-[12.5px]">
-                            <TriangleAlert
-                              className="mr-1 inline size-3 align-[-1px]"
-                              strokeWidth={1.8}
-                            />
-                            Stopped before it finished — this is what it had
-                            written.
-                          </p>
-                        )}
-                        <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-1 text-[12.5px]">
-                          {when(report.data.finishedAt ?? report.data.queuedAt)}
-                          <span>·</span>
-                          <Link
-                            to={runAddress(report.data)}
-                            className="hover:text-foreground flex items-center gap-0.5 underline"
+                <section>
+                  <SectionHeading className="mb-2">Dossiers</SectionHeading>
+                  {dossiers.length === 0 ? (
+                    <Quiet>No dossier yet. The button at the top writes the first one.</Quiet>
+                  ) : (
+                    <>
+                      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+                        {dossiers.map((r) => (
+                          <Choice
+                            key={r.id}
+                            on={r.id === shownId}
+                            onClick={() => setPicked(r.id)}
+                            title={`${r.title} · ${statusWord(r.status)}`}
+                            className={cn("type-small h-8 items-center gap-2 rounded-lg px-2.5", r.id === shownId && "font-medium")}
                           >
-                            Full report
-                            <ArrowUpRight className="size-3" strokeWidth={1.8} />
-                          </Link>
-                        </p>
-                      </article>
-                    ) : (
-                      <p className="text-muted-foreground text-[13.5px]">
-                        {report.error ?? "Reading the report…"}
-                      </p>
-                    )}
-                  </>
-                )}
+                            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(r.status))} />
+                            {day(r.finishedAt ?? r.queuedAt, { nullText: "-" })}
+                          </Choice>
+                        ))}
+                      </div>
+
+                      {report.data ? (
+                        <article>
+                          {report.data.error && <Problem className="mb-3">{report.data.error}</Problem>}
+                          {body &&
+                            (bodyIsHtml ? (
+                              <ReportFrame
+                                html={body}
+                                title={report.data.title}
+                                fileName={report.data.title}
+                              />
+                            ) : (
+                              <div className="max-w-[760px]"><Markdown text={body} /></div>
+                            ))}
+                          {report.data.status === "running" && <Quiet className="mt-2">Writing…</Quiet>}
+                          {report.data.status === "queued" && <Quiet>Waiting its turn. One run goes at a time.</Quiet>}
+                          {!body &&
+                            !report.data.error &&
+                            report.data.status !== "running" &&
+                            report.data.status !== "queued" && <Quiet>Nothing was written.</Quiet>}
+                          {report.data.status === "failed" && body && (
+                            <Quiet className="mt-2">
+                              <TriangleAlert className="text-warn-ink mr-1.5 inline size-3.5 align-[-2px]" strokeWidth={1.8} aria-hidden />
+                              Stopped before it finished. This is what it had written.
+                            </Quiet>
+                          )}
+                          <p className="type-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-3">
+                            {when(report.data.finishedAt ?? report.data.queuedAt)}
+                            <Link
+                              to={runAddress(report.data)}
+                              className="hover:text-foreground flex items-center gap-0.5 underline underline-offset-2"
+                            >
+                              Full report
+                              <ArrowUpRight className="size-3.5" strokeWidth={1.7} />
+                            </Link>
+                          </p>
+                        </article>
+                      ) : report.error ? (
+                        <Problem>{report.error}</Problem>
+                      ) : (
+                        <Quiet>Reading the report…</Quiet>
+                      )}
+                    </>
+                  )}
+                </section>
               </>
             )}
           </div>
@@ -478,7 +435,7 @@ export function Person() {
           people={people}
           sweep={watch.data?.sweep ?? null}
           loading={watch.loading && !watch.data}
-          onClose={() => setWatchOpen(false)}
+          onClose={closeWatch}
           onAdd={() => {
             setWatchOpen(false);
             setFormProblem(null);
@@ -514,21 +471,16 @@ export function Person() {
  * are already plain.
  */
 function Relationship({ contact }: { contact: PersonContact | null }) {
-  if (!contact)
-    return (
-      <p className="text-muted-foreground mb-6 text-[13.5px]">
-        Not in the mailbox — no correspondence rhythm to show.
-      </p>
-    );
+  if (!contact) return <Quiet>Not in the mailbox, so there is no correspondence rhythm to show.</Quiet>;
 
   const word =
     contact.temperature === "warm"
-      ? "current"
+      ? "Current"
       : contact.temperature === "cooling"
-        ? "cooling"
+        ? "Cooling"
         : contact.temperature === "cold"
-          ? "cold"
-          : "no rhythm measured yet";
+          ? "Cold"
+          : "No rhythm measured yet";
   const look =
     contact.temperature === "warm"
       ? "ok"
@@ -539,30 +491,24 @@ function Relationship({ contact }: { contact: PersonContact | null }) {
           : "muted";
 
   return (
-    <div className="mb-6">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px]">
-        <Badge variant={look}>{word}</Badge>
-        <span>
-          {contact.quietDays === null
-            ? "no gap measured yet"
-            : `quiet ${contact.quietDays} ${contact.quietDays === 1 ? "day" : "days"}`}
-        </span>
-        {contact.cadenceDays !== null && (
-          <span className="text-muted-foreground">
-            · usually every {contact.cadenceDays} days
-          </span>
-        )}
-        {contact.lastAt && (
-          <span className="text-muted-foreground">
-            · last exchange {day(contact.lastAt)}
-          </span>
-        )}
-        <span className="text-muted-foreground">
-          · {contact.received} in, {contact.sent} out
-        </span>
-      </div>
+    <div className="type-small flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Badge variant={look}>{word}</Badge>
+      <span>
+        {contact.quietDays === null
+          ? "no gap measured yet"
+          : `quiet ${contact.quietDays} ${contact.quietDays === 1 ? "day" : "days"}`}
+      </span>
+      {contact.cadenceDays !== null && (
+        <span className="text-muted-foreground">usually every {contact.cadenceDays} days</span>
+      )}
+      {contact.lastAt && <span className="text-muted-foreground">last exchange {day(contact.lastAt)}</span>}
+      <span className="text-muted-foreground">
+        {contact.received} in, {contact.sent} out
+      </span>
       {contact.why && (
-        <p className="text-muted-foreground mt-1 text-[12.5px]">{contact.why}</p>
+        <InfoHint label="How this was worked out" className="-ml-2">
+          <p>{plain(contact.why)}</p>
+        </InfoHint>
       )}
     </div>
   );
@@ -571,7 +517,7 @@ function Relationship({ contact }: { contact: PersonContact | null }) {
 /* ------------------------------------------------------------ the numbers */
 
 /** The size the shape is drawn at, beside the figure rather than under it. */
-const SPARK_W = 120;
+const SPARK_W = 60;
 const SPARK_H = 28;
 
 /**
@@ -709,33 +655,24 @@ function Numbers({
     cards.push({ key: "hnKarma", label: "HN karma", icon: Flame, value: m.hnKarma });
 
   if (cards.length === 0 && events === 0)
-    return (
-      <p className="text-muted-foreground mb-6 text-[13.5px]">
-        Nothing pulled yet — press Refresh to read their public activity.
-      </p>
-    );
+    return <Quiet>Nothing pulled yet. Press Refresh to read their public activity.</Quiet>;
   if (cards.length === 0) return null;
 
   return (
-    <section className="mb-6">
-      <div className="mb-2 flex items-baseline gap-2">
-        <h2 className="text-[14px] font-medium">Tracked numbers</h2>
-        {m.at && (
-          <span className="text-muted-foreground text-[12.5px]">
-            measured {ago(m.at)}
-          </span>
-        )}
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+    <section>
+      <SectionHeading className="mb-3" meta={m.at ? `measured ${ago(m.at)}` : undefined}>Tracked numbers</SectionHeading>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(190px,100%),1fr))] gap-4 max-sm:gap-2.5">
         {cards.map((c) => (
-          <div key={c.key} className="bg-card rounded-[14px] px-4 py-3.5">
-            <div className="text-muted-foreground flex items-center gap-1.5 text-[12px]">
-              <c.icon className="size-3.5 shrink-0" strokeWidth={1.6} />
+          <div key={c.key} className="surface p-4">
+            <p className="type-small text-muted-foreground flex items-center gap-1.5">
+              <c.icon className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />
               {c.label}
-            </div>
-            <div className="mt-1 flex items-end gap-2">
-              <div className="text-[22px] leading-none tabular-nums">{count(c.value)}</div>
-              <Movement n={m.deltas[c.key]} />
+            </p>
+            <div className="mt-1 flex items-end justify-between gap-2">
+              <div className="grid whitespace-nowrap">
+                <span className="type-figure-sm">{count(c.value)}</span>
+                <Movement n={m.deltas[c.key]} />
+              </div>
               <Spark points={seriesOf(history, c.key)} label={c.label} />
             </div>
           </div>
@@ -787,22 +724,25 @@ const isSignal = (e: PersonEvent): boolean => e.source === SIGNAL_SOURCE;
  * carries the mark for one, and is coloured — because the whole reason these
  * rows are on the timeline is that they are the ones nobody announced.
  */
+const SOURCE_NAME: Record<string, string> = {
+  github: "GitHub",
+  bluesky: "Bluesky",
+  hn: "Hacker News",
+  hackernews: "Hacker News",
+  rss: "RSS",
+  substack: "Substack",
+  youtube: "YouTube",
+};
+
 function SourceChip({ source }: { source: string }) {
   if (source === SIGNAL_SOURCE)
     return (
-      <span
-        title="Something this box noticed — nobody published it"
-        className="bg-ok-bg text-ok flex shrink-0 items-center gap-1 rounded-md px-1.5 py-px text-[11px]"
-      >
-        <Radio className="size-3 shrink-0" strokeWidth={1.8} />
+      <Badge variant="ok" title="Something this box noticed. Nobody published it.">
+        <Radio strokeWidth={1.8} />
         signal
-      </span>
+      </Badge>
     );
-  return (
-    <span className="bg-muted text-muted-foreground shrink-0 rounded-md px-1.5 py-px text-[11px]">
-      {source}
-    </span>
-  );
+  return <Badge variant="muted">{SOURCE_NAME[source] ?? source}</Badge>;
 }
 
 /** How many rows before the list stops being a page and starts being a log. */
@@ -836,99 +776,81 @@ function Activity({
   }
 
   return (
-    <section className="mb-6">
-      <div className="mb-2 flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[14px] font-medium">Activity</h2>
-        <span className="text-muted-foreground text-[12.5px]">
-          pulled {pulledAt ? ago(pulledAt) : "never"}
-        </span>
-        <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto"
-          disabled={pulling}
-          onClick={onPull}
-        >
-          <RefreshCw className={cn("size-3.5", pulling && "animate-spin")} strokeWidth={1.8} />
-          {pulling ? "Reading…" : "Refresh"}
-        </Button>
-      </div>
+    <section>
+      <SectionHeading
+        className="mb-3"
+        meta={`pulled ${pulledAt ? ago(pulledAt) : "never"}`}
+        actions={
+          <Button size="sm" variant="outline" disabled={pulling} onClick={onPull}>
+            <RefreshCw className={cn("size-3.5", pulling && "animate-spin")} strokeWidth={1.8} />
+            {pulling ? "Reading…" : "Refresh"}
+          </Button>
+        }
+      >
+        Activity
+      </SectionHeading>
 
       {/* A PULL THAT READ THREE OF FOUR SOURCES IS A PARTIAL SUCCESS, and what
-          is on screen is still true. The sentence says which quarter is
-          missing rather than the page throwing the other three away. */}
+          is on screen is still true. The line says how many are missing and
+          opens on which, rather than the page throwing the others away. */}
       {warnings.length > 0 && (
-        <ul className="text-muted-foreground mb-2 text-[12.5px]">
-          {warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
+        <p className="type-small text-warn-ink mb-3 flex items-center gap-1.5">
+          <TriangleAlert className="size-3.5 shrink-0" strokeWidth={1.8} aria-hidden />
+          {warnings.length === 1 ? "One reading did not come back." : `${warnings.length} readings did not come back.`}
+          <InfoHint label="What did not come back" wide>
+            {warnings.map((w) => <p key={w}>{plain(w)}</p>)}
+          </InfoHint>
+        </p>
       )}
 
       {events.length === 0 ? (
-        <p className="text-muted-foreground text-[13.5px]">
-          No public activity on record yet.
-        </p>
+        <Quiet>No public activity on record yet.</Quiet>
       ) : (
-        <>
-          <div className="flex flex-col">
-            {weeks.map((w) => (
-              <Fragment key={w.key}>
-                <div className="text-muted-foreground bg-background sticky top-0 z-10 py-1 text-[11.5px] tracking-[0.04em] uppercase">
-                  {w.label}
-                </div>
-                {w.events.map((e) => (
-                  <div
-                    key={e.key}
-                    className="border-line-soft flex items-baseline gap-2 border-b py-1.5 last:border-b-0"
-                  >
-                    <SourceChip source={e.source} />
-                    {e.url ? (
-                      <a
-                        href={e.url}
-                        target="_blank"
-                        rel="noreferrer noopener"
-                        className="hover:text-foreground min-w-0 flex-1 truncate text-[13.5px] underline decoration-transparent transition-colors hover:decoration-current"
-                      >
-                        {e.title}
-                      </a>
-                    ) : (
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate text-[13.5px]",
-                          /* A LITTLE HEAVIER, NOT A DIFFERENT COLOUR. These
-                             rows sit among posts and commits and are the ones
-                             worth stopping on; weight says that without
-                             turning the timeline into two lists. */
-                          isSignal(e) && "font-medium",
-                        )}
-                      >
-                        {e.title}
-                      </span>
-                    )}
-                    {isNew(e) && (
-                      <span className="bg-ok-bg text-ok shrink-0 rounded-full px-1.5 text-[10px] font-medium tracking-[0.06em]">
-                        NEW
-                      </span>
-                    )}
-                    <span className="text-muted-foreground shrink-0 font-mono text-[11.5px]">
-                      {e.at ? day(e.at) : "—"}
+        <Panel as="div" className="flex flex-col gap-4">
+          {weeks.map((w) => (
+            <div key={w.key}>
+              <h3 className="type-meta text-muted-foreground mb-1">{w.label}</h3>
+              {w.events.map((e) => (
+                <div key={e.key} className="type-small flex min-h-8 items-center gap-2.5">
+                  <SourceChip source={e.source} />
+                  {e.url ? (
+                    <a
+                      href={e.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="decoration-foreground/25 hover:decoration-foreground/60 min-w-0 flex-1 truncate underline underline-offset-[3px]"
+                    >
+                      {e.title}
+                    </a>
+                  ) : (
+                    <span
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        /* A LITTLE HEAVIER, NOT A DIFFERENT COLOUR. These
+                           rows sit among posts and commits and are the ones
+                           worth stopping on; weight says that without
+                           turning the timeline into two lists. */
+                        isSignal(e) && "font-medium",
+                      )}
+                    >
+                      {e.title}
                     </span>
-                  </div>
-                ))}
-              </Fragment>
-            ))}
-          </div>
+                  )}
+                  {isNew(e) && <Badge variant="ok">New</Badge>}
+                  <span className="type-meta text-muted-foreground w-12 shrink-0 text-right tabular-nums">
+                    {e.at ? day(e.at) : "-"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))}
 
           {!all && events.length > FIRST && (
-            <button
-              onClick={() => setAll(true)}
-              className="text-muted-foreground hover:text-foreground mt-2 text-[12.5px] underline"
-            >
+            <Button size="sm" variant="outline" className="self-start" onClick={() => setAll(true)}>
               Show all {events.length}
-            </button>
+            </Button>
           )}
-        </>
+        </Panel>
       )}
     </section>
   );

@@ -1,7 +1,14 @@
 import { useState } from "react";
-import { ChevronRight, CircleCheck, CircleDashed, Trash2 } from "lucide-react";
+import { CircleCheck, CircleDashed, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { DataCell, DataRow, DataTable } from "@/components/DataPage";
+import { Disclosure } from "@/components/Disclosure";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
 import { useApi } from "@/hooks/useApi";
-import { ago } from "@/lib/format";
+import { ago, day } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import {
   isStale,
@@ -81,9 +88,7 @@ export function CompetitorTable({
 
   if (!venture)
     return (
-      <p className="text-muted-foreground text-[14px]">
-        Pick a venture to see the rivals found for it.
-      </p>
+      <p className="type-body text-muted-foreground">Pick a venture to see the rivals found for it.</p>
     );
 
   const profiles = doc.data?.profiles ?? [];
@@ -142,16 +147,16 @@ export function CompetitorTable({
   }
 
   return (
-    <>
+    <div className="space-y-5 pt-2">
       {(resolved.length > 0 || open.length > 0) && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-3 md:grid-cols-2">
           {/* LAST TIME first, because it is the answer to a question the owner
               already had. A list of new questions reads as work; a list of
               answered ones reads as progress, and the sweep earned it. */}
           {resolved.length > 0 && (
             <FocusList
               title="Last time"
-              hint="What the previous sweep said to look at, and what this one found."
+              hint="What the sweep before asked to look at, and what this one found."
               items={resolved}
               resolved
             />
@@ -161,53 +166,44 @@ export function CompetitorTable({
               title="Next time"
               /* SAYS WHY AN ITEM CAN APPEAR IN BOTH PANELS. Anything the last
                  sweep raised and this one did not settle is still open, so it
-                 is in both — marked "not got to" on the left and waiting on
-                 the right. Without the clause that reads as the same list
+                 is in both — marked "not got to" in one and waiting in the
+                 other. Without the clause that reads as the same list
                  printed twice. */
-              hint="Still open, including anything on the left this sweep did not settle. The next sweep is handed all of it."
+              hint="Still open, including anything from last time this sweep did not settle. The next sweep gets all of it."
               items={open}
             />
           )}
         </div>
       )}
 
-      <div className="mb-3 flex flex-wrap items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
+      <section>
+        <SectionHeading
+          className="mb-1.5"
+          info={<><p>The list grows with each sweep. A sweep checks the rivals it already knows and adds new ones.</p><p>Press a positioning or a price to correct it. The next sweep can write over your text.</p></>}
+          meta={doc.loading && !doc.data ? "Loading…" : doc.error ? undefined
+            : profiles.length === 0 ? "Nothing found yet"
+            : `${profiles.length} ${profiles.length === 1 ? "rival" : "rivals"} from ${doc.data?.runs ?? 0} ${(doc.data?.runs ?? 0) === 1 ? "sweep" : "sweeps"}${doc.data?.lastRun ? `, last ${ago(doc.data.lastRun)}` : ""}`}
+        >
           Who else is in this market
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {doc.loading && !doc.data
-            ? "loading…"
-            : doc.error
-              ? doc.error
-              : profiles.length === 0
-                ? "nothing found yet"
-                : `${profiles.length} ${profiles.length === 1 ? "rival" : "rivals"} · ${doc.data?.runs ?? 0} ${
-                    (doc.data?.runs ?? 0) === 1 ? "sweep" : "sweeps"
-                  }${doc.data?.lastRun ? `, last ${ago(doc.data.lastRun)}` : ""}`}
-        </span>
-      </div>
-
-      {profiles.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
-          {doc.error
-            ? "The profiles could not be read."
-            : `No rivals have been recorded for ${venture.name}. A sweep builds this list and the next one deepens it.`}
-        </p>
-      ) : (
-        <div className="overflow-x-auto rounded-[14px] bg-card">
-          <table className="w-full text-[13.5px]">
-            <thead className="text-muted-foreground border-line-soft border-b text-[12px] tracking-[0.06em] uppercase">
-              <tr>
-                <th className="px-3 py-2 text-left font-normal">Name</th>
-                <th className="px-3 py-2 text-left font-normal">Positioning</th>
-                <th className="px-3 py-2 text-left font-normal">Pricing</th>
-                <th className="px-3 py-2 text-right font-normal">Verified</th>
-                <th className="px-3 py-2 text-right font-normal">First seen</th>
-                <th className="w-8 px-2 py-2" />
-              </tr>
-            </thead>
-            <tbody>
+        </SectionHeading>
+        {profiles.length === 0 ? (
+          <p className="type-body text-muted-foreground max-w-[76ch]">
+            {doc.error
+              ? <>The profiles could not be read. <span className="text-bad-ink">{doc.error}</span></>
+              : `No rivals have been recorded for ${venture.name}. A sweep builds this list and the next one adds to it.`}
+          </p>
+        ) : (
+          <Panel as="div" className="p-2! sm:p-2!">
+            <DataTable
+              label="Rivals"
+              columns={[
+                { label: "Name", className: "md:w-[25%]" },
+                { label: "Positioning" },
+                { label: "Pricing", className: "md:w-[22%]" },
+                { label: "Verified", right: true },
+                { label: "Actions", hidden: true },
+              ]}
+            >
               {profiles.map((p) => (
                 <Row
                   key={p.name}
@@ -217,17 +213,16 @@ export function CompetitorTable({
                   onRemove={remove}
                 />
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
+            </DataTable>
+          </Panel>
+        )}
+      </section>
+    </div>
   );
 }
 
-/** One rival. Split out of the table because it holds the changes disclosure's
- *  own open/closed state, and a `useState` per row cannot live in a map inside
- *  the parent. */
+/** One rival. Its strong and weak points sit under the positioning, which is
+ *  the column with the width for a sentence. */
 function Row({
   profile: p,
   busy,
@@ -239,124 +234,83 @@ function Row({
   onPatch: (name: string, field: "positioning" | "pricing", value: string) => void;
   onRemove: (p: CompetitorProfile) => void;
 }) {
-  const [showChanges, setShowChanges] = useState(false);
   const recent = recentChange(p.changes);
   const stale = isStale(p.verifiedAgo);
 
   return (
-    <tr
-      className={cn(
-        "border-line-soft border-t align-top",
-        busy === p.name && "opacity-50",
-      )}
-    >
-      <td className="px-3 py-2">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <DataRow className={cn("relative max-md:px-2", busy === p.name && "opacity-50")}>
+      <DataCell className="max-md:w-full max-md:pr-9 md:py-2">
+        <div className="font-medium">
           {p.url ? (
-            <a
-              href={p.url}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:underline"
-            >
-              {p.name}
-            </a>
+            <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline">{p.name}</a>
           ) : (
             p.name
           )}
-          {/* THE NOTE IS THE BADGE. It names what moved — "price moved, $14 →
-              $19" — and it is written by the server at merge time, because it
-              compares against a value this side never sees. The field name is
-              the fallback for a change recorded before the notes existed. */}
-          {recent && (
-            <span
-              title={`${recent.field} · ${ago(recent.at)}`}
-              className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[11.5px] whitespace-nowrap text-amber-700 dark:text-amber-400"
-            >
-              {recent.note || `${recent.field} changed`}
-            </span>
-          )}
         </div>
-        {p.domain && (
-          <div className="text-muted-foreground mt-0.5 font-mono text-[11px]">
-            {p.domain}
-          </div>
+        {p.domain && <div className="type-small text-muted-foreground break-all">{p.domain}</div>}
+        {/* THE NOTE IS THE BADGE. It names what moved — "price moved, $14 →
+            $19" — and it is written by the server at merge time, because it
+            compares against a value this side never sees. The field name is
+            the fallback for a change recorded before the notes existed. */}
+        {recent && (
+          <Badge variant="warn" title={`${recent.field}, ${ago(recent.at)}`} className="mt-1 h-auto max-w-full py-0.5 whitespace-normal">
+            <span className="inline-block first-letter:uppercase">{plain(recent.note || `${recent.field} changed`)}</span>
+          </Badge>
         )}
-        {(p.strengths.length > 0 || p.weaknesses.length > 0) && (
-          <div className="text-muted-foreground mt-0.5 text-[12.5px] leading-relaxed">
-            {p.strengths.length > 0 && <div>Strong: {p.strengths.join(", ")}</div>}
-            {p.weaknesses.length > 0 && <div>Weak: {p.weaknesses.join(", ")}</div>}
-          </div>
-        )}
-        {/* THE HISTORY IS ONE CLICK AWAY RATHER THAN GONE. The badge above
-            shows the newest movement while it is still news; everything the
-            register has ever recorded about this rival is here, oldest first,
-            which is the shape a story reads in. */}
-        {p.changes.length > 0 && (
-          <div className="mt-1">
-            <button
-              onClick={() => setShowChanges((v) => !v)}
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px]"
-            >
-              <ChevronRight
-                className={cn("size-3.5 transition-transform", showChanges && "rotate-90")}
-                strokeWidth={1.6}
-              />
-              {p.changes.length} {p.changes.length === 1 ? "change" : "changes"}
-            </button>
-            {showChanges && (
-              <ul className="text-muted-foreground mt-1 space-y-0.5 text-[12px] leading-relaxed">
-                {p.changes.map((c: ChangeLike, i: number) => (
-                  <li key={`${c.at}-${i}`}>
-                    <span className="font-mono text-[11px]">{c.at.slice(0, 10)}</span>{" "}
-                    {c.note || `${c.field} changed`}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </td>
-      <td className="px-3 py-2">
+      </DataCell>
+      <DataCell className="max-md:w-full md:py-2">
         <Cell
+          label={`Positioning of ${p.name}`}
           value={p.positioning}
           busy={busy === p.name + "positioning"}
           onSave={(v) => onPatch(p.name, "positioning", v)}
         />
-      </td>
-      <td className="px-3 py-2">
+        {p.strengths.length > 0 && <p className="type-small text-muted-foreground mt-1"><span className="text-foreground">Strong:</span> {plain(p.strengths.join("; "))}</p>}
+        {p.weaknesses.length > 0 && <p className="type-small text-muted-foreground mt-0.5"><span className="text-foreground">Weak:</span> {plain(p.weaknesses.join("; "))}</p>}
+        {/* THE HISTORY IS ONE CLICK AWAY RATHER THAN GONE. The badge shows the
+            newest movement while it is still news; everything the register has
+            ever recorded about this rival is here, oldest first, which is the
+            shape a story reads in. */}
+        {p.changes.length > 0 && (
+          <Disclosure className="mt-1" bodyClassName="pt-1" summary={`${p.changes.length} ${p.changes.length === 1 ? "change" : "changes"}`}>
+            <ul className="type-small text-muted-foreground space-y-0.5">
+              {p.changes.map((c: ChangeLike, i: number) => (
+                <li key={`${c.at}-${i}`}>
+                  <span className="text-foreground tabular-nums">{day(c.at, { year: true })}</span>{" "}
+                  {plain(c.note || `${c.field} changed`)}
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
+      </DataCell>
+      <DataCell className="max-md:w-full md:py-2">
         <Cell
+          label={`Pricing of ${p.name}`}
           value={p.pricing}
           busy={busy === p.name + "pricing"}
           onSave={(v) => onPatch(p.name, "pricing", v)}
         />
-      </td>
-      <td
-        className={cn(
-          "px-3 py-2 text-right whitespace-nowrap",
-          stale ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
-        )}
-        title={
-          stale
-            ? "No sweep has confirmed this one in over six weeks. Read what it says as what was true then, not as what is true now."
-            : verifiedLabel(p.verifiedAgo)
-        }
-      >
-        {ago(p.lastVerified)}
-      </td>
-      <td className="text-muted-foreground px-3 py-2 text-right whitespace-nowrap">
-        {ago(p.firstSeen)}
-      </td>
-      <td className="px-2 py-2 text-right">
-        <button
-          onClick={() => onRemove(p)}
-          title={`Forget ${p.name}`}
-          className="text-muted-foreground hover:text-destructive rounded-md p-1"
+      </DataCell>
+      <DataCell right className="max-md:w-full md:py-2 md:whitespace-nowrap">
+        <span
+          className={cn("type-small", stale ? "text-warn-ink" : "text-foreground")}
+          title={
+            stale
+              ? "No sweep has confirmed this one in over six weeks. Read what it says as what was true then, not as what is true now."
+              : verifiedLabel(p.verifiedAgo)
+          }
         >
+          <span className="md:hidden">Verified </span>{ago(p.lastVerified)}{stale && <span className="sr-only">, not confirmed in over six weeks</span>}
+        </span>
+        <span className="type-small text-muted-foreground max-md:ml-2 md:block">first seen {ago(p.firstSeen)}</span>
+      </DataCell>
+      <DataCell className="max-md:absolute max-md:top-2 max-md:right-1 md:w-8 md:py-1.5">
+        <Button size="icon-sm" variant="ghost" onClick={() => onRemove(p)} aria-label={`Forget ${p.name}`} title={`Forget ${p.name}`} className="text-muted-foreground hover:text-bad-ink">
           <Trash2 className="size-3.5" strokeWidth={1.6} />
-        </button>
-      </td>
-    </tr>
+        </Button>
+      </DataCell>
+    </DataRow>
   );
 }
 
@@ -382,56 +336,29 @@ function FocusList({
   resolved?: boolean;
 }) {
   return (
-    <div className="rounded-[14px] bg-card p-3">
-      <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-        {title}
-      </div>
-      <p className="text-muted-foreground mt-0.5 text-[12px] leading-relaxed">
-        {hint}
-      </p>
-      <ul className="mt-2 space-y-2">
-        {items.map((f) => (
-          <li key={f.id} className="flex gap-2">
-            {resolved ? (
-              f.done ? (
-                <CircleCheck
-                  className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                  strokeWidth={1.8}
-                />
-              ) : (
-                <CircleDashed
-                  className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
-                  strokeWidth={1.8}
-                />
-              )
-            ) : (
-              <CircleDashed
-                className="text-muted-foreground mt-0.5 size-3.5 shrink-0"
-                strokeWidth={1.8}
-              />
-            )}
-            <div className="min-w-0">
-              <div className="text-[13px] leading-snug">{f.title}</div>
-              {(f.note ?? f.detail) && (
-                <div className="text-muted-foreground mt-0.5 text-[12px] leading-relaxed">
-                  {f.note ?? f.detail}
-                </div>
-              )}
-              {resolved && !f.done && (
-                <div className="text-muted-foreground mt-0.5 text-[12px] italic">
-                  Not got to. It stays open.
-                </div>
-              )}
-            </div>
-          </li>
-        ))}
+    <Panel>
+      <PanelHeader title={title} info={<p>{hint}</p>} />
+      <ul className="mt-2 space-y-2.5">
+        {items.map((f) => {
+          const Mark = resolved && f.done ? CircleCheck : CircleDashed;
+          return (
+            <li key={f.id} className="flex gap-2.5">
+              <Mark aria-hidden className={cn("mt-[3px] size-3.5 shrink-0", resolved && f.done ? "text-ok-ink" : "text-muted-foreground")} strokeWidth={1.8} />
+              <div className="min-w-0">
+                <p className="type-body">{plain(f.title)}</p>
+                {(f.note ?? f.detail) && <p className="type-small text-muted-foreground mt-0.5">{plain((f.note ?? f.detail)!)}</p>}
+                {resolved && !f.done && <p className="type-small text-muted-foreground mt-0.5">Not got to. It stays open.</p>}
+              </div>
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </Panel>
   );
 }
 
 /**
- * One editable cell: text until it is clicked, an input until it is left.
+ * One editable cell: text until it is clicked, a field until it is left.
  *
  * NO SAVE BUTTON, because a table of two editable columns and eight rows would
  * grow sixteen of them. Escape abandons the edit and blur or Enter commits it,
@@ -439,10 +366,12 @@ function FocusList({
  * value does not write — a stray click should not stamp a row.
  */
 function Cell({
+  label,
   value,
   busy,
   onSave,
 }: {
+  label: string;
   value: string | null;
   busy: boolean;
   onSave: (v: string) => void;
@@ -453,37 +382,44 @@ function Cell({
   if (!editing)
     return (
       <button
+        type="button"
         onClick={() => {
           setDraft(value ?? "");
           setEditing(true);
         }}
         disabled={busy}
+        title="Press to correct it"
         className={cn(
-          "hover:bg-accent -mx-1 w-full rounded-md px-1 py-0.5 text-left leading-relaxed",
+          "hover:bg-control-hover focus-visible:ring-ring -mx-1.5 -my-0.5 w-[calc(100%+0.75rem)] rounded-md px-1.5 py-0.5 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
           !value && "text-muted-foreground",
         )}
       >
-        {value || "not recorded"}
+        {value || "Not recorded"}
       </button>
     );
 
   return (
-    <input
+    <Textarea
       autoFocus
+      aria-label={label}
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      rows={2}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
       onBlur={() => {
         setEditing(false);
         if (draft !== (value ?? "")) onSave(draft);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
         if (e.key === "Escape") {
           setDraft(value ?? "");
           setEditing(false);
         }
       }}
-      className="border-line-strong -mx-1 w-full rounded-md border bg-transparent px-1 py-0.5 text-[13.5px] outline-none"
+      className="min-h-0"
     />
   );
 }

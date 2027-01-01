@@ -1,8 +1,10 @@
 import type { MouseEvent } from "react";
 import { CalendarCheck, Video } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { CalendarEvent } from "@/lib/api/reports";
 import { cn } from "@/lib/utils";
+import { EmptyState } from "@/areas/mailflow/parts";
 import {
   clockLabel,
   dayHeading,
@@ -52,49 +54,47 @@ export function AgendaRow({
         type="button"
         onClick={(e) => onOpen(event, e)}
         className={cn(
-          "hover:bg-accent/70 flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 py-2 text-left",
-          active && "bg-accent",
-          (past || cancelled || declined) && "opacity-60",
+          "hover:bg-control/60 focus-visible:ring-ring flex min-w-0 flex-1 items-start gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2",
+          active && "bg-control",
         )}
       >
-        <span className="text-muted-foreground w-[92px] shrink-0 pt-px text-[12.5px] tabular-nums">
+        <span className="type-small text-muted-foreground w-[98px] shrink-0 pt-px tabular-nums">
           {event.allDay || !start ? (
             "All day"
           ) : (
             <>
               {clockLabel(start)}
-              {end && <span className="text-muted-foreground/70"> – {clockLabel(end)}</span>}
+              {end && ` to ${clockLabel(end)}`}
             </>
           )}
         </span>
         <span
           aria-hidden="true"
           style={swatch ? { backgroundColor: swatch } : undefined}
-          className={cn("mt-[5px] size-2.5 shrink-0 rounded-full", !swatch && "bg-muted-foreground/40")}
+          className={cn("mt-[6px] size-2.5 shrink-0 rounded-full", !swatch && "bg-muted-foreground/40", (past || cancelled || declined) && "opacity-50")}
         />
         <span className="min-w-0 flex-1">
-          <span className={cn("block truncate text-[14px] font-medium", cancelled && "line-through")}>
+          <span className={cn("type-card block truncate", (past || cancelled || declined) && "text-muted-foreground", cancelled && "line-through")}>
             {titleOf(event)}
           </span>
-          <span className="text-muted-foreground block truncate text-[12px]">
-            {live && <span className="font-medium text-red-600 dark:text-red-400">Now · </span>}
-            {!event.allDay && event.minutes ? `${durationLabel(event.minutes)} · ` : ""}
-            {event.location ? `${event.location} · ` : ""}
-            {event.calendar}
-            {cancelled ? " · cancelled" : declined ? " · you declined" : ""}
+          <span className="type-meta text-muted-foreground block truncate">
+            {live && <span className="text-bad-ink font-medium">Now, </span>}
+            {[
+              !event.allDay && event.minutes ? durationLabel(event.minutes) : "",
+              event.location ?? "",
+              event.calendar,
+              cancelled ? "cancelled" : declined ? "you declined" : "",
+            ].filter(Boolean).join(", ")}
           </span>
         </span>
       </button>
       {join && !cancelled && !past && (
-        <a
-          href={join}
-          target="_blank"
-          rel="noreferrer"
-          className="bg-primary text-primary-foreground hover:bg-primary/85 inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-medium"
-        >
-          <Video className="size-3.5" strokeWidth={1.75} />
-          Join
-        </a>
+        <Button asChild size="sm" variant={live ? "default" : "outline"} className="mr-2 shrink-0">
+          <a href={join} target="_blank" rel="noreferrer">
+            <Video />
+            Join
+          </a>
+        </Button>
       )}
     </li>
   );
@@ -127,31 +127,24 @@ export function Agenda({
 
   if (!withSomething.length)
     return (
-      <div className="bg-card flex flex-col items-center gap-2 rounded-[14px] px-6 py-12 text-center">
-        <CalendarCheck className="text-muted-foreground size-8" strokeWidth={1.5} />
-        <div className="text-[15px] font-medium">Nothing scheduled</div>
-        <p className="text-muted-foreground max-w-sm text-[13px]">
-          Your calendars are clear through {dayHeading(heldTo)}.
-        </p>
-      </div>
+      <EmptyState
+        icon={CalendarCheck}
+        title="Nothing scheduled"
+        body={<>Your calendars are clear through {dayHeading(heldTo)}.</>}
+      />
     );
 
   return (
-    <div className="bg-card rounded-[14px] px-2 py-2 sm:px-3">
+    <div className="-mx-2.5 min-h-0 lg:flex-1 lg:overflow-y-auto lg:pb-10">
       {withSomething.map((d) => {
         const isToday = sameDay(d.date, today);
         return (
-          <section key={d.day} className="border-line-soft border-b py-2 last:border-b-0">
-            <h3
-              className={cn(
-                "px-2 pb-1 text-[12.5px] font-medium",
-                isToday ? "text-primary" : "text-muted-foreground",
-              )}
-            >
+          <section key={d.day} className="pb-5">
+            <h3 className="type-card px-2.5 pb-1">
               {relativeDay(d.date, today)}
               {isToday || relativeDay(d.date, today) === "Tomorrow" ? (
                 <span className="text-muted-foreground font-normal">
-                  {" · "}
+                  {", "}
                   {d.date.getDate()} {d.date.toLocaleString("en-GB", { month: "long" })}
                 </span>
               ) : null}

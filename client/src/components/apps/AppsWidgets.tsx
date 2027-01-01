@@ -75,29 +75,33 @@ export function AppFilter({
   selected: string | null;
   onPick: (key: string | null) => void;
 }) {
+  /* The chosen chip is solid, like every other filter in the app. Its count
+     then reads in the chip's own colour: grey on solid is not readable. */
   const chip = (active: boolean) =>
     cn(
-      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] transition-colors",
-      active ? "border-foreground bg-card" : "border-transparent bg-card/60 hover:bg-card",
+      "type-small focus-visible:ring-ring inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+      active ? "bg-primary text-primary-foreground font-medium" : "bg-control hover:bg-control-hover",
     );
+  const tally = (active: boolean) => cn("tabular-nums", !active && "text-muted-foreground");
   return (
-    <div role="group" aria-label="Filter the board by app" className="flex gap-1.5 overflow-x-auto pb-1">
-      <button type="button" className={chip(selected === null)} onClick={() => onPick(null)}>
+    <div role="group" aria-label="Filter the board by app" className="no-scrollbar flex gap-1.5 overflow-x-auto sm:flex-wrap">
+      <button type="button" aria-pressed={selected === null} className={chip(selected === null)} onClick={() => onPick(null)}>
         All apps
-        <span className="text-muted-foreground text-[11.5px]">{apps.length}</span>
+        <span className={tally(selected === null)}>{apps.length}</span>
       </button>
       {apps.map((a) => (
         <button
           key={a.key}
           type="button"
           title={a.name}
+          aria-pressed={selected === a.key}
           className={chip(selected === a.key)}
           onClick={() => onPick(selected === a.key ? null : a.key)}
         >
           <AppIcon app={a} size={18} />
           {shortName(a.name)}
           {a.totals.ios + a.totals.android > 0 && (
-            <span className="text-muted-foreground text-[11.5px] tabular-nums">{n(a.totals.ios + a.totals.android)}</span>
+            <span className={tally(selected === a.key)}>{n(a.totals.ios + a.totals.android)}</span>
           )}
         </button>
       ))}
@@ -113,8 +117,8 @@ function storeState(a: AppEntry): { ios: string | null; iosTone: string; android
     ? null
     : s.onStore
       ? "App Store"
-      : (s.state ?? "not released").toLowerCase().replace(/_/g, " ");
-  return { ios, iosTone: s?.onStore ? "text-ok" : "text-warn", android: a.play ? "Google Play" : null };
+      : (s.state ?? "not released").toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return { ios, iosTone: s?.onStore ? "text-ok-ink" : "text-warn-ink", android: a.play ? "Google Play" : null };
 }
 
 function MiniBars({ values }: { values: number[] }) {
@@ -142,7 +146,7 @@ export function AppGrid({
   onPick: (key: string | null) => void;
 }) {
   return (
-    <div className="mt-1 grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(230px,1fr))]">
+    <div className="-mx-3 mt-1 grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))]">
       {apps.map((a) => {
         const s = storeState(a);
         const installs = a.totals.ios + a.totals.android;
@@ -150,33 +154,32 @@ export function AppGrid({
           <button
             key={a.key}
             type="button"
+            aria-pressed={selected === a.key}
             onClick={() => onPick(selected === a.key ? null : a.key)}
             className={cn(
-              "bg-background/60 hover:bg-background flex flex-col gap-2 rounded-[12px] border p-3 text-left transition-colors",
-              selected === a.key ? "border-foreground" : "border-transparent",
+              "focus-visible:ring-ring flex min-w-0 flex-col gap-2 rounded-xl p-3 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
+              selected === a.key ? "bg-control-hover" : "hover:bg-control",
             )}
           >
             <div className="flex items-center gap-2.5">
               <AppIcon app={a} size={36} />
               <div className="min-w-0">
-                <div className="truncate text-[13.5px] font-medium">{a.name}</div>
-                <div className="text-muted-foreground flex flex-wrap gap-x-1.5 text-[11.5px]">
+                <div className="type-card truncate">{a.name}</div>
+                <div className="type-meta text-muted-foreground flex flex-wrap gap-x-1.5">
                   {s.ios && <span className={s.iosTone}>{s.ios}</span>}
                   {s.ios && s.android && <span>·</span>}
-                  {s.android && <span className="text-ok">{s.android}</span>}
+                  {s.android && <span className="text-ok-ink">{s.android}</span>}
                 </div>
               </div>
             </div>
-            <div className="flex items-end justify-between gap-2">
-              <div>
-                <div className="text-[20px] leading-none font-semibold tabular-nums">{n(installs)}</div>
-                <div className="text-muted-foreground mt-0.5 text-[11.5px]">
-                  installs · iOS {n(a.totals.ios)} · Android {n(a.totals.android)}
-                </div>
+            <div>
+              <div className="type-figure-sm">{n(installs)}</div>
+              <div className="type-meta text-muted-foreground">
+                installs · iOS {n(a.totals.ios)} · Android {n(a.totals.android)}
               </div>
             </div>
             <MiniBars values={a.daily.map((d) => d.ios + d.android)} />
-            <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+            <div className="type-meta text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
               {a.rating ? (
                 <span className="inline-flex items-center gap-1">
                   <Stars value={a.rating.average} size={11} />
@@ -184,11 +187,11 @@ export function AppGrid({
                   {a.rating.count !== null && <span>({n(a.rating.count)})</span>}
                 </span>
               ) : (
-                <span>no ratings yet</span>
+                <span>No ratings yet</span>
               )}
-              {a.reviews.count > 0 && <span>{a.reviews.count} reviews</span>}
+              {a.reviews.count > 0 && <span>{a.reviews.count} review{a.reviews.count === 1 ? "" : "s"}</span>}
               {a.stability && a.stability.crashes + a.stability.anrs > 0 && (
-                <span className="text-warn">{a.stability.crashes + a.stability.anrs} crashes/ANRs</span>
+                <span className="text-warn-ink">{a.stability.crashes + a.stability.anrs} crashes/ANRs</span>
               )}
             </div>
           </button>
@@ -201,27 +204,27 @@ export function AppGrid({
 /* ----------------------------------------------------------- the reviews */
 
 export function ReviewList({ reviews, apps, limit = 8 }: { reviews: AppReview[]; apps: AppEntry[]; limit?: number }) {
-  if (!reviews.length) return <p className="text-muted-foreground mt-1 text-[12.5px]">No reviews yet.</p>;
+  if (!reviews.length) return <p className="type-small text-muted-foreground mt-1">No reviews yet.</p>;
   const byKey = new Map(apps.map((a) => [a.key, a]));
   return (
-    <div className="mt-1 flex flex-col divide-y">
+    <div className="mt-1 flex flex-col gap-5">
       {reviews.slice(0, limit).map((r) => {
         const app = byKey.get(r.key);
         return (
-          <div key={`${r.store}:${r.id}`} className="py-2.5 first:pt-0">
-            <div className="flex items-center gap-2 text-[12px]">
+          <div key={`${r.store}:${r.id}`} className="min-w-0">
+            <div className="type-small flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {app && <AppIcon app={app} size={16} />}
               <span className="font-medium">{app ? shortName(app.name) : r.key}</span>
               {r.rating !== null && <Stars value={r.rating} size={11} />}
-              <span className="text-muted-foreground ml-auto shrink-0">
+              <span className="type-meta text-muted-foreground ml-auto">
                 {r.store === "appstore" ? "App Store" : "Play"}
                 {r.territory ? ` · ${r.territory}` : ""}
                 {r.created ? ` · ${ago(r.created)}` : ""}
               </span>
             </div>
-            {r.title && <div className="mt-1 text-[13px] font-medium">{r.title}</div>}
-            {r.body && <p className="text-foreground/85 mt-0.5 line-clamp-3 text-[13px] leading-snug">{r.body}</p>}
-            {r.replied && <div className="text-muted-foreground mt-1 text-[11.5px]">replied</div>}
+            {r.title && <div className="type-card mt-1">{r.title}</div>}
+            {r.body && <p className="type-small text-muted-foreground mt-0.5 line-clamp-3">{r.body}</p>}
+            {r.replied && <div className="type-meta text-muted-foreground mt-1">Replied</div>}
           </div>
         );
       })}

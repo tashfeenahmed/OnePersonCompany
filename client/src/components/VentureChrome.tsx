@@ -85,10 +85,10 @@ export function StagePill({ stage, className }: { stage: VentureStage; className
     <span
       title={spec?.note}
       className={cn(
-        "shrink-0 rounded-[8px] border px-1.5 py-px text-[11.5px] leading-[1.5] whitespace-nowrap",
-        stage === "idea" && "text-muted-foreground border-dashed",
-        stage === "pre-launch" && "text-warn border-warn/40",
-        stage === "launched" && "text-ok border-ok/40",
+        "inline-flex h-[21px] shrink-0 items-center rounded-sm px-1.5 text-[12px] font-medium whitespace-nowrap",
+        stage === "idea" && "bg-control text-muted-foreground",
+        stage === "pre-launch" && "bg-warn-bg text-warn-ink",
+        stage === "launched" && "bg-ok-bg text-ok-ink",
         className,
       )}
     >

@@ -2,15 +2,18 @@ import { businessTypesOf, toggleBusinessType } from "../../../shared/businessTyp
 import { BUSINESS_TYPES, type BusinessType } from "../../../shared/ventureJourney";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ExternalLink, RefreshCw, Trash2 } from "lucide-react";
+import { Check, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { BUSINESS_TYPE_ICONS } from "@/data/businessTypeIcons";
 import { when } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, PanelHeader } from "@/components/Panel";
+import { Choice, Field, PageBody, Problem, Quiet } from "@/components/ventures/PageBody";
 import { VentureMark } from "@/components/VentureChrome";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { VENTURE_STAGES, type Venture, type VentureStage } from "@/lib/api";
 import { VENTURE_COLORS, useStore } from "@/lib/store";
@@ -45,15 +48,15 @@ export function VentureForm() {
   if (slug && !venture)
     return (
       <>
-        <TopBar label="Ventures" />
-        <PageShell
-          title="No venture at this address"
-          sub={`Nothing here is called “${slug}”. It may have been deleted, or the list may not have loaded yet.`}
-        >
+        <PageHeader title="No venture at this address" />
+        <PageBody className="items-start gap-4">
+          <Quiet>
+            Nothing here is called “{slug}”. It may have been deleted, or the list may not have loaded yet.
+          </Quiet>
           <Button asChild variant="outline">
             <Link to="/ventures">Back to ventures</Link>
           </Button>
-        </PageShell>
+        </PageBody>
       </>
     );
 
@@ -156,176 +159,191 @@ function Form({ venture }: { venture?: Venture }) {
 
   return (
     <>
-      <TopBar label={venture ? venture.name : "New venture"} />
-      <PageShell
-        title={venture ? "Edit venture" : "New venture"}
-        sub={
-          venture
-            ? "The description and the stage are what the agent reads before it answers about this one."
-            : "One thing you are building or running. The stage tells the agent what kind of help this needs."
+      <PageHeader
+        mark={venture && <VentureMark venture={venture} size={22} />}
+        title={venture ? `Edit ${venture.name}` : "New venture"}
+        info={
+          <p>
+            {venture
+              ? "The description and the stage are what the agent reads before it answers about this one."
+              : "One thing you are building or running. The stage tells the agent what kind of help this needs."}
+          </p>
         }
-      >
-        <div className="flex max-w-[620px] flex-col gap-6">
-          <div className="grid gap-1.5">
-            <Label htmlFor="venture-name">Name</Label>
-            <Input
-              id="venture-name"
-              value={name}
-              autoFocus={!venture}
-              autoComplete="off"
-              placeholder="Acme Analytics"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
+      />
+      <PageBody>
+        <div className={cn("grid items-start gap-x-12 gap-y-8", venture && "xl:grid-cols-[minmax(0,640px)_minmax(0,420px)]")}>
+          <div className="flex max-w-[640px] min-w-0 flex-col gap-6">
+            <Field label="Name" htmlFor="venture-name">
+              <Input
+                id="venture-name"
+                value={name}
+                autoFocus={!venture}
+                autoComplete="off"
+                placeholder="Acme Analytics"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </Field>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="venture-desc">What it is</Label>
-            <Textarea
-              id="venture-desc"
-              value={description}
-              placeholder="What it does and who pays for it, in one line."
-              onChange={(e) => setDescription(e.target.value)}
-            />
-            <p className="text-muted-foreground text-[12.5px]">
-              Your words. The agent quotes this rather than rewriting it.
-            </p>
-          </div>
+            <Field label="What it is" htmlFor="venture-desc" hint="Your words. The agent quotes this rather than rewriting it.">
+              <Textarea
+                id="venture-desc"
+                value={description}
+                placeholder="What it does and who pays for it, in one line."
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </Field>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="venture-site">Website <span className="text-muted-foreground font-normal">· optional</span></Label>
-            <Input
-              id="venture-site"
-              value={website}
-              autoComplete="off"
-              placeholder="acme.example"
-              onChange={(e) => setWebsite(e.target.value)}
-            />
-            <p className="text-muted-foreground text-[12.5px]">
-              {stage === "idea" && !website.trim()
+            <Field
+              label="Website"
+              optional
+              htmlFor="venture-site"
+              hint={stage === "idea" && !website.trim()
                 ? "An idea rarely has one yet. Leave it empty and add it when there is a site; only the name is needed to start."
                 : "The favicon and colours are read from here. It also narrows this venture\u2019s dashboards to that host."}
-            </p>
-          </div>
-
-          {/*
-            THE STAGE, AS THREE CARDS WITH THEIR SENTENCES ON THEM.
-
-            A select would fit in a line and would be worse: "idea" and
-            "launched" are not two values of a field, they are two different
-            jobs to be helped with, and the sentence is the whole of the
-            difference. Nobody reads a sentence in a tooltip on a select they
-            have already clicked past.
-          */}
-          <div className="grid gap-1.5">
-            <Label id="venture-business-types">Business types · select all that apply <span className="text-muted-foreground font-normal">· optional</span></Label>
-            <div className="flex flex-wrap gap-2" role="group" aria-labelledby="venture-business-types">
-              {BUSINESS_TYPES.map(t => {
-                const Icon = BUSINESS_TYPE_ICONS[t.id];
-                return <button key={t.id} type="button" aria-pressed={businessTypes.includes(t.id)}
-                  className={cn("inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", businessTypes.includes(t.id) ? "bg-accent text-foreground" : "text-muted-foreground")}
-                  onClick={() => setBusinessTypes(types => toggleBusinessType(types, t.id))}>
-                  <Icon className="size-4 shrink-0" strokeWidth={1.7} aria-hidden="true" />
-                  {t.label}
-                </button>;
-              })}
-            </div>
-          </div>
-          <div className="grid gap-1.5">
-            <Label>Stage</Label>
-            <div className="grid gap-1.5 sm:grid-cols-3">
-              {VENTURE_STAGES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={stage === s.id}
-                  onClick={() => setStage(s.id)}
-                  className={cn(
-                    "rounded-[14px] border p-3 text-left transition-colors",
-                    stage === s.id
-                      ? "border-foreground"
-                      : "hover:border-line-strong",
-                  )}
-                >
-                  <div className="text-[13.5px] font-medium">{s.label}</div>
-                  <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-                    {s.note}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label>Colour <span className="text-muted-foreground font-normal">· optional</span></Label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {VENTURE_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={c}
-                  aria-pressed={c === color}
-                  onClick={() => setColor(c)}
-                  style={{ background: c }}
-                  className={cn(
-                    "size-[22px] rounded-[9px] border-2 border-transparent transition-transform hover:scale-110",
-                    c === color && "border-foreground",
-                  )}
-                />
-              ))}
-              {/* The default, and the honest one: a colour measured from the
-                  site beats a colour chosen from seven. Picking this sends
-                  `color: null`, which is the server's instruction to use what
-                  it read — or a default when it could read nothing. */}
-              <button
-                type="button"
-                aria-pressed={color === null}
-                onClick={() => setColor(null)}
-                className={cn(
-                  "rounded-[9px] border px-2 py-1 text-[12.5px] transition-colors",
-                  color === null ? "border-foreground" : "hover:border-line-strong",
-                )}
-              >
-                From the site
-              </button>
-              {venture && (
-                <span className="text-muted-foreground text-[12.5px]">
-                  now {venture.color} ·{" "}
-                  {venture.colorSource === "owner"
-                    ? "yours"
-                    : venture.colorSource === "site"
-                      ? "measured from the site"
-                      : "a default"}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {failure && (
-            <p className="text-destructive text-[13.5px]">{failure}</p>
-          )}
-
-          <div className="flex items-center gap-1.5">
-            <Button onClick={save} disabled={!name.trim() || busy !== null}>
-              {busy === "saving"
-                ? trimmedSite
-                  ? "Reading the site…"
-                  : "Saving…"
-                : venture
-                  ? "Save"
-                  : "Create venture"}
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                navigate(venture ? `/ventures/${venture.slug}` : "/ventures")
-              }
             >
-              Cancel
-            </Button>
+              <Input
+                id="venture-site"
+                value={website}
+                autoComplete="off"
+                placeholder="acme.example"
+                onChange={(e) => setWebsite(e.target.value)}
+              />
+            </Field>
+
+            {/*
+              THE STAGE, WITH ITS SENTENCES ON THE CHOICES.
+
+              A select would fit in a line and would be worse: "idea" and
+              "launched" are not two values of a field, they are two different
+              jobs to be helped with, and the sentence is the whole of the
+              difference. Nobody reads a sentence in a tooltip on a select they
+              have already clicked past.
+            */}
+            <Field label="Stage">
+              <div className="grid gap-2 sm:grid-cols-3">
+                {VENTURE_STAGES.map((s) => (
+                  <Choice key={s.id} on={stage === s.id} onClick={() => setStage(s.id)} className="flex-col items-stretch gap-1 rounded-xl p-3.5">
+                    <span className="type-card flex min-h-5 items-center justify-between gap-2">
+                      {s.label}
+                      {stage === s.id && <Check className="size-4" strokeWidth={2} aria-hidden />}
+                    </span>
+                    <span className="type-meta text-muted-foreground">{s.note}</span>
+                  </Choice>
+                ))}
+              </div>
+            </Field>
+
+            <Field label="Business types" optional id="venture-business-types" hint="Select all that apply. Each adds its own steps to the plan.">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="venture-business-types">
+                {BUSINESS_TYPES.map((t) => {
+                  const on = businessTypes.includes(t.id);
+                  const Icon = on ? Check : BUSINESS_TYPE_ICONS[t.id];
+                  return (
+                    <Choice key={t.id} on={on} onClick={() => setBusinessTypes((types) => toggleBusinessType(types, t.id))} className="type-small h-9 items-center gap-2 rounded-[10px] px-3">
+                      <Icon className="size-4 shrink-0" strokeWidth={on ? 2 : 1.7} aria-hidden />
+                      {t.label}
+                    </Choice>
+                  );
+                })}
+              </div>
+            </Field>
+
+            <Field
+              label="Colour"
+              optional
+              hint={venture && (
+                <>
+                  Now {venture.color},{" "}
+                  {venture.colorSource === "owner" ? "yours" : venture.colorSource === "site" ? "measured from the site" : "a default"}.
+                </>
+              )}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                {/* The default, and the honest one: a colour measured from the
+                    site beats a colour chosen from seven. Picking this sends
+                    `color: null`, which is the server's instruction to use
+                    what it read, or a default when it could read nothing. */}
+                <Choice on={color === null} onClick={() => setColor(null)} className="type-small h-8 items-center gap-1.5 rounded-lg px-2.5">
+                  {color === null && <Check className="size-3.5" strokeWidth={2} aria-hidden />}
+                  From the site
+                </Choice>
+                {VENTURE_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={c}
+                    aria-pressed={c === color}
+                    onClick={() => setColor(c)}
+                    style={{ background: c }}
+                    className={cn(
+                      "ring-offset-background focus-visible:ring-ring size-7 rounded-lg ring-offset-2 outline-none focus-visible:ring-2",
+                      c === color && "ring-foreground ring-2",
+                    )}
+                  />
+                ))}
+              </div>
+            </Field>
+
+            {failure && <Problem>{failure}</Problem>}
+
+            <div className="flex items-center gap-1.5">
+              <Button onClick={save} disabled={!name.trim() || busy !== null}>
+                {busy === "saving"
+                  ? trimmedSite
+                    ? "Reading the site…"
+                    : "Saving…"
+                  : venture
+                    ? "Save"
+                    : "Create venture"}
+              </Button>
+              <Button variant="ghost" onClick={() => navigate(venture ? `/ventures/${venture.slug}` : "/ventures")}>
+                Cancel
+              </Button>
+            </div>
+
+            {/*
+              DELETING, LAST, AND IT COUNTS WHAT GOES WITH IT.
+
+              The venture's dashboards go with it: they have no address without
+              it and nothing else would ever find them, so the confirm names how
+              many. The board cards do NOT: they keep the id they were filed
+              under and are simply drawn unfiled, which is what already happens
+              to a card whose venture this browser has never heard of. Chats
+              stop naming it and stay in the rail, because the rail is flat on
+              purpose.
+            */}
+            {venture && (
+              <div className="pt-4">
+                {confirming ? (
+                  <div className="bg-bad-bg rounded-2xl p-4">
+                    <p className="type-body">
+                      Delete <span className="font-medium">{venture.name}</span>
+                      {boards.length > 0 && (
+                        <> and its {boards.length} {boards.length === 1 ? "dashboard" : "dashboards"}</>
+                      )}
+                      ? Board cards filed under it stay on the board, unfiled, and chats about it stay in the sidebar.
+                    </p>
+                    <div className="mt-3 flex gap-1.5">
+                      <Button size="sm" className="bg-destructive hover:bg-destructive/90 dark:text-background text-white" onClick={remove}>
+                        Delete
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
+                        Keep it
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button variant="ghost" size="sm" className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink -ml-3" onClick={() => setConfirming(true)}>
+                    <Trash2 className="size-3.5" strokeWidth={1.7} />
+                    Delete this venture
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
 
           {/*
-            WHAT WAS READ FROM THE SITE — evidence, not decoration.
+            WHAT WAS READ FROM THE SITE: evidence, not decoration.
 
             It is on the edit page rather than on the venture page because this
             is where somebody comes when it looks wrong: the icon is stale, the
@@ -334,63 +352,46 @@ function Form({ venture }: { venture?: Venture }) {
             what could not be measured says why instead of being left blank.
           */}
           {venture && brand && (
-            <div className="rounded-[14px] bg-card p-4">
-              <div className="flex items-center gap-2">
-                <VentureMark venture={venture} size={20} />
-                <span className="text-[14px] font-medium">Read from the site</span>
-                <span className="text-muted-foreground text-[12.5px]">
-                  {brand.enrichedAt
-                    ? when(brand.enrichedAt, { year: true })
-                    : "never read"}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="ml-auto"
-                  onClick={reread}
-                  disabled={busy !== null || !venture.website}
-                >
-                  <RefreshCw className="size-3.5" strokeWidth={1.6} />
-                  {busy === "reading" ? "Reading…" : "Re-read the site"}
-                </Button>
-              </div>
+            <Panel className="max-w-[640px]">
+              <PanelHeader
+                title="Read from the site"
+                info={
+                  <>
+                    <p>{brand.enrichedAt ? `Read ${when(brand.enrichedAt, { year: true })}.` : "Never read."}</p>
+                    {brand.faviconSource && <p className="text-muted-foreground break-all">Icon from {brand.faviconSource}</p>}
+                    {/* What could NOT be measured, in the server's words. */}
+                    {brand.notes.map((note) => <p key={note} className="text-muted-foreground">{plain(note)}</p>)}
+                  </>
+                }
+                actions={
+                  <Button variant="ghost" size="xs" onClick={reread} disabled={busy !== null || !venture.website}>
+                    <RefreshCw className={cn("size-3.5", busy === "reading" && "animate-spin")} strokeWidth={1.7} />
+                    {busy === "reading" ? "Reading…" : "Read again"}
+                  </Button>
+                }
+              />
+              <p className="type-meta text-muted-foreground mt-0.5">
+                {brand.enrichedAt ? when(brand.enrichedAt, { year: true }) : "Never read"}
+              </p>
 
               {!venture.website && (
-                <p className="text-muted-foreground mt-2.5 text-[13px]">
-                  No website on this venture, so there is nothing to read.
-                </p>
+                <Quiet className="mt-3">No website on this venture, so there is nothing to read.</Quiet>
               )}
+              {brand.error && <Problem className="mt-3">{brand.error}</Problem>}
 
-              {brand.error && (
-                <p className="text-destructive mt-2.5 text-[13px]">
-                  {brand.error}
-                </p>
-              )}
-
-              {(brand.title || brand.description) && (
-                <div className="mt-3 flex flex-col gap-1">
-                  {brand.title && (
-                    <div className="text-[13.5px]">{brand.title}</div>
-                  )}
-                  {brand.description && (
-                    <p className="text-muted-foreground text-[13px]">
-                      {brand.description}
-                    </p>
-                  )}
-                </div>
-              )}
+              {brand.title && <p className="type-body mt-3">{brand.title}</p>}
+              {brand.description && <p className="type-small text-muted-foreground mt-1">{brand.description}</p>}
 
               {/* The palette as the roles it was assigned, each swatch offering
-                  itself as the venture's colour — the shortest path from "that
+                  itself as the venture's colour: the shortest path from "that
                   one" to it being the colour. */}
-              {(brand.palette.primary ||
-                brand.palette.secondary ||
-                brand.palette.accent) && (
-                <div className="mt-3">
-                  <div className="text-muted-foreground mb-1.5 text-[12.5px]">
+              {(brand.palette.primary || brand.palette.secondary || brand.palette.accent) && (
+                <div className="mt-4">
+                  <div className="type-meta text-muted-foreground flex items-center gap-1">
                     Palette
+                    <InfoHint label="About the palette"><p>Press one to use it as this venture’s colour, then save.</p></InfoHint>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="mt-1 flex flex-wrap gap-1.5">
                     {(
                       [
                         ["primary", brand.palette.primary],
@@ -402,50 +403,27 @@ function Form({ venture }: { venture?: Venture }) {
                     )
                       .filter(([, hex]) => !!hex)
                       .map(([role, hex]) => (
-                        <button
+                        <Choice
                           key={role}
-                          type="button"
-                          title={`${role} · ${hex} — use as this venture's colour`}
+                          on={color === hex}
+                          title={`${role}, ${hex}. Use it as this venture's colour`}
                           onClick={() => setColor(hex!)}
-                          className={cn(
-                            "flex items-center gap-1.5 rounded-[9px] border px-1.5 py-1 text-[12px] transition-colors",
-                            color === hex
-                              ? "border-foreground"
-                              : "hover:border-line-strong",
-                          )}
+                          className="type-meta h-7 items-center gap-1.5 rounded-md px-2 capitalize"
                         >
-                          <span
-                            className="size-[14px] rounded-[5px]"
-                            style={{ background: hex! }}
-                          />
+                          <span aria-hidden className="size-3.5 rounded-[4px]" style={{ background: hex! }} />
                           {role}
-                        </button>
+                          {color === hex && <Check className="size-3" strokeWidth={2.2} aria-hidden />}
+                        </Choice>
                       ))}
                   </div>
                 </div>
               )}
 
               {brand.fonts.length > 0 && (
-                <p className="text-muted-foreground mt-3 text-[13px]">
-                  Fonts: {brand.fonts.join(", ")}
-                </p>
-              )}
-
-              {brand.faviconSource && (
-                <p className="text-muted-foreground mt-1.5 truncate text-[12.5px]">
-                  Icon from {brand.faviconSource}
-                </p>
-              )}
-
-              {/* What could NOT be measured, in the server's words. A palette
-                  with no icon behind it is a different thing from a site with
-                  no icon, and this is where that difference is stated. */}
-              {brand.notes.length > 0 && (
-                <ul className="text-muted-foreground mt-2.5 flex flex-col gap-1 text-[12.5px]">
-                  {brand.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
+                <div className="mt-4">
+                  <p className="type-meta text-muted-foreground">Fonts</p>
+                  <p className="type-small">{brand.fonts.join(", ")}</p>
+                </div>
               )}
 
               {venture.website && (
@@ -453,66 +431,16 @@ function Form({ venture }: { venture?: Venture }) {
                   href={venture.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-muted-foreground hover:text-foreground mt-3 inline-flex items-center gap-1.5 text-[12.5px]"
+                  className="type-small text-muted-foreground hover:text-foreground mt-4 inline-flex max-w-full items-center gap-1.5"
                 >
-                  <ExternalLink className="size-3.5" strokeWidth={1.6} />
-                  {venture.website}
+                  <span className="truncate">{venture.website}</span>
+                  <ExternalLink className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />
                 </a>
               )}
-            </div>
-          )}
-
-          {/*
-            DELETING, LAST, AND IT COUNTS WHAT GOES WITH IT.
-
-            The venture's dashboards go with it — they have no address without
-            it and nothing else would ever find them — so the confirm names how
-            many. The board cards do NOT: they keep the id they were filed
-            under and are simply drawn unfiled, which is what already happens
-            to a card whose venture this browser has never heard of. Chats stop
-            naming it and stay in the rail, because the rail is flat on purpose.
-          */}
-          {venture && (
-            <div className="border-line-soft border-t pt-4">
-              {confirming ? (
-                <div className="flex flex-col gap-2">
-                  <p className="text-[13.5px] leading-snug">
-                    Delete <span className="font-medium">{venture.name}</span>
-                    {boards.length > 0 && (
-                      <>
-                        {" "}
-                        and its {boards.length}{" "}
-                        {boards.length === 1 ? "dashboard" : "dashboards"}
-                      </>
-                    )}
-                    ? Board cards filed under it stay on the board, unfiled, and
-                    chats about it stay in the rail.
-                  </p>
-                  <div className="flex gap-1.5">
-                    <Button
-                      className="bg-destructive hover:bg-destructive/90 text-white"
-                      onClick={remove}
-                    >
-                      Delete
-                    </Button>
-                    <Button variant="ghost" onClick={() => setConfirming(false)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  onClick={() => setConfirming(true)}
-                  className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13.5px]"
-                >
-                  <Trash2 className="size-3.5" strokeWidth={1.6} />
-                  Delete this venture
-                </button>
-              )}
-            </div>
+            </Panel>
           )}
         </div>
-      </PageShell>
+      </PageBody>
     </>
   );
 }

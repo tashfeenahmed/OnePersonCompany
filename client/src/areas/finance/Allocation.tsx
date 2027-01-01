@@ -1,10 +1,16 @@
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { finance, type Allocation, type Basis } from "@/lib/api/finance";
+import { Loading } from "@/components/ui/state";
+import { Figure } from "@/components/DataPage";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader } from "@/components/Panel";
+import { finance, type Allocation, type AllocationsDoc, type Basis } from "@/lib/api/finance";
 import { pct } from "@/lib/format";
-import { amount, shownShare } from "./format";
+import { plain } from "@/lib/plain";
+import { cn } from "@/lib/utils";
+import { amount, costName, shownShare } from "./format";
 
 /**
  * THE ALLOCATION EDITOR — how a shared bill reaches a business.
@@ -24,9 +30,18 @@ import { amount, shownShare } from "./format";
 
 const BASES: { key: Basis; label: string; hint: string }[] = [
   { key: "equal", label: "Split equally", hint: "One share each, across every venture. A convention, not a measurement." },
-  { key: "revenue", label: "By revenue", hint: "Weighted by measured net revenue this month, in each venture's largest currency. Ventures with no measured revenue are left out entirely rather than given a nought share." },
-  { key: "traffic", label: "By traffic", hint: "Weighted by Cloudflare edge requests this month on each venture's linked zones. Edge requests are not people; this is a size proxy for splitting a bill." },
+  { key: "revenue", label: "By revenue", hint: "Weighted by measured net revenue this month, in each venture's largest currency. A venture with no measured revenue is left out, not given a zero share." },
+  { key: "traffic", label: "By traffic", hint: "Weighted by Cloudflare edge requests this month on each venture's linked zones. Requests are not people: this only measures size." },
 ];
+
+/** The ventures of one bar, told apart. The last colour is never used for the
+ *  remainder, which is always the track itself. */
+const SHARE_COLOURS = ["var(--chart-line-1)", "var(--chart-line-2)", "var(--chart-line-3)", "var(--chart-line-4)"];
+const shareColour = (i: number) => i < SHARE_COLOURS.length
+  ? SHARE_COLOURS[i]!
+  : `color-mix(in oklab, ${SHARE_COLOURS[i % SHARE_COLOURS.length]} 48%, var(--card))`;
+
+type Shared = AllocationsDoc["shared"][number];
 
 export function Allocation() {
   const doc = useApi(() => finance.allocations(), []);
@@ -34,14 +49,14 @@ export function Allocation() {
   const [message, setMessage] = useState<{ id: string; text: string } | null>(null);
   const [manual, setManual] = useState<Record<string, string>>({});
 
-  if (doc.error) return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Reading the rules…</p>;
+  if (doc.error) return <p className="type-body text-muted-foreground">The API is not answering: {doc.error}</p>;
+  if (!doc.data) return <Loading what="the shared costs" />;
   const d = doc.data;
 
   const auto = async (id: string, basis: Basis) => {
     try {
       const r = await finance.autoAllocate(id, basis);
-      setMessage({ id, text: `${r.explanation}${r.skipped.length ? ` (${r.skipped.length} venture(s) left out)` : ""}` });
+      setMessage({ id, text: `${r.explanation}${r.skipped.length ? ` (${r.skipped.length} venture${r.skipped.length === 1 ? "" : "s"} left out)` : ""}` });
       doc.reload();
     } catch (err) {
       setMessage({ id, text: err instanceof Error ? err.message : String(err) });
@@ -73,101 +88,126 @@ export function Allocation() {
     }
   };
 
+  const split = d.shared.filter((e) => e.allocations.length > 0);
+  const unsplit = d.shared.filter((e) => e.allocations.length === 0);
+
+  /* One colour per venture on the whole page, so a venture can be followed
+     down the list. */
+  const colourOf = (ventureId: string) => shareColour(Math.max(0, d.ventures.findIndex((v) => v.id === ventureId)));
+
+  const row = (e: Shared) => {
+    const isOpen = open === e.id;
+    return (
+      <li key={e.id} className={e.allocations.length ? "py-2" : "py-0.5"}>
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className={cn("flex flex-wrap items-baseline gap-x-2", !e.allocations.length && "min-h-8 items-center")}>
+              <span className="type-body min-w-0 font-medium break-words">{costName(e.label)}</span>
+              <span className="type-small text-muted-foreground">{e.category}</span>
+            </div>
+          </div>
+          <span className="type-body shrink-0 leading-8 tabular-nums">{e.monthly === null ? <span className="text-muted-foreground">No price yet</span> : <>{amount(e.monthly, e.currency)}<span className="type-small text-muted-foreground"> / mo</span></>}</span>
+          <Button variant="outline" size="sm" aria-expanded={isOpen} aria-label={`${isOpen ? "Close" : e.allocations.length ? "Edit the split of" : "Split"} ${costName(e.label)}`}
+            onClick={() => { setOpen(isOpen ? null : e.id); setMessage(null); }}>
+            {isOpen ? "Close" : e.allocations.length ? "Edit" : "Split"}
+          </Button>
+        </div>
+        {/* The bar: assigned on the left, unallocated on the right, and
+            the remainder always visible rather than normalised away. */}
+        {e.allocations.length > 0 && (
+          <>
+            <div aria-hidden className="bg-control mt-1 flex h-2 max-w-[560px] gap-0.5 overflow-hidden rounded-[3px]">
+              {e.allocations.map((a) => (
+                <div key={a.ventureId} style={{ width: `${a.share * 100}%`, background: colourOf(a.ventureId) }} />
+              ))}
+            </div>
+            <p className="type-small text-muted-foreground mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+              {e.allocations.map((a) => (
+                <span key={a.ventureId} className="inline-flex items-center gap-1.5" title={`Split ${a.basis === "manual" ? "by hand" : `by ${a.basis}`}`}>
+                  <i aria-hidden className="size-2 rounded-[2px]" style={{ background: colourOf(a.ventureId) }} />
+                  {a.venture} {pct(a.share)}
+                </span>
+              ))}
+              {e.unallocatedShare > 0.0005 && <span>{pct(e.unallocatedShare)} unallocated</span>}
+              <span>{e.allocations.every((a) => a.basis === e.allocations[0]!.basis) && (e.allocations[0]!.basis === "manual" ? "set by hand" : `split by ${e.allocations[0]!.basis === "equal" ? "equal shares" : e.allocations[0]!.basis}`)}</span>
+            </p>
+          </>
+        )}
+
+        {isOpen && (
+          <div className="dashboard-enter pt-3 pb-2">
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+              {BASES.map((b) => (
+                <Button key={b.key} variant="outline" size="sm" title={b.hint} onClick={() => void auto(e.id, b.key)}>{b.label}</Button>
+              ))}
+              <InfoHint label="About the three ways to split">
+                {BASES.map((b) => <p key={b.key}><span className="font-medium">{b.label}.</span> {b.hint}</p>)}
+                <p>Each one computes the shares once, from today's figures, and stores them. It does not run again by itself.</p>
+              </InfoHint>
+            </div>
+            <div className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {d.ventures.map((v) => {
+                const key = `${e.id}:${v.id}`;
+                return (
+                  <label key={v.id} className="type-body flex min-w-0 items-center gap-2">
+                    <Input
+                      inputMode="decimal"
+                      value={shown(e.id, v.id, e.allocations)}
+                      onChange={(ev) => setManual({ ...manual, [key]: ev.target.value })}
+                      placeholder="0"
+                      className="h-8 w-16 text-right tabular-nums"
+                    />
+                    <span className="text-muted-foreground">%</span>
+                    <span className="truncate">{v.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <div className="mt-3 flex items-center gap-1.5">
+              <Button size="sm" onClick={() => void saveManual(e.id, e.allocations)}>Save these shares</Button>
+              <InfoHint label="About the shares">
+                <p>Shares can add up to less than 100%. What is left over stays unallocated, and the Profit tab shows it.</p>
+                <p>More than 100% is refused, because that counts money twice.</p>
+              </InfoHint>
+            </div>
+          </div>
+        )}
+
+        {message?.id === e.id && <p role="status" className="type-small mt-1.5">{plain(message.text)}</p>}
+      </li>
+    );
+  };
+
   return (
     <>
-      <p className="text-muted-foreground mb-4 text-[13.5px] leading-relaxed">
-        {d.shared.length} shared cost{d.shared.length === 1 ? "" : "s"} belong to no single venture. The default rule
-        for one with no split of its own is <span className="text-foreground font-medium">{d.defaultRule}</span> —
-        change it on the Finance integration's settings page.
-      </p>
+      <Figure value={d.shared.length}>
+        shared cost{d.shared.length === 1 ? "" : "s"} that belong to no single venture · {unsplit.length} with no split of {unsplit.length === 1 ? "its" : "their"} own
+      </Figure>
 
-      <div className="space-y-2">
-        {d.shared.map((e) => {
-          const isOpen = open === e.id;
-          return (
-            <div key={e.id} className="bg-card rounded-[14px] px-4.5 py-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-[14px] font-medium">{e.label}</span>
-                <span className="text-muted-foreground text-[13px] tabular-nums">{amount(e.monthly, e.currency)} / month</span>
-                <span className="text-muted-foreground text-[12.5px]">{e.category}</span>
-                <button
-                  onClick={() => { setOpen(isOpen ? null : e.id); setMessage(null); }}
-                  className="hover:bg-accent ml-auto rounded-lg border px-2 py-1 text-[12.5px]"
-                >
-                  {isOpen ? "Close" : e.allocations.length ? "Edit split" : "Allocate"}
-                </button>
-              </div>
+      {split.length > 0 && (
+        <Panel>
+          <PanelHeader className="mb-1" title="Split between ventures" info={<p>Each share is a part of the real bill. What is not assigned stays unallocated.</p>} />
+          <ul>{split.map(row)}</ul>
+        </Panel>
+      )}
 
-              {/* The bar: assigned on the left, unallocated on the right, and
-                  the remainder always visible rather than normalised away. */}
-              <div className="mt-2 flex h-1.5 overflow-hidden rounded-full">
-                {e.allocations.map((a) => (
-                  <div key={a.ventureId} className="bg-ok" style={{ width: `${a.share * 100}%` }} title={`${a.venture}: ${pct(a.share)} (${a.basis})`} />
-                ))}
-                <div className="bg-warn/40 flex-1" title={`${pct(e.unallocatedShare)} unallocated`} />
-              </div>
-              <div className="text-muted-foreground mt-1 text-[12px]">
-                {e.allocations.length
-                  ? `${e.allocations.map((a) => `${a.venture} ${pct(a.share)}`).join(" · ")} · ${pct(e.unallocatedShare)} unallocated`
-                  : "No rule. Nobody's margin carries this."}
-              </div>
-
-              {isOpen && (
-                <div className="mt-3 border-t pt-3">
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {BASES.map((b) => (
-                      <button
-                        key={b.key}
-                        onClick={() => void auto(e.id, b.key)}
-                        title={b.hint}
-                        className="hover:bg-accent rounded-lg border px-2.5 py-1 text-[12.5px]"
-                      >
-                        {b.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid gap-1 sm:grid-cols-2">
-                    {d.ventures.map((v) => {
-                      const key = `${e.id}:${v.id}`;
-                      return (
-                        <label key={v.id} className="flex items-center gap-2 text-[13px]">
-                          <Input
-                            value={shown(e.id, v.id, e.allocations)}
-                            onChange={(ev) => setManual({ ...manual, [key]: ev.target.value })}
-                            placeholder="0"
-                            className="h-7 w-16 text-right text-[13px] tabular-nums"
-                          />
-                          <span className="text-muted-foreground">%</span>
-                          <span className="truncate">{v.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  <button
-                    onClick={() => void saveManual(e.id, e.allocations)}
-                    className="hover:bg-accent mt-3 rounded-lg border px-2.5 py-1 text-[12.5px]"
-                  >
-                    Save these shares
-                  </button>
-                  <p className="text-muted-foreground mt-2 text-[12px] leading-relaxed">
-                    Shares may add up to less than 100%. What is left over stays unallocated overhead and appears in
-                    the portfolio P&amp;L — which is a truer answer than forcing a split nobody believes. More than
-                    100% is refused: that is double counting.
-                  </p>
-                </div>
-              )}
-
-              {message?.id === e.id && (
-                <p className={cn("mt-2 text-[12.5px] leading-relaxed", message.text.startsWith("Saved") ? "text-muted-foreground" : "text-foreground")}>
-                  {message.text}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      <p className="text-muted-foreground mt-4 border-t pt-2 text-[12px] leading-relaxed">{d.note}</p>
+      {unsplit.length > 0 && (
+        <Panel>
+          <PanelHeader
+            className="mb-1"
+            title="No split yet"
+            info={<>
+              <p>{d.defaultRule === "equal"
+                ? "The default rule is “equal”: a cost with no split of its own is spread evenly over every venture when the page is read. No rule is stored for it."
+                : "The default rule is “none”: a cost with no split of its own is in no venture's margin. The Profit tab shows it as unallocated."}</p>
+              <p>You can change the default rule in the settings of the Finance integration.</p>
+            </>}
+            meta={d.defaultRule === "equal" ? "Spread evenly by default" : "In no venture's margin"}
+          />
+          <ul>{unsplit.map(row)}</ul>
+        </Panel>
+      )}
+      {d.shared.length === 0 && <p className="type-body text-muted-foreground">Every cost belongs to one venture, so there is nothing to split.</p>}
     </>
   );
 }

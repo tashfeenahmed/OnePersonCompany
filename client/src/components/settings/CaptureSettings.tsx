@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Camera, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
+import { StateWord } from "@/components/integrations/Instance";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { Section } from "@/components/settings/Section";
 import { PluginSettingsForm } from "@/components/settings/PluginSettingsForm";
@@ -81,49 +83,58 @@ export function CaptureSettings() {
   return (
     <Section
       title="Site capture"
-      hint="A screenshot of each venture's own site, taken by Chrome's command line when this machine has one. A palette can be read out of CSS; what the page looks like cannot."
+      hint="A screenshot of each venture's own site."
+      info={
+        <>
+          <p>
+            Chrome takes it from the command line, when this machine has Chrome. A palette can be
+            read out of CSS; what the page looks like cannot.
+          </p>
+          <p>
+            The pictures are on each venture's own page, beside the brand reading they belong with.
+          </p>
+        </>
+      }
     >
       {doc.error && (
-        <p className="text-muted-foreground text-[13.5px]">
+        <p className="text-muted-foreground type-small">
           The API did not answer, so nothing can be said about the browser.{" "}
-          <span className="text-destructive">{doc.error}</span>
+          <span className="text-bad-ink">{plain(doc.error)}</span>
         </p>
       )}
 
       {d && (
-        <div className="bg-card grid gap-1 rounded-[14px] px-4.5 py-3.5">
-          <div className="text-[14px]">
+        <div className="grid gap-1">
+          <StateWord tone={d.browser.found ? "ok" : "warn"}>
             {d.browser.found
               ? d.browser.source === "configured"
                 ? "Using the browser you pointed it at"
                 : "Found a browser without being told where to look"
               : "No browser on this machine"}
-          </div>
+          </StateWord>
           {d.browser.path && (
-            <p className="text-muted-foreground font-mono text-[12.5px] break-all">
+            <p className="text-muted-foreground type-meta font-mono break-all">
               {d.browser.path}
             </p>
           )}
-          <p className="text-muted-foreground text-[12.5px]">
-            {d.browser.found ? d.browser.note : d.browser.error}
+          <p className="text-muted-foreground type-meta">
+            {plain((d.browser.found ? d.browser.note : d.browser.error) ?? "")}
           </p>
-          <p className="text-muted-foreground text-[12.5px]">
+          <p className="text-muted-foreground type-meta">
             A picture older than {d.refreshEveryDays} days counts as due.
           </p>
         </div>
       )}
 
-      <div className="mt-1">
-        <PluginSettingsForm
-          plugin="capture"
-          onSaved={() => doc.reload()}
-          saveLabel="Save browser path"
-        />
-      </div>
+      <PluginSettingsForm
+        plugin="capture"
+        onSaved={() => doc.reload()}
+        saveLabel="Save browser path"
+      />
 
       {d && d.ventures.length > 0 && (
         <>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
             <Button
               variant="outline"
               onClick={() => void captureAll()}
@@ -136,52 +147,48 @@ export function CaptureSettings() {
               )}
               {all ? "Capturing…" : "Capture all now"}
             </Button>
-            <span className="text-muted-foreground text-[13px]">
-              One at a time, each up to 25 seconds — every one launches a
+            <span className="text-muted-foreground type-small">
+              One at a time, each up to 25 seconds. Every one starts a
               browser.
             </span>
           </div>
 
           {problem && (
-            <p className="text-destructive text-[13.5px] leading-relaxed">
-              {problem}
+            <p className="text-bad-ink type-small">
+              {plain(problem)}
             </p>
           )}
 
-          <div className="overflow-hidden rounded-[14px] bg-card">
-            {d.ventures.map((v, i) => (
-              <div
-                key={v.id}
-                className={cn(
-                  "flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2.5",
-                  i > 0 && "border-line-soft border-t",
-                )}
-              >
-                <span className="text-[13.5px]">{v.name}</span>
-                <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12.5px]">
-                  {v.website ?? "no website, so there is nothing to photograph"}
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 text-[12.5px]",
-                    v.last && !v.last.ok ? "text-warn" : "text-muted-foreground",
-                  )}
-                >
-                  {shooting === v.slug
-                    ? "capturing…"
-                    : !v.last
-                      ? "never captured"
-                      : v.last.ok
-                        ? `${when(v.last.ts, NEVER)}${v.last.width ? ` · ${v.last.width}×${v.last.height}` : ""}${v.due ? " · due" : ""}`
-                        : `last attempt failed — ${v.last.error ?? "no reason given"}`}
-                </span>
-                {/* A picture that is good while the last attempt failed is two
-                    facts, and both are worth having. */}
-                {v.picture && v.last && !v.last.ok && (
-                  <span className="text-muted-foreground shrink-0 text-[12.5px]">
-                    the picture from {when(v.picture.ts, NEVER)} is still there
+          <div className="flex flex-col gap-3">
+            {d.ventures.map((v) => (
+              <div key={v.id} className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="type-small wrap-anywhere">
+                    <span className="font-medium">{v.name}</span>{" "}
+                    <span className="text-muted-foreground">{v.website ?? "no website, so there is nothing to photograph"}</span>
+                  </p>
+                  <span
+                    className={cn(
+                      "type-meta block first-letter:uppercase",
+                      v.last && !v.last.ok ? "text-warn-ink" : "text-muted-foreground",
+                    )}
+                  >
+                    {shooting === v.slug
+                      ? "capturing…"
+                      : !v.last
+                        ? "never captured"
+                        : v.last.ok
+                          ? `${when(v.last.ts, NEVER)}${v.last.width ? ` · ${v.last.width}×${v.last.height}` : ""}${v.due ? " · due" : ""}`
+                          : `last attempt failed: ${plain(v.last.error ?? "no reason given")}`}
                   </span>
-                )}
+                  {/* A picture that is good while the last attempt failed is two
+                      facts, and both are worth having. */}
+                  {v.picture && v.last && !v.last.ok && (
+                    <span className="text-muted-foreground type-meta block">
+                      The picture from {when(v.picture.ts, NEVER)} is still there
+                    </span>
+                  )}
+                </div>
                 <Button
                   variant="outline"
                   size="sm"
@@ -193,10 +200,6 @@ export function CaptureSettings() {
               </div>
             ))}
           </div>
-          <p className="text-muted-foreground text-[12.5px]">
-            The pictures themselves are on each venture's own page, beside the
-            brand reading they belong with.
-          </p>
         </>
       )}
     </Section>

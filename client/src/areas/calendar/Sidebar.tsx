@@ -1,6 +1,7 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Video } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { CalendarEvent, CalendarReport } from "@/lib/api/reports";
 import { cn } from "@/lib/utils";
 import {
@@ -30,12 +31,12 @@ import {
 
 type OnOpen = (event: CalendarEvent, e: MouseEvent<HTMLElement>) => void;
 
-function Panel({ title, children, className }: { title?: string; children: ReactNode; className?: string }) {
+/** One part of the rail. The grid beside it is the only surface here, so a
+ *  part is set off by its name and the gap above it. */
+function Panel({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className={cn("bg-card rounded-[14px] px-3.5 py-3", className)}>
-      {title && (
-        <h2 className="text-muted-foreground mb-2 text-[11.5px] font-medium tracking-[0.06em] uppercase">{title}</h2>
-      )}
+    <section>
+      {title && <h2 className="type-card mb-1.5">{title}</h2>}
       {children}
     </section>
   );
@@ -81,27 +82,17 @@ export function MiniMonth({
   return (
     <Panel>
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[13px] font-medium">{monthHeading(shown)}</span>
+        <h2 className="type-card">{monthHeading(shown)}</h2>
         <span className="flex">
-          <button
-            type="button"
-            aria-label="Previous month"
-            onClick={() => setShown(addMonths(shown, -1))}
-            className="hover:bg-accent grid size-6 place-items-center rounded-md"
-          >
-            <ChevronLeft className="size-3.5" strokeWidth={1.75} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next month"
-            onClick={() => setShown(addMonths(shown, 1))}
-            className="hover:bg-accent grid size-6 place-items-center rounded-md"
-          >
-            <ChevronRight className="size-3.5" strokeWidth={1.75} />
-          </button>
+          <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => setShown(addMonths(shown, -1))}>
+            <ChevronLeft />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => setShown(addMonths(shown, 1))}>
+            <ChevronRight />
+          </Button>
         </span>
       </div>
-      <div className="text-muted-foreground grid grid-cols-7 text-center text-[10px]">
+      <div aria-hidden className="type-meta text-muted-foreground grid grid-cols-7 text-center">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
           <span key={i} className="py-0.5">
             {d}
@@ -123,18 +114,16 @@ export function MiniMonth({
               aria-label={relativeDay(d, today)}
               aria-pressed={sel}
               className={cn(
-                "relative mx-auto grid size-7 place-items-center rounded-full text-[11.5px] tabular-nums",
-                "hover:bg-accent",
-                !inMonth && "text-muted-foreground/60",
-                !held && "text-muted-foreground/50",
-                sel && view !== "day" && "bg-accent",
-                sel && view === "day" && "bg-primary text-primary-foreground hover:bg-primary/85",
-                isToday && !(sel && view === "day") && "text-primary font-semibold",
+                "focus-visible:ring-ring relative mx-auto grid size-8 place-items-center rounded-full text-[12px] tabular-nums outline-none focus-visible:ring-2",
+                "hover:bg-control",
+                (!inMonth || !held) && "text-muted-foreground",
+                sel && "bg-control-hover",
+                isToday && "bg-foreground text-background hover:bg-foreground/85 font-medium",
               )}
             >
               {d.getDate()}
-              {hasEvents(key) && !(sel && view === "day") && (
-                <span className="bg-muted-foreground/60 absolute bottom-[3px] left-1/2 size-[3px] -translate-x-1/2 rounded-full" />
+              {hasEvents(key) && (
+                <span className={cn("absolute bottom-[4px] left-1/2 size-[3px] -translate-x-1/2 rounded-full", isToday ? "bg-background" : "bg-muted-foreground")} />
               )}
             </button>
           );
@@ -164,18 +153,18 @@ function MiniRow({
     <button
       type="button"
       onClick={(e) => onOpen(event, e)}
-      className="hover:bg-accent/70 -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-lg px-1.5 py-1 text-left"
+      className="hover:bg-control/60 focus-visible:ring-ring -mx-2 flex w-[calc(100%+16px)] items-start gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2"
     >
       <span
         aria-hidden="true"
         style={swatch ? { backgroundColor: swatch } : undefined}
-        className={cn("mt-[5px] size-2 shrink-0 rounded-full", !swatch && "bg-muted-foreground/40")}
+        className={cn("mt-[6px] size-2 shrink-0 rounded-full", !swatch && "bg-muted-foreground/40")}
       />
       <span className="min-w-0 flex-1">
-        <span className={cn("block truncate", strong ? "text-[13.5px] font-medium" : "text-[13px]")}>
+        <span className={cn("type-small block", strong ? "font-medium" : "truncate")}>
           {titleOf(event)}
         </span>
-        <span className="text-muted-foreground block text-[11.5px] tabular-nums">{label}</span>
+        <span className="type-meta text-muted-foreground block tabular-nums">{label}</span>
       </span>
     </button>
   );
@@ -183,15 +172,12 @@ function MiniRow({
 
 function JoinButton({ href }: { href: string }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="bg-primary text-primary-foreground hover:bg-primary/85 mt-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium"
-    >
-      <Video className="size-3.5" strokeWidth={1.75} />
-      Join
-    </a>
+    <Button asChild size="sm" className="mt-1">
+      <a href={href} target="_blank" rel="noreferrer">
+        <Video />
+        Join
+      </a>
+    </Button>
   );
 }
 
@@ -231,7 +217,7 @@ export function UpNext({
         const join = joinLink(e);
         return (
           <div key={eventKey(e)} className="mb-2">
-            <div className="mb-0.5 text-[11.5px] font-medium text-red-600 dark:text-red-400">Happening now</div>
+            <p className="type-meta text-bad-ink font-medium">Happening now</p>
             <MiniRow
               event={e}
               color={colors.get(e.calendarId) ?? null}
@@ -245,31 +231,23 @@ export function UpNext({
       })}
       {next ? (
         <div>
-          <div className="text-[15px] leading-snug">
-            <span className="text-muted-foreground">Next: </span>
-            <button
-              type="button"
-              onClick={(e) => onOpen(next, e)}
-              className="font-medium underline-offset-2 hover:underline"
-            >
-              {titleOf(next)}
-            </button>{" "}
-            <span className="whitespace-nowrap">{untilText(eventStart(next)!, now)}</span>
-          </div>
-          <div className="text-muted-foreground text-[12px] tabular-nums">
-            {relativeDay(eventStart(next)!, today)}, {clockLabel(eventStart(next)!)}
-            {eventEnd(next) ? ` – ${clockLabel(eventEnd(next)!)}` : ""} · {next.calendar}
-          </div>
+          <MiniRow
+            event={next}
+            color={colors.get(next.calendarId) ?? null}
+            label={`${untilText(eventStart(next)!, now)}, ${relativeDay(eventStart(next)!, today)} ${clockLabel(eventStart(next)!)}${eventEnd(next) ? ` to ${clockLabel(eventEnd(next)!)}` : ""}, ${next.calendar}`}
+            strong
+            onOpen={onOpen}
+          />
           {joinLink(next) && <JoinButton href={joinLink(next)!} />}
           {laterToday.length > 0 && (
-            <div className="border-line-soft mt-2.5 border-t pt-2">
-              <div className="text-muted-foreground mb-0.5 text-[11.5px]">Later today</div>
+            <div className="mt-2.5">
+              <p className="type-meta text-muted-foreground">Later today</p>
               {laterToday.map((e) => (
                 <MiniRow
                   key={eventKey(e)}
                   event={e}
                   color={colors.get(e.calendarId) ?? null}
-                  label={`${clockLabel(eventStart(e)!)} · ${untilText(eventStart(e)!, now)}`}
+                  label={`${clockLabel(eventStart(e)!)}, ${untilText(eventStart(e)!, now)}`}
                   onOpen={onOpen}
                 />
               ))}
@@ -278,7 +256,7 @@ export function UpNext({
         </div>
       ) : (
         !ongoing.length && (
-          <p className="text-muted-foreground text-[13px]">Nothing else coming up. Enjoy the quiet.</p>
+          <p className="type-small text-muted-foreground">Nothing else coming up. Enjoy the quiet.</p>
         )
       )}
     </Panel>
@@ -324,23 +302,17 @@ export function DaySummary({
   return (
     <Panel title={relativeDay(date, today)}>
       {!held ? (
-        <p className="text-muted-foreground text-[13px]">
+        <p className="type-small text-muted-foreground">
           This day is outside what the calendar collector reads, so it isn't known whether it's free.
         </p>
       ) : (
         <>
-          <div className="text-[14px]">
-            {count === 0 ? (
-              "Nothing scheduled"
-            ) : (
-              <>
-                {count} event{count === 1 ? "" : "s"}
-                <span className="text-muted-foreground"> · </span>
-                {busy > 0 ? `${durationLabel(busy)} busy` : "no busy time"}
-              </>
-            )}
-          </div>
-          <div className="bg-muted relative mt-2 h-2.5 overflow-hidden rounded-full" aria-hidden="true">
+          <p className="type-small">
+            {count === 0
+              ? "Nothing scheduled"
+              : `${count} event${count === 1 ? "" : "s"}, ${busy > 0 ? `${durationLabel(busy)} busy` : "no busy time"}`}
+          </p>
+          <div className="bg-control relative mt-2 h-2.5 overflow-hidden rounded-[3px]" aria-hidden="true">
             {segs.map(({ e, a, b }) => (
               <span
                 key={eventKey(e)}
@@ -354,25 +326,25 @@ export function DaySummary({
             ))}
             {isToday && minutesInto(now) >= from && minutesInto(now) <= to && (
               <span
-                className="absolute inset-y-0 w-[2px] bg-red-500"
+                className="bg-bad-ink absolute inset-y-0 w-[2px]"
                 style={{ left: `${((minutesInto(now) - from) / (to - from)) * 100}%` }}
               />
             )}
           </div>
-          <div className="text-muted-foreground mt-0.5 flex justify-between text-[10px] tabular-nums">
+          <div className="type-meta text-muted-foreground mt-0.5 flex justify-between tabular-nums">
             <span>08:00</span>
             <span>14:00</span>
             <span>20:00</span>
           </div>
           {!isPast && (
-            <p className="text-muted-foreground mt-1.5 text-[12.5px] leading-relaxed">
+            <p className="type-small text-muted-foreground mt-1">
               {free.length === 0
                 ? isToday && workFrom >= 18 * 60
                   ? "The working day is over."
                   : "No free half-hour between 09:00 and 18:00."
                 : `Free ${free
                     .slice(0, 3)
-                    .map((w) => `${minutesLabel(w.start)}–${minutesLabel(w.end)}`)
+                    .map((w) => `${minutesLabel(w.start)} to ${minutesLabel(w.end)}`)
                     .join(", ")}${free.length > 3 ? " and more" : ""}`}
             </p>
           )}
@@ -402,7 +374,7 @@ export function CalendarLegend({
   const anyHidden = calendars.some((k) => hidden.has(k.calendarId));
   return (
     <Panel title="My calendars">
-      <ul className="-mx-1.5 flex flex-col">
+      <ul className="-mx-2 flex flex-col">
         {calendars.map((k) => {
           const off = hidden.has(k.calendarId);
           const swatch = dot(colors.get(k.calendarId) ?? null);
@@ -414,7 +386,7 @@ export function CalendarLegend({
                 aria-checked={!off}
                 onClick={() => onToggle(k.calendarId)}
                 title={off ? "Show this calendar" : "Hide this calendar"}
-                className="hover:bg-accent/70 flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px]"
+                className="type-small hover:bg-control/60 focus-visible:ring-ring flex min-h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left outline-none focus-visible:ring-2"
               >
                 <span
                   aria-hidden="true"
@@ -427,10 +399,10 @@ export function CalendarLegend({
                 <span className={cn("min-w-0 flex-1 truncate", off && "text-muted-foreground")}>
                   {k.summary ?? k.calendarId}
                   {k.accessRole === "freeBusyReader" && (
-                    <span className="text-muted-foreground text-[11px]"> · free/busy</span>
+                    <span className="type-meta text-muted-foreground">, free/busy</span>
                   )}
                 </span>
-                <span className="text-muted-foreground text-[11px] tabular-nums">
+                <span className="type-meta text-muted-foreground tabular-nums">
                   {off ? "hidden" : (counts.get(k.calendarId) ?? 0)}
                 </span>
               </button>
@@ -439,13 +411,9 @@ export function CalendarLegend({
         })}
       </ul>
       {anyHidden && (
-        <button
-          type="button"
-          onClick={onShowAll}
-          className="text-muted-foreground hover:text-foreground mt-1 text-[12px] underline-offset-2 hover:underline"
-        >
+        <Button variant="ghost" size="sm" className="-ml-2 mt-1" onClick={onShowAll}>
           Show all
-        </button>
+        </Button>
       )}
     </Panel>
   );

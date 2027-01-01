@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, ScanSearch } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { useApi } from "@/hooks/useApi";
 import { ago } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { synthesisApi } from "./api";
 
 /**
@@ -34,17 +35,26 @@ export function VentureProposals({ ventureId }: { ventureId: string }) {
   const mine = coverage.find((c) => c.ventureId === ventureId);
 
   return (
-    <section className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-baseline gap-3">
-        <h2 className="text-[16px] font-medium">Proposed actions</h2>
-        <span className="text-muted-foreground text-[12.5px]">
-          {mine?.lastPassAt ? `last looked at ${ago(mine.lastPassAt)}` : "no pass yet"}
-          {mine && !mine.proposalsOn ? " · proposals are switched off for this venture" : ""}
-        </span>
+    <Panel>
+      <PanelHeader
+        className="mb-1.5"
+        title="Proposed actions"
+        info={
+          <>
+            <p>
+              One model call over this venture's revenue, traffic, alerts, board, goals, memory and
+              recent runs. Survivors of the gate become board cards in Backlog; nothing is done.
+            </p>
+            <p className="text-muted-foreground">
+              {mine?.lastPassAt ? `Last looked at ${ago(mine.lastPassAt)}` : "No pass yet"}
+              {mine && !mine.proposalsOn ? ". Proposals are switched off for this venture" : ""}.
+            </p>
+          </>
+        }
+        actions={
         <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto"
+          size="xs"
+          variant="ghost"
           disabled={busy}
           onClick={() => {
             setBusy(true);
@@ -62,51 +72,41 @@ export function VentureProposals({ ventureId }: { ventureId: string }) {
               });
           }}
         >
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" strokeWidth={1.6} />}
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ScanSearch className="size-3.5" strokeWidth={1.7} />}
           Look at this venture now
         </Button>
-      </div>
-      <p className="text-muted-foreground text-[12.5px]">
-        One model call over this venture's revenue, traffic, alerts, board, goals, memory and recent
-        runs. Survivors of the gate become board cards in Backlog; nothing is done.
-      </p>
-      {said && <p className="text-muted-foreground text-[13.5px]">{said}</p>}
-      {failure && <p className="text-destructive text-[13.5px]">{failure}</p>}
+        }
+      />
+      {said && <p className="text-muted-foreground type-small">{said}</p>}
+      {failure && <p className="text-destructive type-small">{failure}</p>}
 
       {proposals.length === 0 ? (
-        <p className="text-muted-foreground text-[13.5px]">
+        <p className="text-muted-foreground type-small">
           Nothing has been proposed for this venture yet.
         </p>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-4">
           {proposals.map((p) => (
             <div
               key={p.id}
-              className="border-line-soft bg-card flex flex-col gap-1 rounded-[14px] px-4 py-2.5 text-[13.5px]"
+              className="type-small flex flex-col gap-1"
             >
               <div className="flex flex-wrap items-baseline gap-2">
-                <span
-                  className={cn(
-                    "shrink-0 text-[12px]",
-                    p.verdict === "filed" ? "text-ok-foreground" : "text-muted-foreground",
-                  )}
-                >
-                  {p.verdict}
-                </span>
+                <Badge variant={p.verdict === "filed" ? "ok" : "muted"}>{p.verdict}</Badge>
                 <span className="font-medium">{p.title}</span>
-                <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">{ago(p.at)}</span>
+                <span className="text-muted-foreground ml-auto shrink-0 type-meta">{ago(p.at)}</span>
               </div>
-              {p.why && <p className="text-muted-foreground text-[12.5px]">{p.why}</p>}
+              {p.why && <p className="text-muted-foreground type-meta">{p.why}</p>}
               {p.evidenceLine && (
-                <p className="text-muted-foreground text-[12.5px]">
+                <p className="text-muted-foreground type-meta">
                   Evidence ({p.evidenceKey}): {p.evidenceLine}
                 </p>
               )}
-              {p.reason && <p className="text-muted-foreground text-[12.5px]">Refused — {p.reason}</p>}
+              {p.reason && <p className="text-muted-foreground type-meta">Refused: {p.reason}</p>}
             </div>
           ))}
         </div>
       )}
-    </section>
+    </Panel>
   );
 }

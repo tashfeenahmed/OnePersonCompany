@@ -103,7 +103,7 @@ export function RankedBars({
                   )}
                 >
                   {row.change === null || row.change === undefined
-                    ? "—"
+                    ? "-"
                     : `${row.change > 0 ? "+" : ""}${pct(row.change, { digits: 0 })}`}
                 </span>
               )}

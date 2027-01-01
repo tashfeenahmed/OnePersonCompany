@@ -3,8 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useWide } from "./useWide";
 import { CalendarDays, Clock, ExternalLink, MapPin, Pencil, Trash2, Users, Video, X } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { CalendarEvent } from "@/lib/api/reports";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import {
   dot,
@@ -34,13 +36,12 @@ export type OpenedEvent = {
   rect: { x: number; y: number; w: number; h: number };
 };
 
-const CARD_W = 320;
-
+const CARD_W = 336;
 
 function Row({ icon: Icon, children }: { icon: typeof Clock; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 text-[13px] leading-snug">
-      <Icon className="text-muted-foreground mt-px size-4 shrink-0" strokeWidth={1.75} />
+    <div className="type-small flex items-start gap-2.5">
+      <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" strokeWidth={1.7} aria-hidden />
       <div className="min-w-0 flex-1 break-words">{children}</div>
     </div>
   );
@@ -143,78 +144,61 @@ export function EventPopover({
         aria-label={titleOf(event)}
         style={wide ? { position: "fixed", left, top, width: CARD_W } : undefined}
         className={cn(
-          "bg-card border-line-soft z-40 flex flex-col gap-3 border p-4 text-left shadow-xl",
+          "bg-popover text-popover-foreground z-40 flex flex-col gap-3.5 p-4.5 text-left shadow-[0_12px_40px_rgb(0_0_0/0.18)] dark:shadow-[0_12px_40px_rgb(0_0_0/0.6)]",
           wide
-            ? "rounded-[14px]"
-            : "fixed inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[18px] pb-6",
+            ? "rounded-2xl"
+            : "fixed inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-[20px] pb-7",
         )}
       >
         <div className="flex items-start gap-2.5">
           <span
             aria-hidden="true"
             style={swatch ? { backgroundColor: swatch } : undefined}
-            className={cn("mt-1.5 size-3 shrink-0 rounded-[4px]", !swatch && "bg-muted-foreground/40")}
+            className={cn("mt-[7px] size-2.5 shrink-0 rounded-full", !swatch && "bg-muted-foreground/40")}
           />
           <div className="min-w-0 flex-1">
             <div
               className={cn(
-                "text-[16px] leading-snug font-medium break-words",
-                cancelled && "line-through opacity-60",
+                "type-section break-words",
+                cancelled && "text-muted-foreground line-through",
               )}
             >
               {titleOf(event)}
             </div>
-            <div className="text-muted-foreground mt-0.5 text-[13px]">{whenLabel(event, today)}</div>
+            <div className="type-small text-muted-foreground mt-0.5">{whenLabel(event, today)}</div>
             {status && status.kind !== "past" && (
               <div
                 className={cn(
-                  "mt-1 text-[12.5px] font-medium",
-                  status.kind === "now" ? "text-red-600 dark:text-red-400" : "text-foreground/80",
+                  "type-small mt-1 font-medium",
+                  status.kind === "now" && "text-bad-ink",
                 )}
               >
                 {status.text}
               </div>
             )}
           </div>
-          {onEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              aria-label="Edit event"
-              title="Edit"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground -mt-1 grid size-7 shrink-0 place-items-center rounded-lg"
-            >
-              <Pencil className="size-3.5" strokeWidth={1.75} />
-            </button>
-          )}
-          {onDelete && (
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              aria-label="Delete event"
-              title="Delete"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground -mt-1 grid size-7 shrink-0 place-items-center rounded-lg"
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.75} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground -mt-1 -mr-1 grid size-7 shrink-0 place-items-center rounded-lg"
-          >
-            <X className="size-4" strokeWidth={1.75} />
-          </button>
+          <div className="text-muted-foreground -mt-1 -mr-1.5 flex shrink-0">
+            {onEdit && (
+              <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label="Edit event" title="Edit">
+                <Pencil />
+              </Button>
+            )}
+            {onDelete && (
+              <Button variant="ghost" size="icon-sm" onClick={() => setConfirming(true)} aria-label="Delete event" title="Delete">
+                <Trash2 />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+              <X />
+            </Button>
+          </div>
         </div>
 
         {(cancelled || declined || event.status === "tentative") && (
-          <div className="flex flex-wrap gap-1.5 text-[11.5px]">
-            {cancelled && <span className="bg-muted rounded-md px-1.5 py-0.5">Cancelled</span>}
-            {declined && <span className="bg-muted rounded-md px-1.5 py-0.5">You declined</span>}
-            {event.status === "tentative" && (
-              <span className="bg-muted rounded-md px-1.5 py-0.5">Tentative</span>
-            )}
+          <div className="flex flex-wrap gap-1.5">
+            {cancelled && <Badge variant="muted">Cancelled</Badge>}
+            {declined && <Badge variant="muted">You declined</Badge>}
+            {event.status === "tentative" && <Badge variant="muted">Tentative</Badge>}
           </div>
         )}
 
@@ -242,14 +226,14 @@ export function EventPopover({
           {(event.attendees ?? 0) > 0 && (
             <Row icon={Users}>
               {event.attendees} guest{event.attendees === 1 ? "" : "s"}
-              {event.organizerSelf ? " · you organised it" : ""}
-              {response && <span className="text-muted-foreground"> · {response}</span>}
+              {event.organizerSelf ? ", you organised it" : ""}
+              {response && <span className="text-muted-foreground">, {response}</span>}
             </Row>
           )}
           <Row icon={CalendarDays}>
             {event.calendar}
             {freeBusyOnly && (
-              <span className="text-muted-foreground block text-[12px]">
+              <span className="type-meta text-muted-foreground block">
                 Shared as free/busy only, so Google sends no title or details.
               </span>
             )}
@@ -257,24 +241,24 @@ export function EventPopover({
         </div>
 
         {confirming && (
-          <div className="bg-muted flex flex-col gap-2 rounded-lg p-2.5 text-[13px]">
+          <div className="type-small flex flex-col gap-2">
             <span>
               Delete this event from Google Calendar?
               {event.attendees ? " Guests are not notified." : ""}
             </span>
-            <div className="flex gap-2">
-              <Button size="xs" variant="destructive" onClick={remove} disabled={deleting}>
+            <div className="flex gap-1.5">
+              <Button size="sm" variant="destructive" onClick={remove} disabled={deleting}>
                 {deleting ? "Deleting…" : "Delete"}
               </Button>
-              <Button size="xs" variant="outline" onClick={() => setConfirming(false)} disabled={deleting}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} disabled={deleting}>
                 Keep
               </Button>
             </div>
           </div>
         )}
         {error && (
-          <p role="alert" className="text-destructive text-[12.5px]">
-            {error}
+          <p role="alert" className="type-small text-bad-ink">
+            {plain(error)}
           </p>
         )}
 
@@ -283,9 +267,9 @@ export function EventPopover({
             href={event.link}
             target="_blank"
             rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 self-start text-[12.5px]"
+            className="type-small text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-2.5 self-start rounded-md outline-none focus-visible:ring-2"
           >
-            <ExternalLink className="size-3.5" strokeWidth={1.75} />
+            <ExternalLink className="size-4" strokeWidth={1.7} aria-hidden />
             Open in Google Calendar
           </a>
         )}

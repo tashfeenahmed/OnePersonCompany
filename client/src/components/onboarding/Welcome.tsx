@@ -6,6 +6,7 @@ import {
   Bot,
   Network,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { OfficeIllustration } from "./OfficeIllustration";
 
 const steps = [
@@ -50,8 +51,8 @@ export function Welcome({ onStart }: { onStart: () => void }) {
           Bring your ventures, services and assistant together.
         </p>
         <ol className="ob-welcome-steps">
-          {steps.map(({ icon: Icon, title, detail }, index) => (
-            <li key={title} style={{ animationDelay: `${160 + index * 65}ms` }}>
+          {steps.map(({ icon: Icon, title, detail }) => (
+            <li key={title}>
               <span className="ob-welcome-step-icon">
                 <Icon size={17} strokeWidth={1.5} />
               </span>
@@ -62,9 +63,9 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             </li>
           ))}
         </ol>
-        <button className="ob-primary" onClick={onStart}>
-          Let’s set up <ArrowRight size={16} />
-        </button>
+        <Button size="lg" onClick={onStart}>
+          Let’s set up <ArrowRight />
+        </Button>
         <p className="ob-welcome-note">
           Start small. Add more whenever you’re ready.
         </p>

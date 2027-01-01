@@ -1,4 +1,4 @@
-import { SelectionPill } from "@/components/interactions/SelectionPill";
+import { Segmented } from "@/components/Segmented";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { WindowValue } from "@/lib/window";
@@ -61,29 +61,13 @@ export function WindowPicker({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-0.5", className)}>
-      <div role="group" aria-label={label} className="relative flex flex-wrap items-center gap-0.5">
-        <SelectionPill value={value}/>
-        {options.map((option) => {
-          const selected = option === value;
-          return (
-            <button
-              key={String(option)}
-              type="button"
-              data-selected={selected}
-              aria-pressed={selected}
-              aria-label={longLabel(option)}
-              onClick={() => onChange(option)}
-              className={cn(
-                "selection-control text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg px-2.5 py-1.5 text-[13.5px] transition-colors",
-                selected && "text-foreground font-medium",
-              )}
-            >
-              {pillLabel(option)}
-            </button>
-          );
-        })}
-      </div>
+    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+      <Segmented
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options.map(option => ({ key: option, label: pillLabel(option), name: longLabel(option) }))}
+      />
       {right && <span className="text-muted-foreground ml-auto text-[12.5px]">{right}</span>}
     </div>
   );

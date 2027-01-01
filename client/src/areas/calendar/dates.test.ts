@@ -151,9 +151,9 @@ test("weeks start on Monday, whichever day you name", () => {
 });
 
 test("a week heading collapses whatever the two ends share", () => {
-  assert.equal(weekHeading(parseISODay("2026-09-07")!), "7 – 13 Sep 2026");
-  assert.equal(weekHeading(parseISODay("2026-09-28")!), "28 Sep – 4 Oct 2026");
-  assert.equal(weekHeading(parseISODay("2026-12-28")!), "28 Dec 2026 – 3 Jan 2027");
+  assert.equal(weekHeading(parseISODay("2026-09-07")!), "7 to 13 Sep 2026");
+  assert.equal(weekHeading(parseISODay("2026-09-28")!), "28 Sep to 4 Oct 2026");
+  assert.equal(weekHeading(parseISODay("2026-12-28")!), "28 Dec 2026 to 3 Jan 2027");
 });
 
 test("days between two dates survives a daylight-saving boundary", () => {
@@ -176,7 +176,7 @@ test("how far off the next thing is, in the coarsest unit still true", () => {
 
 test("an all-day event is never given a number of hours", () => {
   assert.equal(lengthLabel(event({ allDay: true, minutes: null })), "all day");
-  assert.equal(lengthLabel(event({ minutes: null })), "—");
+  assert.equal(lengthLabel(event({ minutes: null })), "-");
   assert.equal(lengthLabel(event({ minutes: 90 })), "1h 30m");
   assert.equal(lengthLabel(event({ minutes: 45 })), "45m");
 });
@@ -235,9 +235,9 @@ test("durations and days read as words", () => {
 test("an event's time is one plain sentence", () => {
   const today = parseISODay("2026-09-29")!;
   const call = event({ start: at("2026-09-29", 14), end: at("2026-09-29", 15, 30) });
-  assert.equal(whenLabel(call, today), "Today, 14:00 – 15:30 (1 hr 30 min)");
+  assert.equal(whenLabel(call, today), "Today, 14:00 to 15:30 (1 hr 30 min)");
   const trip = event({ allDay: true, start: "2026-09-30", end: "2026-10-03" });
-  assert.match(whenLabel(trip, today), /^All day, Tomorrow – .* \(3 days\)$/);
+  assert.match(whenLabel(trip, today), /^All day, Tomorrow to .* \(3 days\)$/);
 });
 
 test("now-status says upcoming, happening now, or finished", () => {
@@ -248,7 +248,7 @@ test("now-status says upcoming, happening now, or finished", () => {
     return d;
   };
   assert.deepEqual(nowStatus(call, t(13, 35)), { kind: "upcoming", text: "Starts in 25 min" });
-  assert.deepEqual(nowStatus(call, t(14, 40)), { kind: "now", text: "Happening now · ends in 20 min" });
+  assert.deepEqual(nowStatus(call, t(14, 40)), { kind: "now", text: "Happening now, ends in 20 min" });
   assert.equal(nowStatus(call, t(16))?.kind, "past");
 });
 

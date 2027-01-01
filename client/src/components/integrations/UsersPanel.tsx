@@ -5,6 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
 import { cn } from "@/lib/utils";
+import { Disclosure } from "@/components/Disclosure";
+import { Button } from "@/components/ui/button";
+import { plain } from "@/lib/plain";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
@@ -75,27 +78,10 @@ export function UsersPanel({ onCollected }: { onCollected?: () => void }) {
 
   return (
     <>
-      <PanelSection title="The contract">
-        <pre className="bg-accent/40 overflow-x-auto rounded-[14px] border px-3.5 py-3 font-mono text-[12.5px] leading-relaxed">
-          {CONTRACT}
-        </pre>
-        <Note>
-          `id` and `createdAt` are the only required fields on a user, and
-          `createdAt` has to be ISO 8601 — that timestamp is the one this box
-          treats as a measurement rather than a collection. The second form
-          exists because an empty list and a product that cannot name its users
-          are OPPOSITE facts: an empty <code>users</code> array says nobody
-          signed up, <code>counts</code> says it has some and cannot list them.
-          Addresses are hashed
-          with a salt made once on this install and only the domain is kept
-          readable; there is no route here that takes or returns an address.
-        </Note>
-      </PanelSection>
-
       {!d.products.length ? (
         <PanelEmpty>
           No product endpoint is connected yet. Add one above as the URL of
-          something that answers the document at the top of this page.
+          something that answers the document below.
         </PanelEmpty>
       ) : (
         <PanelSection
@@ -126,29 +112,25 @@ export function UsersPanel({ onCollected }: { onCollected?: () => void }) {
                           ? "bg-ok"
                           : p.reachable === false
                             ? "bg-destructive"
-                            : "bg-border",
+                            : "bg-muted-foreground/50",
                       )}
                     />
-                    <span className="text-[14px] font-medium">{p.product}</span>
-                    <span className="text-muted-foreground min-w-0 truncate font-mono text-[12.5px]">
+                    <span className="type-card">{p.product}</span>
+                    <span className="text-muted-foreground min-w-0 truncate type-meta">
                       {p.url ?? "URL not cached until the first collection"}
                     </span>
                     {p.shape && (
-                      <Badge variant="secondary" className="font-normal">
-                        {p.shape === "users" ? "list" : "counts only"}
-                      </Badge>
+                      <Badge variant="muted">{p.shape === "users" ? "List" : "Counts only"}</Badge>
                     )}
                     {p.status !== null && (
-                      <Badge variant="secondary" className="font-mono font-normal">
-                        {p.status}
-                      </Badge>
+                      <Badge variant={p.reachable === false ? "destructive" : "muted"}>{p.status}</Badge>
                     )}
-                    <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px] tabular-nums">
-                      {p.ms === null ? "—" : `${p.ms} ms`} · {ago(p.lastFetchedAt)}
+                    <span className="text-muted-foreground ml-auto shrink-0 type-meta tabular-nums">
+                      {p.ms === null ? "-" : `${p.ms} ms`} · {ago(p.lastFetchedAt)}
                     </span>
                   </div>
 
-                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 text-[13px]">
+                  <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 type-small">
                     <span>
                       total{" "}
                       <span className="text-foreground tabular-nums">
@@ -161,69 +143,67 @@ export function UsersPanel({ onCollected }: { onCollected?: () => void }) {
                     <span>
                       new 7d{" "}
                       <span className="text-foreground tabular-nums">
-                        {p.new7d === null ? "—" : count(p.new7d)}
+                        {p.new7d === null ? "-" : count(p.new7d)}
                       </span>
                     </span>
                     <span>
                       paying{" "}
                       <span className="text-foreground tabular-nums">
-                        {p.paid === null ? "—" : count(p.paid)}
+                        {p.paid === null ? "-" : count(p.paid)}
                       </span>
                     </span>
                     {p.generatedAt && <span>the product stamped it {ago(p.generatedAt)}</span>}
                   </div>
 
                   {p.error && (
-                    <p className="text-destructive mt-1 text-[12.5px] leading-relaxed">{p.error}</p>
+                    <p className="text-bad-ink mt-1 type-meta">{plain(p.error)}</p>
                   )}
                   {p.reachable === false && (
-                    <p className="text-muted-foreground mt-1 text-[12.5px]">
+                    <p className="text-muted-foreground mt-1 type-meta">
                       The figures above are the last good document's, unchanged. Nothing was
                       overwritten.
                     </p>
                   )}
                   {p.reachable === null && !p.error && (
-                    <p className="text-muted-foreground mt-1 text-[13px]">
-                      Never collected. That is not a failure — nothing has asked yet.
+                    <p className="text-muted-foreground mt-1 type-small">
+                      Never collected. That is not a failure: nothing has asked yet.
                     </p>
                   )}
 
                   {!!problems.length && (
-                    <div className="border-destructive/40 mt-1.5 rounded-[14px] border px-3 py-2">
-                      <div className="text-destructive mb-1 text-[13px] font-medium">
+                    <div className="mt-1.5">
+                      <div className="text-bad-ink mb-0.5 font-medium">
                         {problems.length} field{problems.length === 1 ? "" : "s"} the validator
                         refused
                       </div>
                       <div className="flex flex-col gap-0.5">
                         {problems.map((why, n) => (
-                          <div key={n} className="font-mono text-[12.5px]">
-                            {why}
+                          <div key={n} className="type-meta wrap-anywhere">
+                            {plain(why)}
                           </div>
                         ))}
                       </div>
                     </div>
                   )}
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                  <div className="type-meta mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {p.shape === "users" && (
-                      <Link
-                        to={`/activity/users/${encodeURIComponent(p.product)}`}
-                        className="text-[12.5px] underline underline-offset-2"
-                      >
-                        the list →
-                      </Link>
+                      <Button asChild variant="outline" size="xs">
+                        <Link to={`/activity/users/${encodeURIComponent(p.product)}`}>Open the list</Link>
+                      </Button>
                     )}
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-expanded={openDoc === p.accountId}
                       onClick={() => setOpenDoc(openDoc === p.accountId ? null : p.accountId)}
-                      className="text-muted-foreground hover:text-foreground text-[12.5px] underline underline-offset-2"
                     >
-                      {openDoc === p.accountId ? "hide the last document" : "the last document"}
-                    </button>
+                      {openDoc === p.accountId ? "Hide the last document" : "Show the last document"}
+                    </Button>
                     {p.venture && (
-                      <span className="text-muted-foreground text-[12.5px]">
-                        filed under {p.venture.name}
-                        {p.venture.matchedBy === "host" && " — by hostname, which is a guess"}
+                      <span className="text-muted-foreground">
+                        Filed under {p.venture.name}
+                        {p.venture.matchedBy === "host" && ", by hostname, which is a guess"}
                       </span>
                     )}
                   </div>
@@ -247,6 +227,22 @@ export function UsersPanel({ onCollected }: { onCollected?: () => void }) {
           <Note>{d.summary.note}</Note>
         </PanelSection>
       )}
+
+      <section className="mt-9">
+        <Disclosure summary="The JSON an endpoint has to answer" defaultOpen={!d.products.length}>
+          <pre tabIndex={0} aria-label="The JSON an endpoint has to answer" className="surface type-meta overflow-x-auto p-4 font-mono">
+            {CONTRACT}
+          </pre>
+          <Note>
+            `id` and `createdAt` are the only required fields on a user, and `createdAt` has to be
+            ISO 8601: that timestamp is the one this box treats as a measurement rather than a
+            collection. The second form exists because an empty list and a product that cannot name
+            its users are opposite facts. An empty `users` array says nobody signed up. `counts` says
+            it has some and cannot list them. Addresses are hashed with a salt made once on this
+            install and only the domain stays readable. No route here takes or returns an address.
+          </Note>
+        </Disclosure>
+      </section>
     </>
   );
 }
@@ -264,11 +260,11 @@ function Doc({ accountId }: { accountId: number }) {
   const doc = useApi(() => activityApi.userDocument(String(accountId)), [accountId]);
   return (
     <div className="mt-1.5">
-      <p className="text-muted-foreground mb-1 text-[12px]">
-        {doc.data?.note ??
-          "The last stored document, with every address replaced and arrays cut to three items."}
+      <p className="text-muted-foreground mb-1 type-meta">
+        {plain(doc.data?.note ??
+          "The last stored document, with every address replaced and arrays cut to three items.")}
       </p>
-      <pre className="bg-accent/40 max-h-[280px] overflow-auto rounded-[14px] border px-3 py-2 font-mono text-[12px] leading-relaxed">
+      <pre tabIndex={0} aria-label="The last document" className="type-meta max-h-[280px] overflow-auto font-mono whitespace-pre-wrap wrap-anywhere">
         {doc.loading
           ? "…"
           : (doc.data?.document ??

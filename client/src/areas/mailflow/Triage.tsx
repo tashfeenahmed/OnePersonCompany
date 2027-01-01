@@ -4,8 +4,6 @@ import {
   Check,
   ChevronsRight,
   Clock,
-  Layers,
-  List,
   Loader2,
   Mail,
   Pencil,
@@ -18,12 +16,16 @@ import {
 } from "lucide-react";
 import { ago, day } from "@/lib/format";
 import { decodeEntities, mailTime, plural, senderName, TRIAGE_LABELS, type TriageKey } from "@/lib/mailText";
-import { Avatar, EmptyState, FilterChips, Problem, SmallPrint, TriageChip, VentureTag, type FilterChip } from "./parts";
-import { PageShell } from "@/components/PageShell";
+import { Avatar, EmptyState, FilterChips, Problem, TriageChip, TriageMark, VentureTag, type FilterChip } from "./parts";
+import { FinePrint, MailLoading } from "./MailTab";
+import { MAIL_ROW } from "./mailRow";
+import { TabBody, ViewSwitch } from "@/components/studio/TabBody";
+import { SettingField } from "@/components/studio/SettingField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/useApi";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import {
   mailflowApi,
@@ -62,9 +64,9 @@ import {
  *  scored. */
 const POLL_MS = 4_000;
 
-/** How long the top card's exit slide runs before the deck advances under it.
- *  Just under the transition, so the card is gone before it stops moving. */
-const EXIT_MS = 220;
+/** How long the top card's exit runs before the deck advances under it. Just
+ *  under the transition, so the card is gone before it stops moving. */
+const EXIT_MS = 160;
 
 /**
  * THE LAST DOCUMENT, FOR AN INSTANT FIRST PAINT.
@@ -139,7 +141,7 @@ const GROUPS: { key: TriageKey; label: string; hint: string; tone: string }[] = 
   key,
   label: TRIAGE_LABELS[key].label,
   hint: TRIAGE_LABELS[key].hint,
-  tone: { bad: "bg-destructive", warn: "bg-warn", ok: "bg-ok", muted: "bg-muted-foreground/40" }[TRIAGE_LABELS[key].tone],
+  tone: { bad: "bg-destructive", warn: "bg-warn", ok: "bg-ok", muted: "bg-muted-foreground/50" }[TRIAGE_LABELS[key].tone],
 }));
 
 /* ==================================================================== */
@@ -556,16 +558,16 @@ function Deck({
   if (!top)
     return (
       <div className="mx-auto flex w-full max-w-[680px] flex-col items-center gap-3 py-16 text-center">
-        <span className="bg-ok/15 grid size-9 place-items-center rounded-full">
-          <Check className="text-ok size-5" />
+        <span className="bg-ok-bg grid size-10 place-items-center rounded-full">
+          <Check className="text-ok-ink size-5" strokeWidth={1.8} aria-hidden />
         </span>
-        <p className="text-[34px] leading-none font-normal tracking-[-0.03em]">{dealt.size}</p>
-        <p className="text-muted-foreground max-w-sm text-[13.5px] leading-relaxed">
+        <p className="type-figure">{dealt.size}</p>
+        <p className="type-body text-muted-foreground max-w-sm">
           {dealt.size === 0
             ? ordered.length === 0 && !includeNoise && noiseHeld > 0
-              ? `All clear — only ${plural(noiseHeld, "newsletter")} left, nothing to answer.`
-              : "All clear — nothing waiting on you."
-            : `All done — you went through ${plural(dealt.size, "email")}.`}
+              ? `All clear. Only ${plural(noiseHeld, "newsletter")} left, nothing to answer.`
+              : "All clear. Nothing is waiting on you."
+            : `All done. You went through ${plural(dealt.size, "email")}.`}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           {dealt.size > 0 && (
@@ -587,7 +589,7 @@ function Deck({
 
   return (
     <div className="mx-auto w-full max-w-[680px]">
-      {refused && <p className="text-destructive mb-3 text-[13.5px]">{refused}</p>}
+      {refused && <Problem className="mb-3">{plain(refused)}</Problem>}
 
       {/* The stack, painted back to front — DOM order is the z-order. The
           ghosts are keyed by thread id, so when the deck advances the second
@@ -600,27 +602,26 @@ function Deck({
           key={top.id}
           aria-label={`Email from ${top.fromName || top.from}`}
           className={cn(
-            "bg-card border-line-soft absolute inset-0 flex flex-col overflow-hidden rounded-[14px] border shadow-lg",
+            "surface absolute inset-0 flex flex-col overflow-hidden",
             "transition duration-200 ease-out",
-            /* Handled leaves left, skipped right — the two directions a hand
-               would deal them. The fade rides along so the card is gone before
-               it stops moving. */
-            leaving === "handled" && "-translate-x-[115%] opacity-0",
-            leaving === "skip" && "translate-x-[115%] opacity-0",
+            /* Handled leaves left, skipped right, the two directions a hand
+               would deal them: a small move, and the fade does the leaving. */
+            leaving === "handled" && "-translate-x-4 opacity-0",
+            leaving === "skip" && "translate-x-4 opacity-0",
           )}
         >
-          <header className="border-line-soft shrink-0 border-b px-4 pt-3.5 pb-3 sm:px-4.5">
+          <header className="shrink-0 px-4 pt-4 pb-2 sm:px-5">
             <div className="flex items-start gap-3">
               <Avatar name={senderName(top.fromName, top.from)} address={top.from} size={36} />
               <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 items-baseline gap-2 text-[13.5px]">
-                  <span className="min-w-0 truncate font-medium" title={top.from}>
+                <p className="type-body flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate" title={top.from}>
                     {senderName(top.fromName, top.from)}
-                    {top.messages > 1 && <span className="text-muted-foreground font-normal"> · {top.messages}</span>}
+                    {top.messages > 1 && <span className="text-muted-foreground" title={`${top.messages} messages`}> ({top.messages})</span>}
                   </span>
-                  <span className="text-muted-foreground ml-auto shrink-0 text-[12px] tabular-nums">{mailTime(top.at)}</span>
+                  <span className="type-meta text-muted-foreground ml-auto shrink-0 tabular-nums">{mailTime(top.at)}</span>
                 </p>
-                <h2 className="mt-0.5 text-[16.5px] leading-snug tracking-[-0.015em] break-words">
+                <h2 className="type-section mt-0.5 break-words">
                   {top.subject || "(no subject)"}
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -636,7 +637,7 @@ function Deck({
           </header>
 
           {/* The card's own scroller. The verbs below it never move. */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-4.5 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2 sm:px-5">
             {composing ? (
               <Composer
                 reply={reply}
@@ -647,29 +648,30 @@ function Deck({
             ) : (
               <>
                 {top.reason && (
-                  <p className="text-[13.5px] leading-relaxed">
+                  <p className="type-body">
                     <span className="text-muted-foreground">Why: </span>
                     {top.reason}
                   </p>
                 )}
                 {top.stale && (
-                  <p className="text-warn mt-1 text-[12.5px]">There's a newer reply since this was sorted.</p>
+                  <p className="type-small text-warn-ink mt-1">There's a newer reply since this was sorted.</p>
                 )}
-                <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
+                <p className="type-body text-muted-foreground mt-2">
                   {decodeEntities(top.snippet) || "(no preview)"}
                 </p>
 
-                <div className="border-line-soft mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="ghost"
-                    className="text-muted-foreground -ml-1.5"
+                    aria-expanded={viewThread}
+                    className="text-muted-foreground -ml-2"
                     onClick={() => setViewThread((v) => !v)}
                   >
                     <Mail /> {viewThread ? "Hide the conversation" : "Read the whole conversation"}
                   </Button>
                   <Link
-                    className="text-muted-foreground text-[12.5px] underline"
+                    className="type-small text-muted-foreground hover:text-foreground underline underline-offset-2"
                     to={`/mail/inbox?thread=${encodeURIComponent(top.id)}&account=${top.accountId}`}
                   >
                     Open in Inbox
@@ -679,20 +681,18 @@ function Deck({
                 {viewThread && <ThreadView key={top.id} threadId={top.id} accountId={accountId} />}
 
                 {drafting && (
-                  <p className="text-muted-foreground mt-3 animate-pulse text-[12.5px] leading-relaxed">
+                  <p role="status" className="type-small text-muted-foreground mt-3">
                     Writing a reply for you… Nothing is sent.
                   </p>
                 )}
                 {reply.phase === "failed" && (
-                  <p className="text-destructive mt-3 text-[12.5px] leading-relaxed">
-                    Couldn't write a reply: {reply.error}
-                  </p>
+                  <Problem className="mt-3">Couldn't write a reply: {plain(reply.error)}</Problem>
                 )}
               </>
             )}
           </div>
 
-          <footer className="border-line-soft flex shrink-0 flex-wrap items-center gap-1.5 border-t px-3.5 py-2.5">
+          <footer className="flex shrink-0 flex-wrap items-center gap-1.5 px-3 pt-2 pb-3 sm:px-4">
             {composing ? (
               <>
                 {reply.phase === "ready" && (
@@ -717,7 +717,7 @@ function Deck({
                   </Button>
                 )}
                 {reply.phase === "sent" && (
-                  <p className="text-ok text-[12.5px]">Sent. Next email…</p>
+                  <p role="status" className="type-small text-ok-ink">Sent. Next email…</p>
                 )}
               </>
             ) : (
@@ -758,15 +758,15 @@ function Deck({
               </>
             )}
             {/* How far through, as a mark and as the figure it stands for. The
-                bar is the glance — "am I nearly done" is a question a counter
-                answers slowly — and the numerals stay the fact beside it. */}
+                bar is the glance, since "am I nearly done" is a question a
+                counter answers slowly, and the numerals stay the fact beside it. */}
             <p
               aria-live="polite"
-              className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 text-[12.5px] tabular-nums"
+              className="type-small text-muted-foreground ml-auto flex shrink-0 items-center gap-2 pr-1 tabular-nums"
             >
-              <span className="bg-muted hidden h-1 w-16 overflow-hidden rounded-full sm:block">
+              <span aria-hidden className="bg-control hidden h-1 w-16 overflow-hidden rounded-full sm:block">
                 <span
-                  className="bg-primary/70 block h-full transition-[width] duration-200"
+                  className="bg-foreground/60 block h-full transition-[width] duration-200"
                   style={{ width: `${(at / Math.max(total, 1)) * 100}%` }}
                 />
               </span>
@@ -781,7 +781,7 @@ function Deck({
         <NoiseChip on={includeNoise} held={noiseHeld} toggle={() => setIncludeNoise((v) => !v)} />
         {dealt.size > 0 && (
           <Button
-            size="xs"
+            size="sm"
             variant="ghost"
             className="text-muted-foreground"
             onClick={() => setDealt(new Set())}
@@ -789,8 +789,8 @@ function Deck({
             <RotateCcw /> Start again
           </Button>
         )}
-        <span className="text-muted-foreground/70 ml-auto hidden text-[12px] sm:inline">
-          Keys: j skip · d done · s tomorrow · r reply · Esc cancel
+        <span className="type-meta text-muted-foreground ml-auto hidden sm:inline">
+          Keys: j skip, d done, s tomorrow, r reply, Esc cancel
         </span>
       </div>
     </div>
@@ -822,11 +822,13 @@ function GhostCard({ depth }: { depth: 1 | 2 }) {
     <div
       aria-hidden="true"
       className={cn(
-        "bg-card border-line-soft pointer-events-none absolute inset-0 origin-top overflow-hidden rounded-[14px] border",
+        "pointer-events-none absolute inset-0 origin-top rounded-2xl",
         "transition duration-200 ease-out",
+        /* Without a line round it, a card behind is told apart by being the
+           darker shade and the one behind that by being half of it. */
         depth === 1
-          ? "translate-y-[26px] scale-[.97] opacity-70"
-          : "translate-y-[52px] scale-[.94] opacity-40",
+          ? "bg-control-hover translate-y-[24px] scale-[.97]"
+          : "bg-control translate-y-[48px] scale-[.94]",
       )}
     />
   );
@@ -839,7 +841,7 @@ function NoiseChip({ on, held, toggle }: { on: boolean; held: number; toggle: ()
   if (!held && !on) return null;
   return (
     <Button
-      size="xs"
+      size="sm"
       variant={on ? "outline" : "ghost"}
       aria-pressed={on}
       className={on ? undefined : "text-muted-foreground"}
@@ -888,43 +890,32 @@ function ThreadView({ threadId, accountId }: { threadId: string; accountId: numb
   }, [threadId, accountId]);
 
   if (state.loading)
-    return (
-      <p className="text-muted-foreground mt-2 text-[12.5px]">
-        <Loader2 className="mr-1.5 inline size-3.5 animate-spin" />
-        Opening the conversation…
-      </p>
-    );
+    return <div className="mt-3"><MailLoading>Opening the conversation…</MailLoading></div>;
   if (state.error)
-    return (
-      <p className="text-muted-foreground mt-2 text-[12.5px] leading-relaxed">
-        It wouldn't open — <span className="text-destructive">{state.error}</span>
-      </p>
-    );
+    return <Problem className="mt-3">It wouldn't open. {plain(state.error)}</Problem>;
 
   const messages = state.doc?.messages ?? [];
   /* The last four, oldest first. A long thread's beginning is rarely what the
      answer turns on, and the count says what is not being shown. */
   const shown = messages.slice(-4);
   return (
-    <div className="mt-2 flex flex-col gap-2.5">
+    <div className="mt-3 flex flex-col gap-5">
       {messages.length > shown.length && (
-        <p className="text-muted-foreground/70 text-[12.5px]">
+        <p className="type-small text-muted-foreground">
           The last {shown.length} of {messages.length} messages. Open in Inbox for the rest.
         </p>
       )}
       {shown.map((m) => (
-        <div key={m.id} className="border-line-soft rounded-[10px] border px-3 py-2">
-          <p className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
-            <span className="font-medium">{m.fromName || m.from}</span>
-            <span className="ml-auto tabular-nums">{ago(m.at, { nullText: "no date" })}</span>
+        <div key={m.id}>
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="type-card">{m.fromName || m.from}</span>
+            <span className="type-meta text-muted-foreground ml-auto tabular-nums">{ago(m.at, { nullText: "no date" })}</span>
           </p>
           {m.text.trim() ? (
-            <p className="mt-1 max-h-56 overflow-y-auto text-[13px] leading-relaxed whitespace-pre-wrap">
-              {m.text.trim()}
-            </p>
+            <p className="type-body mt-1 break-words whitespace-pre-wrap">{m.text.trim()}</p>
           ) : (
-            <p className="text-muted-foreground/70 mt-1 text-[12.5px] italic">
-              This one has no plain text — open it in Inbox to see it.
+            <p className="type-small text-muted-foreground mt-1">
+              This one has no plain text. Open it in Inbox to see it.
             </p>
           )}
         </div>
@@ -953,80 +944,68 @@ function Composer({
 }) {
   if (reply.phase === "sent")
     return (
-      <div className="text-[13.5px] leading-relaxed">
-        <p className="text-ok font-medium">Sent.</p>
-        <p className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">{reply.note}</p>
+      <div>
+        <p className="type-card text-ok-ink">Sent.</p>
+        <p className="type-small text-muted-foreground mt-1">{plain(reply.note)}</p>
       </div>
     );
 
   if (reply.phase === "queued" || reply.phase === "sending")
     return (
-      <div className="text-[13.5px]">
-        <p className="text-muted-foreground text-[12.5px] leading-relaxed">
+      <div>
+        <p className="type-small text-muted-foreground">
           {reply.phase === "sending"
             ? "Leaving now."
-            : "Approved — not sent yet. Press Send now when you're ready, or Dismiss to drop it."}
+            : "Approved, not sent yet. Press Send now when you're ready, or Dismiss to drop it."}
         </p>
-        <p className="text-muted-foreground mt-2 text-[12.5px]">
+        <p className="type-small text-muted-foreground mt-3">
           To <span className="text-foreground">{reply.item.to}</span>
           {reply.item.from && (
             <>
-              {" · from "}
+              {", from "}
               <span className="text-foreground">{reply.item.from}</span>
             </>
           )}
         </p>
-        <p className="mt-1 text-[14px]">{reply.item.subject}</p>
+        <p className="type-card mt-1">{reply.item.subject}</p>
         {/* `preview` is the markdown WITH the signature setting under it —
             what the recipient actually receives. Drawing `body` here would
             mean the document approved is not the document that goes out. */}
-        <p className="mt-2 leading-relaxed whitespace-pre-wrap">{reply.item.preview}</p>
-        {reply.item.fromError && (
-          <p className="text-destructive mt-2 text-[12.5px] leading-relaxed">
-            {reply.item.fromError}
-          </p>
-        )}
-        {reply.item.fromWarning && (
-          <p className="text-warn mt-2 text-[12.5px] leading-relaxed">{reply.item.fromWarning}</p>
-        )}
+        <p className="type-body mt-2 break-words whitespace-pre-wrap">{reply.item.preview}</p>
+        {reply.item.fromError && <Problem className="mt-2">{plain(reply.item.fromError)}</Problem>}
+        {reply.item.fromWarning && <p className="type-small text-warn-ink mt-2">{plain(reply.item.fromWarning)}</p>}
       </div>
     );
 
   if (reply.phase !== "ready") return null;
 
   return (
-    <div>
-      <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-        A reply written for you — edit anything, then{" "}
+    <div className="flex flex-col gap-3">
+      <p className="type-small text-muted-foreground">
+        A reply written for you. Edit anything, then{" "}
         {requireApproval === false ? "press Send." : "press Approve, then Send now."} Nothing
         sends until you do.
       </p>
-      <p className="text-muted-foreground mt-2.5 text-[12.5px]">
+      <p className="type-small text-muted-foreground">
         To <span className="text-foreground">{reply.to}</span>
-        {reply.inReplyTo && " · as a reply in this conversation"}
+        {reply.inReplyTo && ", as a reply in this conversation"}
       </p>
-      <label className="mt-2 block">
-        <span className="text-muted-foreground text-[12.5px]">Subject</span>
+      <SettingField label="Subject">
         <Input
-          className="mt-1"
           value={reply.subject}
           disabled={busy}
           onChange={(e) => onChange({ ...reply, subject: e.target.value })}
         />
-      </label>
-      <label className="mt-2 block">
-        <span className="text-muted-foreground text-[12.5px]">Message</span>
+      </SettingField>
+      <SettingField label="Message" hint="Your signature is added underneath.">
         <Textarea
-          className="mt-1 min-h-44 resize-y leading-relaxed"
+          className="min-h-44 resize-y"
           rows={9}
           value={reply.body}
           disabled={busy}
           onChange={(e) => onChange({ ...reply, body: e.target.value })}
         />
-      </label>
-      <p className="text-muted-foreground/70 mt-1.5 text-[12px] leading-relaxed">
-        Your signature is added underneath.
-      </p>
+      </SettingField>
     </div>
   );
 }
@@ -1069,94 +1048,77 @@ function Row({
     back: "/mail/triage",
   };
   return (
-    <div className="border-line-soft flex items-start gap-3 border-b px-3 py-3 last:border-b-0 sm:px-4">
+    <li className={cn(MAIL_ROW, "hover:bg-control/60 max-sm:flex-wrap")}>
       <Link to={open} className="mt-0.5 shrink-0" tabIndex={-1} aria-hidden>
-        <Avatar name={name} address={t.from} size={34} />
+        <Avatar name={name} address={t.from} size={32} />
       </Link>
-      <div className="min-w-0 flex-1">
-        <Link to={open} className="group block min-w-0">
+      <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-44px)]">
+        <Link to={open} className="group focus-visible:ring-ring block min-w-0 rounded-md outline-none focus-visible:ring-2">
           <span className="flex items-baseline gap-2">
             {t.unread && <span className="bg-primary size-2 shrink-0 self-center rounded-full" aria-label="Unread" />}
-            <span className={cn("min-w-0 flex-1 truncate text-[13.5px]", t.unread ? "font-semibold" : "text-foreground/90")} title={t.from}>
+            <span className={cn("type-body min-w-0 flex-1 truncate", t.unread && "font-semibold")} title={t.from}>
               {name}
-              {t.messages > 1 && <span className="text-muted-foreground font-normal"> · {t.messages}</span>}
+              {t.messages > 1 && <span className="text-muted-foreground font-normal" title={`${t.messages} messages`}> ({t.messages})</span>}
             </span>
-            <span className="text-muted-foreground shrink-0 text-[11.5px] tabular-nums">{mailTime(t.at)}</span>
+            <span className="type-meta text-muted-foreground shrink-0 tabular-nums sm:hidden">{mailTime(t.at)}</span>
           </span>
-          <span className={cn("mt-0.5 block truncate text-[13.5px] group-hover:underline", t.unread && "font-medium")}>
+          <span className={cn("type-body block truncate group-hover:underline", t.unread && "font-medium")}>
             {t.subject || "(no subject)"}
           </span>
-          {t.snippet && <span className="text-muted-foreground mt-0.5 block truncate text-[12.5px]">{decodeEntities(t.snippet)}</span>}
+          {t.snippet && <span className="type-small text-muted-foreground block truncate">{decodeEntities(t.snippet)}</span>}
         </Link>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <TriageChip score={t.score} urgency={t.urgency} />
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <TriageMark score={t.score} urgency={t.urgency} />
           {t.ventureName && (
             <span title={t.ventureBy === "model" ? "Best guess at which venture this is about" : undefined}>
               <VentureTag ventureId={t.venture} name={`${t.ventureName}${t.ventureBy === "model" ? "?" : ""}`} />
             </span>
           )}
           {mode === "snoozed" && t.snoozedUntil && (
-            <span className="text-muted-foreground text-[12px]">Back {day(t.snoozedUntil, { long: false })}</span>
+            <span className="type-meta text-muted-foreground">Back {day(t.snoozedUntil, { long: false })}</span>
           )}
           {t.reason && mode === "active" && (
-            <span className="text-muted-foreground min-w-0 basis-full truncate text-[12.5px] italic sm:basis-auto sm:flex-1">
-              {t.reason}
-            </span>
+            <span className="type-small text-muted-foreground min-w-0 max-sm:basis-full">{t.reason}</span>
           )}
         </div>
         {t.stale && mode === "active" && (
-          <p className="text-warn mt-1 text-[12px]">There's a newer reply since this was sorted.</p>
+          <p className="type-small text-warn-ink mt-1">There's a newer reply since this was sorted.</p>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-1">
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1.5 max-sm:w-full max-sm:flex-row max-sm:pl-11">
+        <span className="type-meta text-muted-foreground tabular-nums max-sm:hidden">{mailTime(t.at)}</span>
+        <div className="flex gap-1">
           {mode === "active" && (
             <>
-              <Button size="xs" asChild>
+              <Button size="sm" variant="outline" asChild>
                 <Link to="/mail/outbox" state={{ reply }}>
                   <Reply /> Reply
                 </Link>
               </Button>
-              <Button size="xs" variant="outline" disabled={busy} onClick={onDone} title="Take it off this list. Gmail is not changed.">
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onDone} title="Take it off this list. Gmail is not changed.">
                 <Check /> Done
               </Button>
-              <Button size="xs" variant="ghost" disabled={busy} onClick={onSnooze} title="Hide it until tomorrow. Gmail is not changed.">
+              <Button size="sm" variant="ghost" disabled={busy} onClick={onSnooze} title="Hide it until tomorrow. Gmail is not changed.">
                 <Clock /> Tomorrow
               </Button>
             </>
           )}
           {mode === "done" && (
-            <Button size="xs" variant="outline" disabled={busy} onClick={onUndo} title="Put it back on the list">
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onUndo} title="Put it back on the list">
               <Undo2 /> Not done
             </Button>
           )}
         </div>
       </div>
-    </div>
+    </li>
   );
 }
 
-/** List or one-at-a-time. */
-function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  return (
-    <div role="group" aria-label="How emails are shown" className="bg-muted flex items-center gap-0.5 rounded-lg p-0.5">
-      {(["list", "deck"] as const).map((v) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={view === v}
-          onClick={() => onChange(v)}
-          title={v === "deck" ? "One email at a time, with the buttons under it" : "Every email, sorted into groups"}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px]",
-            view === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {v === "deck" ? <Layers className="size-3.5" /> : <List className="size-3.5" />}
-          {v === "deck" ? "One at a time" : "List"}
-        </button>
-      ))}
-    </div>
-  );
-}
+/** List or one at a time. */
+const VIEW_OPTIONS = [
+  { key: "list", label: "List", title: "Every email, sorted into groups" },
+  { key: "deck", label: "One at a time", title: "One email at a time, with the buttons under it" },
+] as const;
 
 type Filter = "all" | TriageKey | "done" | "snoozed";
 
@@ -1309,9 +1271,9 @@ export function Triage() {
   const sections: { key: string; label: string; tone: string; rows: TriageThread[]; mode: RowMode }[] = !d
     ? []
     : shownFilter === "done"
-      ? [{ key: "done", label: "Done", tone: "bg-muted-foreground/40", rows: d.done, mode: "done" }]
+      ? [{ key: "done", label: "Done", tone: "bg-muted-foreground/50", rows: d.done, mode: "done" }]
       : shownFilter === "snoozed"
-        ? [{ key: "snoozed", label: "Snoozed", tone: "bg-muted-foreground/40", rows: d.snoozedList, mode: "snoozed" }]
+        ? [{ key: "snoozed", label: "Snoozed", tone: "bg-muted-foreground/50", rows: d.snoozedList, mode: "snoozed" }]
         : GROUPS.filter((g) => shownFilter === "all" || g.key === shownFilter).map((g) => ({
             key: g.key,
             label: g.label,
@@ -1323,45 +1285,35 @@ export function Triage() {
   const partial = !!d?.lastRun?.error;
 
   return (
-    <PageShell
-      title="Priority"
-      sub="Your recent mail, sorted for you."
-      wide
-      action={
-        <div className="flex w-full flex-wrap items-center gap-2">
-          {d && (
-            <p className="text-muted-foreground mr-auto text-[12.5px]" role="status">
-              {running || scanning
-                ? "Sorting new mail…"
-                : d.pass.ranAt
-                  ? `Sorted ${ago(d.pass.ranAt)}${until(d.pass.nextRunAt) ? ` · next ${until(d.pass.nextRunAt)}` : ""}`
-                  : "Not sorted yet"}
-            </p>
-          )}
-          <ViewToggle view={view} onChange={setView} />
-          <Button size="sm" variant="outline" onClick={scan} disabled={scanning || running} title="Fetch and sort the newest mail now">
-            {scanning || running ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-            {scanning || running ? "Sorting…" : "Sort new mail"}
-          </Button>
-        </div>
-      }
-    >
-      {doc.error && <Problem className="mb-4">Couldn't load your mail: {doc.error}</Problem>}
-      {refused && <Problem className="mb-4">{refused}</Problem>}
+    <TabBody>
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <ViewSwitch label="How emails are shown" value={view} onChange={setView} options={VIEW_OPTIONS} />
+        {d && (
+          <p className="type-small text-muted-foreground max-sm:order-last max-sm:basis-full" role="status">
+            {running || scanning
+              ? "Sorting new mail…"
+              : d.pass.ranAt
+                ? `Sorted ${ago(d.pass.ranAt)}${until(d.pass.nextRunAt) ? `, next ${until(d.pass.nextRunAt)}` : ""}`
+                : "Not sorted yet"}
+          </p>
+        )}
+        <Button size="sm" variant="outline" className="ml-auto" onClick={scan} disabled={scanning || running} title="Fetch and sort the newest mail now">
+          {scanning || running ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+          {scanning || running ? "Sorting…" : "Sort new mail"}
+        </Button>
+      </div>
 
-      {doc.loading && !d && (
-        <p className="text-muted-foreground text-[14px]">
-          <Loader2 className="mr-1.5 inline size-3.5 animate-spin" />
-          Loading…
-        </p>
-      )}
+      {doc.error && <Problem className="mb-4">Couldn't load your mail: {plain(doc.error)}</Problem>}
+      {refused && <Problem className="mb-4">{plain(refused)}</Problem>}
+
+      {doc.loading && !d && <MailLoading />}
 
       {d && (
         <>
           {count("unscored") > 0 && (
-            <p className="text-warn mb-4 text-[13px]">
+            <p className="type-small text-warn-ink mb-3">
               {plural(count("unscored"), "email")} {count("unscored") === 1 ? "isn't" : "aren't"} sorted yet
-              {partial ? " — sorting stopped early last time" : ""}. They're under “Not sorted yet”.
+              {partial ? ", because sorting stopped early last time" : ""}. They're under "Not sorted yet".
             </p>
           )}
 
@@ -1375,19 +1327,19 @@ export function Triage() {
             />
           ) : (
             <>
-              <FilterChips label="Show" chips={chips} value={shownFilter} onChange={setFilter} className="mb-4" />
+              <FilterChips label="Show" chips={chips} value={shownFilter} onChange={setFilter} className="-mx-2.5 mb-3" />
               {sections.map((sec) => {
                 if (!sec.rows.length) return null;
                 return (
-                  <section key={sec.key} className="mb-5">
+                  <section key={sec.key} className="mb-7">
                     {(shownFilter === "all" || sec.mode !== "active") && (
-                      <h2 className="mb-1.5 flex items-center gap-2 text-[13.5px] font-medium">
-                        <span className={cn("size-2 rounded-full", sec.tone)} />
+                      <h2 className="type-card mb-1 flex items-center gap-2">
+                        <span aria-hidden className={cn("size-2 rounded-full", sec.tone)} />
                         {sec.label}
                         <span className="text-muted-foreground font-normal">{sec.rows.length}</span>
                       </h2>
                     )}
-                    <div className="bg-card border-line-soft overflow-hidden rounded-xl border">
+                    <ul className="-mx-2.5 flex flex-col gap-0.5">
                       {sec.rows.map((t) => (
                         <Row
                           key={t.id}
@@ -1399,7 +1351,7 @@ export function Triage() {
                           onUndo={() => void undoDone(t.id)}
                         />
                       ))}
-                    </div>
+                    </ul>
                   </section>
                 );
               })}
@@ -1418,18 +1370,18 @@ export function Triage() {
             </>
           )}
 
-          <SmallPrint summary="How Priority works" className="mt-8">
+          <FinePrint summary="How Priority works" className="mt-8">
             <p>
               Mail from the last {d.window.days} days of {d.account.label ?? "your inbox"} ({d.window.threads} emails) is
               sorted by AI into Needs reply, Waiting on them, FYI and Newsletter. Done and Tomorrow only change this
-              list — nothing changes in Gmail.
+              list. Nothing changes in Gmail.
             </p>
-            {d.lastRun?.note && <p>Last run: {d.lastRun.note}</p>}
-            {d.lastRun?.error && <p className="text-destructive">Problem: {d.lastRun.error}</p>}
-            <p>{d.note}</p>
-          </SmallPrint>
+            {d.lastRun?.note && <p>Last run: {plain(d.lastRun.note)}</p>}
+            {d.lastRun?.error && <p className="text-bad-ink">Problem: {plain(d.lastRun.error)}</p>}
+            <p>{plain(d.note)}</p>
+          </FinePrint>
         </>
       )}
-    </PageShell>
+    </TabBody>
   );
 }

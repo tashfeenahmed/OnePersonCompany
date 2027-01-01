@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
 import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { ago, count, pct } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Row, Rows, Suggest, Tiles } from "./Panel";
@@ -102,7 +103,7 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
     return (
       <PanelEmpty>
         No hosts are set, so nothing is being checked. Add them in Settings
-        above — an uptime check is a request any stranger could make, which is
+        above. An uptime check is a request any stranger could make, which is
         exactly what makes it worth making and why there is no key here.
       </PanelEmpty>
     );
@@ -121,7 +122,7 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
           { v: `${s.up}/${s.configured}`, k: "up right now" },
           { v: String(s.down), k: "down right now" },
           {
-            v: s.soonestTlsExpiry === null ? "—" : `${s.soonestTlsExpiry}d`,
+            v: s.soonestTlsExpiry === null ? "-" : `${s.soonestTlsExpiry}d`,
             k: "soonest certificate expiry",
             title: "Negative means the certificate has already expired.",
           },
@@ -140,7 +141,7 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
                   className={cn(
                     "size-1.5 shrink-0 rounded-full",
                     h.current === null
-                      ? "bg-border"
+                      ? "bg-muted-foreground/50"
                       : h.current.ok
                         ? "bg-ok"
                         : "bg-destructive",
@@ -150,34 +151,31 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
                   href={h.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-[14px] font-medium hover:underline"
+                  className="type-card hover:underline"
                 >
                   {h.host}
                 </a>
                 {h.current && (
-                  <Badge variant="secondary" className="font-mono font-normal">
+                  <Badge variant={h.current.ok ? "muted" : "destructive"}>
                     {h.current.status ?? h.current.error ?? "no answer"}
                   </Badge>
                 )}
                 {tls.daysLeft !== null && tls.daysLeft < 21 && (
-                  <Badge
-                    variant="secondary"
-                    className="text-destructive border-transparent"
-                  >
+                  <Badge variant="destructive">
                     <ShieldAlert className="size-3" strokeWidth={1.8} />
                     {tls.daysLeft < 0
                       ? `certificate expired ${-tls.daysLeft}d ago`
                       : `certificate expires in ${tls.daysLeft}d`}
                   </Badge>
                 )}
-                <span className="text-muted-foreground ml-auto text-[12.5px] tabular-nums">
+                <span className="text-muted-foreground ml-auto type-meta tabular-nums">
                   {h.current?.latencyMs === null || h.current === null
-                    ? "—"
+                    ? "-"
                     : `${h.current.latencyMs} ms`}
                 </span>
               </div>
 
-              <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+              <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
                 <span>
                   {av.enough
                     ? `${pct(av.percent === null ? null : av.percent / 100)} of ${av.checks} checks in ${av.hours}h`
@@ -194,22 +192,22 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
                 </span>
                 {h.redirectsToHttps !== null && (
                   <span>
-                    http {h.redirectsToHttps ? "redirects to https" : "does NOT redirect"}
+                    http {h.redirectsToHttps ? "redirects to https" : "does not redirect"}
                   </span>
                 )}
               </div>
 
               {!!h.incidents.length && (
-                <p className="text-destructive mt-1 text-[12.5px]">
+                <p className="text-bad-ink mt-1 type-meta">
                   {h.incidents.length} incident{h.incidents.length === 1 ? "" : "s"} in
-                  this window — latest{" "}
+                  this window, latest{" "}
                   {h.incidents.at(-1)!.error ??
                     `HTTP ${h.incidents.at(-1)!.status ?? "?"}`}
                   {h.incidents.at(-1)!.ongoing ? ", still open" : ""}
                 </p>
               )}
               {h.note && (
-                <p className="text-muted-foreground mt-1 text-[12.5px]">{h.note}</p>
+                <p className="text-muted-foreground mt-1 type-meta">{plain(h.note)}</p>
               )}
 
               <EntityLinks
@@ -230,7 +228,7 @@ export function UptimePanel({ onCollected }: { onCollected?: () => void }) {
         onAdd={() => void addSuggested()}
         busy={busy}
         noun="host"
-        nothing="Nothing to add — every venture host and Cloudflare zone this box knows about is already on the list."
+        nothing="Nothing to add: every venture host and Cloudflare zone this box knows about is already on the list."
         note="Cloudflare offers every zone on the account, parked domains included. Add them and trim the field above, or type the ones you want."
         problem={problem}
       />

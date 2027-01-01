@@ -1,7 +1,9 @@
 import { appPage } from "../../../../shared/navigation";
 import { Link, useParams } from "react-router-dom";
 import { useApi } from "@/hooks/useApi";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { ago, day } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { isLive, runsApi, type RunSummary } from "@/lib/api/runs";
 
@@ -75,76 +77,64 @@ export function DossierShelf({ refreshKey }: { refreshKey: string }) {
   const people = shelve(list.data?.runs ?? []);
 
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          People
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {list.loading && !list.data
-            ? "loading…"
-            : list.error
-              ? list.error
-              : people.length === 0
-                ? "nobody on file"
-                : `${people.length} ${people.length === 1 ? "person" : "people"}`}
-        </span>
-      </div>
+    <section className="pt-2">
+      <SectionHeading meta={list.loading && !list.data ? "Loading…" : list.error ? undefined : people.length === 0 ? "Nobody on file" : `${people.length} ${people.length === 1 ? "person" : "people"}`}>
+        People on file
+      </SectionHeading>
+      {list.error && <p role="alert" className="type-body text-bad-ink">{list.error}</p>}
 
       {people.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground max-w-[76ch]">
           No dossiers yet. Give the People analyst a name and it writes the
-          first one; a re-run opens with what changed since the last.
+          first one. A second run on the same name opens with what changed.
         </p>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <Panel as="div" className="mt-2 space-y-3.5">
           {people.map((p) => (
-            <PersonCard key={p.name.toLowerCase()} person={p} openId={runId ?? null} />
+            <PersonRow key={p.name.toLowerCase()} person={p} openId={runId ?? null} />
           ))}
-        </div>
+        </Panel>
       )}
-    </>
+    </section>
   );
 }
 
 /** One person's file: who they are, how thick the file is, and every dated
  *  dossier in it. */
-function PersonCard({ person, openId }: { person: Person; openId: string | null }) {
+function PersonRow({ person, openId }: { person: Person; openId: string | null }) {
   const newest = person.runs[0]!;
   const working = person.runs.find((r) => isLive(r.status)) ?? null;
   const n = person.runs.length;
 
   return (
-    <div className="bg-card rounded-[14px] p-4">
-      <div className="flex flex-wrap items-baseline gap-2">
-        {/* A DOT ONLY WHILE SOMETHING IS MOVING. Every other state of a
-            dossier is already on its own pill and on the report above; a
-            permanent status light on a file that is simply finished would be
-            a colour nobody has to read. */}
-        {working && (
-          <span className="bg-ok mt-[7px] size-1.5 shrink-0 animate-pulse self-start rounded-full" />
-        )}
-        <span className="text-[14px] leading-snug font-medium tracking-tight">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <div className="min-w-0 flex-1 basis-60">
+        <p className="type-body flex items-center gap-2 font-medium">
+          {/* A DOT ONLY WHILE SOMETHING IS MOVING. Every other state of a
+              dossier is already on its own date and on the report above; a
+              permanent status light on a file that is simply finished would be
+              a colour nobody has to read. */}
+          {working && <span aria-hidden className="bg-ok size-1.5 shrink-0 animate-pulse rounded-full motion-reduce:animate-none" />}
           {person.name}
-        </span>
-        <span className="text-muted-foreground text-[12.5px]">
-          {n} {n === 1 ? "dossier" : "dossiers"} · newest{" "}
-          {ago(newest.finishedAt ?? newest.queuedAt)}
-          {working && " · one being written now"}
-        </span>
+        </p>
+        <p className="type-small text-muted-foreground">
+          {n} {n === 1 ? "dossier" : "dossiers"}, newest {ago(newest.finishedAt ?? newest.queuedAt)}
+          {working && ", one being written now"}
+        </p>
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="-ml-2 flex flex-wrap gap-0.5">
         {person.runs.map((r) => (
           <Link
             key={r.id}
             to={appPage("dossier", r.id)}
-            title={`${r.title} — ${isLive(r.status) ? r.status : r.status === "failed" ? "failed" : "written"}`}
+            aria-current={r.id === openId ? "page" : undefined}
+            title={`${plain(r.title)}, ${isLive(r.status) ? r.status : r.status === "failed" ? "failed" : "written"}`}
             className={cn(
-              "rounded-[9px] border px-2 py-0.5 text-[12px] tabular-nums transition-colors",
+              "type-small focus-visible:ring-ring rounded-lg px-2 py-1 tabular-nums transition-colors duration-150 outline-none focus-visible:ring-2",
               r.id === openId
-                ? "border-foreground text-foreground"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground border-transparent",
+                ? "bg-control font-medium"
+                : "text-muted-foreground hover:bg-control hover:text-foreground",
             )}
           >
             {day(r.finishedAt ?? r.queuedAt)}

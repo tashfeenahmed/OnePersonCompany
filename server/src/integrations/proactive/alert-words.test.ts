@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearWords, tripWords, type TripFacts } from "./alert-words.ts";
+import { clearWords, plainMessage, tripWords, type TripFacts } from "./alert-words.ts";
+import { judge } from "./engine.ts";
 
 const Z = "Europe/Dublin";
 const NOW = new Date("2026-09-24T10:40:00Z");
@@ -94,4 +95,20 @@ test("new errors: how many, the first two by project, and a stranger's title quo
   assert.equal(clearWords(t, null, Z, NOW).head, "No new errors for three hours");
   const spike = base({ message: "Acme Web · errors: 400 errors on 2026-09-23; expected 0.0–20.0 from 28 prior days (x)." });
   assert.equal(tripWords(spike, null, Z, NOW).head, "Acme Web had 400 errors yesterday");
+});
+
+test("the engine's sentence loses its path and keeps its figures", () => {
+  const rule = (path: string, op: string, threshold: number) => ({ name: "Rule", path, op, threshold, window_minutes: 10_080 }) as Parameters<typeof judge>[0];
+  const say = (r: Parameters<typeof judge>[0], value: number, h: Partial<Parameters<typeof judge>[2]> = {}, name = "A box is filling up: ") =>
+    plainMessage(name + judge(r, value, { previous: null, windowStart: null, ...h }).message);
+  const disk = rule("totals.fullestDisk.percent", ">", 85);
+  assert.equal(say(disk, 86.1), "A box is filling up. It's at 86.1%, above your limit of 85%.");
+  assert.equal(say(disk, 82.1, {}, "Tested — "), "Tested. It's at 82.1%, inside your limit of 85%.");
+  assert.equal(say(rule("byVenture.v-cedar.renewalRate", "<", 0.9), 0.87, {}, "Renewals fell: "), "Renewals fell. It's at 0.87, below your limit of 0.9.");
+  assert.equal(say(rule("summary.open", "changed", 0), 5, { previous: 3 }, "Open changed: "), "Open changed. It went from 3 to 5.");
+  assert.equal(
+    say(rule("totals.views", "dropped_by_pct", 50), 400, { windowStart: { ts: "2026-09-17T10:00:00Z", value: 1000 } }, "Views dropped: "),
+    "Views dropped. Down 60%, from 1,000 to 400. Your limit is a drop of 50%.",
+  );
+  assert.equal(plainMessage("The report could not be read."), "The report could not be read.", "any other sentence is left alone");
 });

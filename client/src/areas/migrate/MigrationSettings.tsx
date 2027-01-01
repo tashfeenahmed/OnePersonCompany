@@ -1,10 +1,15 @@
 import { useState } from "react";
-import { AlertTriangle, Loader2, Undo2 } from "lucide-react";
+import { Loader2, TriangleAlert, Undo2 } from "lucide-react";
+import { Disclosure } from "@/components/Disclosure";
+import { InfoHint } from "@/components/InfoHint";
+import { StateWord } from "@/components/integrations/Instance";
+import { calm } from "@/components/settings/hint";
 import { count, when } from "@/lib/format";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { Section } from "@/components/settings/Section";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { migrateApi, type Batch, type Endpoint } from "@/lib/api/migrate";
 
 /**
@@ -46,7 +51,7 @@ function Counts({ counts }: { counts: Record<string, number> }) {
     <span className="flex flex-wrap gap-x-3 gap-y-0.5">
       {entries.map(([kind, n]) => (
         <span key={kind}>
-          <span className="tabular-nums font-medium">{n}</span>{" "}
+          <span className="font-medium tabular-nums">{n}</span>{" "}
           <span className="text-muted-foreground">{kind.replace(/_/g, " ")}</span>
         </span>
       ))}
@@ -57,7 +62,6 @@ function Counts({ counts }: { counts: Record<string, number> }) {
 function BatchRow({ batch, onRolledBack }: { batch: Batch; onRolledBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
 
   async function undo() {
     const total = Object.values(batch.created).reduce((a, b) => a + b, 0);
@@ -67,7 +71,7 @@ function BatchRow({ batch, onRolledBack }: { batch: Batch; onRolledBack: () => v
     if (
       !window.confirm(
         `Roll back ${batch.id}?\n\n` +
-          `This deletes ${total} row(s) and ${batch.created.file ?? 0} copied file(s) that this import created — ` +
+          `This deletes ${total} row(s) and ${batch.created.file ?? 0} copied file(s) that this import created, ` +
           `including any edits made to them since. Rows it only MATCHED, such as a venture that already existed, are left alone.\n\n` +
           `This cannot be undone from here.`,
       )
@@ -91,166 +95,132 @@ function BatchRow({ batch, onRolledBack }: { batch: Batch; onRolledBack: () => v
   }
 
   return (
-    <div className="border-line-soft grid gap-1.5 border-t py-3 first:border-t-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="font-mono text-[13.5px] font-medium">{batch.id}</span>
-          {batch.dryRun && (
-            <span className="bg-warn/15 text-warn rounded px-1.5 py-px text-[12px]">dry run — wrote nothing</span>
-          )}
-          {batch.rolledBackAt && (
-            <span className="text-muted-foreground bg-muted rounded px-1.5 py-px text-[12px]">
-              rolled back {when(batch.rolledBackAt, NEVER)}
-            </span>
-          )}
-          {batch.ok === false && <span className="text-destructive text-[12px]">failed</span>}
-        </div>
-        <span className="text-muted-foreground text-[12.5px]">{when(batch.startedAt, NEVER)}</span>
+    <li className="type-small grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span className="font-medium wrap-anywhere">{batch.id}</span>
+        {batch.dryRun && <Badge variant="warn">Dry run, wrote nothing</Badge>}
+        {batch.rolledBackAt && <Badge variant="muted">Rolled back {when(batch.rolledBackAt, NEVER)}</Badge>}
+        {batch.ok === false && <Badge variant="destructive">Failed</Badge>}
+        <span className="type-meta text-muted-foreground ml-auto">{when(batch.startedAt, NEVER)}</span>
       </div>
 
-      <div className="text-muted-foreground font-mono text-[12.5px] break-all">{batch.source}</div>
+      <p className="type-meta text-muted-foreground font-mono break-all">{batch.source}</p>
 
-      <div className="text-[13.5px]">
-        {batch.dryRun ? (
-          <>
-            <span className="text-muted-foreground">would have imported </span>
-            <Counts counts={Object.fromEntries(Object.entries(batch.counts).map(([k, v]) => [k, v.imported]))} />
-          </>
-        ) : (
-          <>
-            <span className="text-muted-foreground">in the database now: </span>
-            <Counts counts={batch.created} />
-          </>
-        )}
+      <div>
+        <span className="text-muted-foreground">
+          {batch.dryRun ? "Would have imported" : "In the database now"}:{" "}
+        </span>
+        <Counts
+          counts={
+            batch.dryRun
+              ? Object.fromEntries(Object.entries(batch.counts).map(([k, v]) => [k, v.imported]))
+              : batch.created
+          }
+        />
       </div>
 
-      {batch.error && <div className="text-destructive text-[13.5px]">{batch.error}</div>}
-
-      <div className="flex flex-wrap items-center gap-3">
-        {batch.problems.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setOpen(!open)}
-            className="text-muted-foreground hover:text-foreground text-[12.5px] underline underline-offset-2"
-          >
-            {open ? "hide" : `${batch.problems.length} thing${batch.problems.length === 1 ? "" : "s"} worth reading`}
-          </button>
-        )}
-        {batch.backup && (
-          <span className="text-muted-foreground font-mono text-[12px]">backup {batch.backup}</span>
-        )}
-        {batch.reversible && (
-          <Button size="sm" variant="destructive" className="h-7 text-[13px]" disabled={busy} onClick={undo}>
-            {busy ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Undo2 className="mr-1 size-3" />}
-            Roll back
-          </Button>
-        )}
-      </div>
-
-      {open && (
-        <ul className="text-muted-foreground grid gap-1 text-[13px]">
-          {batch.problems.map((p, i) => (
-            <li key={i} className="border-line-soft border-l-2 pl-2">
-              {p}
-            </li>
-          ))}
-        </ul>
+      {batch.error && <p className="text-bad-ink">{plain(batch.error)}</p>}
+      {batch.backup && (
+        <p className="type-meta text-muted-foreground wrap-anywhere">
+          Backup <span className="font-mono">{batch.backup}</span>
+        </p>
       )}
 
-      {note && <div className="text-[13.5px]">{note}</div>}
-    </div>
+      {batch.problems.length > 0 && (
+        <Disclosure summary={`${batch.problems.length} thing${batch.problems.length === 1 ? "" : "s"} worth reading`}>
+          <ul className="text-muted-foreground grid list-disc gap-1 pl-4">
+            {batch.problems.map((p, i) => <li key={i}>{calm(p)}</li>)}
+          </ul>
+        </Disclosure>
+      )}
+
+      {batch.reversible && (
+        <div>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void undo()}>
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Undo2 className="size-3.5" strokeWidth={1.8} />}
+            Roll back
+          </Button>
+        </div>
+      )}
+
+      {note && <p role="status">{plain(note)}</p>}
+    </li>
   );
 }
 
 function EndpointRow({ endpoint }: { endpoint: Endpoint }) {
   const v = endpoint.validated;
   return (
-    <div className="border-line-soft grid gap-1 border-t py-2.5 first:border-t-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[14px] font-medium">{endpoint.label}</span>
-          <span className="text-muted-foreground text-[12px]">
-            {endpoint.plugin === "users"
-              ? "users contract"
-              : endpoint.plugin === "product-stats"
-                ? "product-stats"
-                : "validated, not connected yet"}
-          </span>
-          {!endpoint.connected && endpoint.plugin !== "unconnected" && (
-            <span className="text-warn text-[12px]">not connected</span>
-          )}
-        </div>
+    <li className="type-small grid gap-1">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span className="font-medium">{endpoint.label}</span>
+        <span className="type-meta text-muted-foreground">
+          {endpoint.plugin === "users"
+            ? "users contract"
+            : endpoint.plugin === "product-stats"
+              ? "product-stats"
+              : "validated, not connected yet"}
+        </span>
+        {!endpoint.connected && endpoint.plugin !== "unconnected" && (
+          <Badge variant="warn">Not connected</Badge>
+        )}
         {endpoint.plugin !== "unconnected" && (
-          <span className="text-muted-foreground text-[12.5px]">
-            <span
-              className={cn(
-                "mr-1.5 inline-block size-1.5 rounded-full align-middle",
-                endpoint.lastOk === null ? "bg-muted-foreground/40" : endpoint.lastOk ? "bg-ok" : "bg-destructive",
-              )}
-            />
-            collected {when(endpoint.lastRead, NEVER)}
-          </span>
+          <StateWord
+            tone={endpoint.lastOk === null ? "idle" : endpoint.lastOk ? "ok" : "bad"}
+            className="type-meta ml-auto"
+          >
+            {endpoint.lastOk === false ? "Last collection failed" : "Collected"} {when(endpoint.lastRead, NEVER)}
+          </StateWord>
         )}
       </div>
 
-      {endpoint.lastError && <div className="text-destructive text-[13px]">{endpoint.lastError}</div>}
+      {endpoint.lastError && <p className="text-bad-ink">{plain(endpoint.lastError)}</p>}
 
       {/* THE VALIDATION, which is a different fact from the collection: a
           sample can be checked before the endpoint is connected, and an
           endpoint that has gone quiet still has its last good validation. */}
       {v ? (
-        <div className="text-[13.5px]">
-          <span className={v.ok ? "text-ok" : "text-destructive"}>
-            {v.ok ? "sample accepted" : "sample REFUSED"}
-          </span>
-          <span className="text-muted-foreground"> {when(v.ts, NEVER)}</span>
-          {v.rows !== null && <span className="text-muted-foreground"> · {v.rows} row(s)</span>}
-          {Object.values(v.populations).some((n) => n > 0) && (
-            <span className="text-muted-foreground">
-              {" · "}
-              {POPULATION_ORDER.filter((k) => (v.populations[k] ?? 0) > 0)
-                .map((k) => `${v.populations[k]} ${k}`)
-                .join(", ")}
-            </span>
-          )}
-          {v.contactable !== null && (
-            <span className="text-muted-foreground"> · {v.contactable} contactable</span>
-          )}
+        <div>
+          <p className="text-muted-foreground">
+            <span className={v.ok ? "text-ok-ink" : "text-bad-ink"}>
+              {v.ok ? "Sample accepted" : "Sample refused"}
+            </span>{" "}
+            {[
+              when(v.ts, NEVER),
+              v.rows !== null && `${v.rows} ${v.rows === 1 ? "row" : "rows"}`,
+              ...POPULATION_ORDER.filter((k) => (v.populations[k] ?? 0) > 0).map((k) => `${v.populations[k]} ${k}`),
+              v.contactable !== null && `${v.contactable} contactable`,
+            ].filter(Boolean).join(", ")}
+          </p>
           {v.problems.length > 0 && (
-            <ul className="text-muted-foreground mt-1 grid gap-0.5 text-[13px]">
-              {v.problems.slice(0, 4).map((p, i) => (
-                <li key={i} className="border-line-soft border-l-2 pl-2">
-                  {p}
-                </li>
-              ))}
+            <ul className="text-muted-foreground mt-1 grid list-disc gap-0.5 pl-4">
+              {v.problems.slice(0, 4).map((p, i) => <li key={i}>{calm(p)}</li>)}
             </ul>
           )}
         </div>
       ) : (
-        <div className="text-muted-foreground text-[13px]">
-          No sample has ever been validated against the contract here.
-        </div>
+        <p className="text-muted-foreground">No sample has ever been validated against the contract here.</p>
       )}
 
       {/* MAPPED PATHS. A `why` is a mapping error and is drawn as one; it is
           never rendered as a zero, which is the single rule the product-stats
           contract has. */}
       {endpoint.metrics && endpoint.metrics.length > 0 && (
-        <div className="mt-0.5 grid gap-0.5">
+        <ul className="mt-0.5 grid gap-0.5">
           {endpoint.metrics.map((m) => (
-            <div key={m.label} className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-              <span className="text-muted-foreground">{m.label}</span>
-              <span className="text-muted-foreground/60 font-mono text-[12px]">{m.path}</span>
+            <li key={m.label} className="flex flex-wrap items-baseline gap-x-2">
+              <span>{m.label}</span>
+              <span className="type-meta text-muted-foreground font-mono wrap-anywhere">{m.path}</span>
               {m.why === null ? (
-                <span className="tabular-nums font-medium">{count(m.value)}</span>
+                <span className="ml-auto font-medium tabular-nums">{plain(count(m.value))}</span>
               ) : (
-                <span className="text-destructive">mapping error — {m.why}</span>
+                <span className="text-bad-ink">Mapping error: {plain(m.why)}</span>
               )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -259,85 +229,107 @@ export function MigrationSettings() {
   const adapters = useApi(() => migrateApi.adapters(), []);
 
   return (
-    <>
+    <div className="grid items-start gap-4 xl:grid-cols-2">
       <Section
         title="Imports"
-        hint={
+        hint="Every run of the importer, newest first. You start one with a command, not from here."
+        info={
           <>
-            Every run of the importer, newest first. There is no button here on purpose: an import reads a
-            directory off this machine's disk and writes to every table in one transaction, so it is a command
-            run in a shell with the server's own data directory in front of you. Run the dry run first — it
-            writes nothing and prints exactly what a real run would do.
+            <p>
+              There is no button here on purpose. An import reads a directory off this machine's disk and
+              writes to every table in one transaction, so it is a command run in a shell with the server's
+              own data directory in front of you.
+            </p>
+            <p>Run the dry run first. It writes nothing and prints exactly what a real run would do.</p>
           </>
         }
       >
-        <pre className="bg-muted text-muted-foreground overflow-x-auto rounded p-2.5 text-[12.5px] leading-relaxed">
+        <pre
+          tabIndex={0}
+          aria-label="Import commands"
+          className="bg-control type-meta rounded-xl px-3 py-2.5 font-mono wrap-anywhere whitespace-pre-wrap"
+        >
           {`npm run import-workdash -- <workdash-data-dir> --dry-run
 npm run import-workdash -- <workdash-data-dir>
 npm run import-workdash -- --rollback <batch>`}
         </pre>
-        <p className="text-muted-foreground max-w-[560px] text-[13px]">
-          The data directory is the one holding <code className="text-[12.5px]">kanban.json</code>,{" "}
-          <code className="text-[12.5px]">chats.json</code> and the rest beside each other — it is flat, so
-          point at that directory and not at a parent; <code className="text-[12.5px]">--help</code> says where
-          it usually lives. No credential is ever read: files holding secrets are refused by name and the
-          plugins they belong to are printed as a list to reconnect by hand, in Integrations. A real run takes
-          a full backup first and refuses to proceed if that fails — the same backup the button takes, so a
-          configured remote gets a copy and the usual retention prune runs.
-        </p>
-
-        {batches.error && <div className="text-destructive text-[13.5px]">{batches.error}</div>}
-        {batches.loading && !batches.data && (
-          <div className="text-muted-foreground text-[13.5px]">Loading…</div>
-        )}
-        {batches.data && batches.data.batches.length === 0 && (
-          <div className="text-muted-foreground text-[13.5px]">
-            Nothing has been imported. This dashboard's own data is untouched by anything on this tab.
+        <Disclosure summary="Which directory, and what it does not read">
+          <div className="type-small text-muted-foreground grid max-w-[620px] gap-2">
+            <p>
+              The data directory is the one holding <code className="font-mono">kanban.json</code>,{" "}
+              <code className="font-mono">chats.json</code> and the rest beside each other. It is flat, so
+              point at that directory and not at a parent. <code className="font-mono">--help</code> says where
+              it usually lives.
+            </p>
+            <p>
+              No credential is ever read: files holding secrets are refused by name, and the plugins they
+              belong to are printed as a list to reconnect by hand, in Integrations.
+            </p>
+            <p>
+              A real run takes a full backup first and refuses to proceed if that fails. It is the same backup
+              the button takes, so a configured remote gets a copy and the usual retention prune runs.
+            </p>
           </div>
+        </Disclosure>
+
+        {batches.error && <p role="alert" className="type-small text-bad-ink">{plain(batches.error)}</p>}
+        {batches.loading && !batches.data && <p className="type-small text-muted-foreground">Loading…</p>}
+        {batches.data && batches.data.batches.length === 0 && (
+          <p className="type-small text-muted-foreground">
+            Nothing has been imported. This dashboard's own data is untouched by anything on this tab.
+          </p>
+        )}
+        {batches.data && batches.data.batches.some((b) => b.reversible) && (
+          <p className="type-small text-warn-ink bg-warn-bg flex items-start gap-2 rounded-xl px-3 py-2.5">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} aria-hidden />
+            <span>
+              Rolling back deletes exactly the rows an import created, including any edits made to them since.
+              Rows it only matched, such as a venture that was already here, are left alone.
+            </span>
+          </p>
         )}
         {batches.data && batches.data.batches.length > 0 && (
-          <div className="grid">
+          <ul className="grid gap-5">
             {batches.data.batches.map((b) => (
               <BatchRow key={b.id} batch={b} onRolledBack={batches.reload} />
             ))}
-          </div>
-        )}
-        {batches.data && batches.data.batches.some((b) => b.reversible) && (
-          <p className="text-warn flex max-w-[560px] items-start gap-1.5 text-[13px]">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-            Rolling back deletes exactly the rows an import created, including any edits made to them since.
-            Rows it only matched — a venture that was already here — are left alone.
-          </p>
+          </ul>
         )}
       </Section>
 
       <Section
         title="Product endpoints"
-        hint={
+        hint="What your products publish to this dashboard, and whether it was accepted."
+        info={
           <>
-            The adapters that publish the users and product-stats contracts, with the last collection and the
-            last sample validated against the contract. Those are different facts: a sample can be checked
-            before an endpoint is connected, and an endpoint that has gone quiet still shows what it last
-            published. The templates live in <code className="text-[12.5px]">deploy/adapters/</code>.
+            <p>
+              The adapters that publish the users and product-stats contracts, with the last collection and
+              the last sample validated against the contract.
+            </p>
+            <p>
+              Those are different facts: a sample can be checked before an endpoint is connected, and an
+              endpoint that has gone quiet still shows what it last published.
+            </p>
+            <p>
+              The templates live in <code className="font-mono">deploy/adapters/</code>.
+            </p>
           </>
         }
       >
-        {adapters.error && <div className="text-destructive text-[13.5px]">{adapters.error}</div>}
-        {adapters.loading && !adapters.data && (
-          <div className="text-muted-foreground text-[13.5px]">Loading…</div>
-        )}
+        {adapters.error && <p role="alert" className="type-small text-bad-ink">{plain(adapters.error)}</p>}
+        {adapters.loading && !adapters.data && <p className="type-small text-muted-foreground">Loading…</p>}
         {adapters.data && adapters.data.endpoints.length === 0 && (
-          <div className="text-muted-foreground text-[13.5px]">
-            No product endpoint is connected. Add one under Integrations — Product users for the signup
-            contract, Product endpoints for anything the product counts about itself.
-          </div>
+          <p className="type-small text-muted-foreground">
+            No product endpoint is connected. Add one under Integrations: App users for the signup contract,
+            Product endpoints for anything the product counts about itself.
+          </p>
         )}
         {adapters.data && adapters.data.endpoints.length > 0 && (
-          <div className="grid">
+          <ul className="grid gap-5">
             {adapters.data.endpoints.map((e) => (
               <EndpointRow key={`${e.plugin}-${e.accountId}-${e.label}`} endpoint={e} />
             ))}
-          </div>
+          </ul>
         )}
 
         {/* WHAT THE USERS TABLE ACTUALLY HOLDS, which is the proof the
@@ -345,29 +337,39 @@ npm run import-workdash -- --rollback <batch>`}
             that never sends it counts entirely as `customer` — the documented
             default — and that is said here rather than looking like a finding. */}
         {adapters.data && adapters.data.populations.length > 0 && (
-          <div className="mt-1 grid gap-1">
-            <div className="text-[13.5px] font-medium">Populations held</div>
+          <div className="type-small grid gap-1.5">
+            <div className="flex items-center gap-1">
+              <h3 className="type-card">Kinds of user held</h3>
+              <InfoHint label="About the kinds of user">
+                <p>
+                  A product whose endpoint never sends a population counts entirely as “customer”, which is the
+                  documented default for the older contract. So all-customers may mean classified, or may mean
+                  not classified at all.
+                </p>
+                <p>
+                  Contactable is false unless an adapter was configured with an explicit consent mapping. Nothing
+                  here can turn a contactable row back into an address.
+                </p>
+              </InfoHint>
+            </div>
             {adapters.data.populations.map((p) => (
-              <div key={p.accountId} className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
-                <span className="text-muted-foreground">{p.product}</span>
+              <div key={p.accountId} className="flex flex-wrap items-baseline gap-x-3">
+                <span className="font-medium">{p.product}</span>
                 {POPULATION_ORDER.filter((k) => (p.populations[k] ?? 0) > 0).map((k) => (
                   <span key={k}>
-                    <span className="tabular-nums font-medium">{p.populations[k]}</span>{" "}
+                    <span className="tabular-nums">{p.populations[k]}</span>{" "}
                     <span className="text-muted-foreground">{k}</span>
                   </span>
                 ))}
-                <span className="text-muted-foreground">{p.contactable} contactable</span>
+                <span>
+                  <span className="tabular-nums">{p.contactable}</span>{" "}
+                  <span className="text-muted-foreground">contactable</span>
+                </span>
               </div>
             ))}
-            <p className="text-muted-foreground max-w-[560px] text-[13px]">
-              A product whose endpoint never sends a population counts entirely as “customer”, which is the
-              documented default for the older contract — so all-customers may mean classified, or may mean not
-              classified at all. Contactable is false unless an adapter was configured with an explicit consent
-              mapping; nothing here can turn a contactable row back into an address.
-            </p>
           </div>
         )}
       </Section>
-    </>
+    </div>
   );
 }

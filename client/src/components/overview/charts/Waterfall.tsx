@@ -96,7 +96,7 @@ export function Waterfall({
                   y={Y(v) + 3.5}
                   textAnchor="end"
                   fill="var(--muted-foreground)"
-                  fontSize={10.5}
+                  fontSize={11}
                   className="tabular-nums"
                 >
                   {axisFormat(v)}
@@ -155,7 +155,7 @@ export function Waterfall({
                     textAnchor="middle"
                     fill="var(--foreground)"
                     fontSize={11.5}
-                    fontWeight={640}
+                    fontWeight={600}
                     className="tabular-nums"
                   >
                     {b.value > 0 ? "+" : b.value < 0 ? "−" : ""}
@@ -167,7 +167,7 @@ export function Waterfall({
                     textAnchor="middle"
                     fill="var(--muted-foreground)"
                     fontSize={11}
-                    fontWeight={600}
+                    fontWeight={500}
                   >
                     {b.label}
                   </text>
@@ -177,7 +177,7 @@ export function Waterfall({
                       y={m.t + ih + 31}
                       textAnchor="middle"
                       fill="var(--muted-foreground)"
-                      fontSize={10.5}
+                      fontSize={11}
                     >
                       {b.sub}
                     </text>

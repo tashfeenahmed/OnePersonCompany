@@ -55,7 +55,7 @@ test("apps have a card of their own that says they are not website traffic", () 
   assert.equal(build("traffic.apps", { umami: doc([]) }), null);
   assert.equal(p.rowLines![0], "app, 10 visitors, 100 screens");
   const silent = build("traffic.apps", { umami: doc([], [{ ...app, window: { ...app.window, pageviews: null } }]) })!;
-  assert.deepEqual([silent.table![0]![4], silent.table![0]![5], silent.rowLines![0]], ["—", "—", "app, 10 visitors, screens not measured"]);
+  assert.deepEqual([silent.table![0]![4], silent.table![0]![5], silent.rowLines![0]], ["-", "-", "app, 10 visitors, screens not measured"]);
 });
 
 test("errors: null is no card, none open is a nought, and a capped count says so", () => {

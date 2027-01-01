@@ -1,14 +1,18 @@
 import { useState, type ComponentType } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Check, ExternalLink, Plus, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, Plus, X } from "lucide-react";
 import { ago, when } from "@/lib/format";
+import { calm } from "@/components/settings/hint";
+import { plain } from "@/lib/plain";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
 import { BrandTile } from "@/components/BrandTile";
-import { TopBar } from "@/components/PageShell";
+import { Disclosure } from "@/components/Disclosure";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { SaveNote, SettingField } from "@/components/settings/SettingField";
 import { cn } from "@/lib/utils";
 import { CATEGORIES, PLUGINS, type Plugin } from "@/data/plugins";
 import { useStore } from "@/lib/store";
@@ -165,23 +169,18 @@ export function PluginDetail() {
 
   if (!plugin) {
     return (
-      <>
-        <TopBar label="Integrations" />
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-16">
-          <div className="mx-auto w-full max-w-[720px]">
-            <h1 className="mt-2 mb-1 text-[27px] font-normal tracking-[-0.025em]">
-              No such plugin
-            </h1>
-            <p className="text-muted-foreground mb-5 text-[14.5px]">
-              Nothing in the catalog is called “{id}”.
-            </p>
-            <Button variant="outline" onClick={() => navigate("/integrations")}>
-              <ArrowLeft className="size-[15px]" strokeWidth={1.8} />
-              Back to plugins
-            </Button>
-          </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <PageHeader title="No such integration" />
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+          <p className="type-body text-muted-foreground mb-4">
+            Nothing in the catalog is called “{id}”.
+          </p>
+          <Button variant="outline" onClick={() => navigate("/integrations")}>
+            <ArrowLeft className="size-[15px]" strokeWidth={1.8} />
+            All integrations
+          </Button>
         </div>
-      </>
+      </div>
     );
   }
 
@@ -212,398 +211,337 @@ export function PluginDetail() {
     setPluginConnected(plugin!.id, false);
   }
 
+  const [howTo, ...more] = plugin.help.split("\n\n");
+  /* WHAT IS ACTUALLY IN THE VAULT. A live plugin says how many accounts it
+     holds, and names their entries one account at a time in the section
+     below. A catalog-only plugin has no accounts, so it shows the names it
+     WOULD write, derived the same way the server derives them. */
+  const wouldStore = live
+    ? []
+    : plugin.fields.length
+      ? plugin.fields.map((f) => secretFor(plugin, f.key))
+      : plugin.secret
+        ? [plugin.secret]
+        : [];
+
   return (
-    <>
-      <TopBar label="Integrations" />
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-16">
-        <div className="mx-auto w-full max-w-[720px]">
-          <Link
-            to="/integrations"
-            className="text-muted-foreground hover:text-foreground -ml-1.5 mb-4 inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[13.5px]"
-          >
-            <ArrowLeft className="size-3.5" strokeWidth={1.6} />
-            All integrations
-          </Link>
-
-          <div className="flex items-start gap-3.5">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        mark={
+          <>
+            <Button asChild variant="ghost" size="icon-sm" className="-ml-1.5 max-md:-ml-1">
+              <Link to="/integrations" aria-label="All integrations" title="All integrations">
+                <ArrowLeft className="size-4" strokeWidth={1.8} />
+              </Link>
+            </Button>
             <BrandTile
               icon={plugin.icon}
               name={plugin.name}
               mono={plugin.mono}
               tint={plugin.tint}
-              className="size-11 rounded-[16px]"
-              glyphClassName="size-[22px] text-[18px]"
+              className="size-7 rounded-lg"
+              glyphClassName="size-[15px] text-[13px]"
             />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-[27px] leading-tight font-normal tracking-[-0.025em]">
-                {plugin.name}
-              </h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <Badge
-                  variant="secondary"
-                  className={cn(
-                    connected && "bg-ok-bg text-ok border-transparent",
-                  )}
+          </>
+        }
+        title={plugin.name}
+        meta={
+          <>
+            <Badge variant={connected ? "ok" : "muted"}>
+              {connected ? "Connected" : plugin.fields.length ? "Not connected" : "No key needed"}
+            </Badge>
+            {category && <span>{category}</span>}
+            {live && !!accountCount && (
+              <span>{accountCount} account{accountCount === 1 ? "" : "s"}</span>
+            )}
+          </>
+        }
+        actions={
+          plugin.docs && (
+            <Button asChild variant="ghost" size="sm">
+              <a href={plugin.docs} target="_blank" rel="noreferrer">
+                <ExternalLink className="size-3.5" strokeWidth={1.8} />
+                Where to get this
+              </a>
+            </Button>
+          )
+        }
+      />
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+        <div className="grid w-full max-w-[1440px] items-start gap-x-12 gap-y-9 xl:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="min-w-0">
+            <div className="max-w-[760px]">
+              <p className="type-body">{calm(howTo)}</p>
+              {(!!more.length || !!wouldStore.length) && (
+                <Disclosure
+                  summary="More about this integration"
+                  className="mt-1.5"
+                  bodyClassName="type-small text-muted-foreground space-y-2.5 pt-1.5 pb-1"
                 >
-                  {connected
-                    ? "Connected"
-                    : plugin.fields.length
-                      ? "Not connected"
-                      : "No key needed"}
-                </Badge>
-                {category && <Badge variant="secondary">{category}</Badge>}
-                {/* WHAT IS ACTUALLY IN THE VAULT. A live plugin says how many
-                    accounts it holds, because that is the fact a list of entry
-                    names stops telling you once there are two of them — six
-                    names in a row reads as six credentials rather than as
-                    three accounts of two. The names are still there, one
-                    account at a time, in the section below. A catalog-only
-                    plugin has no accounts, so it shows the names it WOULD
-                    write, derived the same way the server derives them. */}
-                {live && !!accountCount && (
-                  <Badge variant="secondary">
-                    {accountCount} account{accountCount === 1 ? "" : "s"}
-                  </Badge>
-                )}
-                {!live &&
-                  (plugin.fields.length
-                    ? plugin.fields.map((f) => secretFor(plugin, f.key))
-                    : plugin.secret
-                      ? [plugin.secret]
-                      : []
-                  ).map((name) => (
-                    <Badge
-                      key={name}
-                      variant="secondary"
-                      className="font-mono font-normal"
-                    >
-                      {name}
-                    </Badge>
+                  {more.map((paragraph) => (
+                    <p key={paragraph} className="whitespace-pre-line">{calm(paragraph)}</p>
                   ))}
-              </div>
-            </div>
-          </div>
-
-          <p className="text-muted-foreground mt-5 text-[14.5px]">
-            {plugin.help}
-          </p>
-
-          {plugin.docs && (
-            <a
-              href={plugin.docs}
-              target="_blank"
-              rel="noreferrer"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground -ml-2 mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]"
-            >
-              <ExternalLink className="size-3.5" strokeWidth={1.6} />
-              Where to get this
-            </a>
-          )}
-
-          {/*
-            LIVE, READY, OR NEITHER — the three states, in the three sentences
-            they deserve. "Connected" is deliberately not one of them: it is
-            true in two of the three cases and answers the wrong question.
-          */}
-          {chatRow && (
-            <div className="border-line-strong bg-card mt-4 flex items-start gap-2.5 rounded-[14px] border px-4.5 py-3.5">
-              <span
-                className={cn(
-                  "mt-1.5 size-[7px] shrink-0 rounded-full",
-                  chatRow.live ? "bg-emerald-500" : "bg-muted-foreground/40",
-                )}
-              />
-              <div className="text-[13.5px]">
-                {chatRow.live ? (
-                  <>
-                    <span className="font-medium">
-                      This is the live chat backend.
-                    </span>{" "}
-                    <span className="text-muted-foreground">
-                      Every message from the Chat page is answered by{" "}
-                      {chat.data?.liveLabel ?? plugin.name}. Only one agent is
-                      live at a time.
-                    </span>
-                  </>
-                ) : chatRow.connected ? (
-                  <>
-                    <span className="font-medium">Connected, not live.</span>{" "}
-                    <span className="text-muted-foreground">
-                      {chat.data?.live
-                        ? `The Chat page is answered by ${chat.data.liveLabel} instead — only one agent is live at a time.`
-                        : "No agent is live at the moment, so nothing is answering the Chat page."}
-                    </span>
-                    <button
-                      onClick={() => {
-                        void api
-                          .setChatBackend(id === "hermes" ? "hermes" : "openclaw")
-                          .then(() => chat.reload());
-                      }}
-                      className="hover:bg-accent border-line-strong mt-2 block rounded-lg border px-2.5 py-1 text-[13.5px]"
-                    >
-                      Make {plugin.name} the live backend
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-medium">Not connected.</span>{" "}
-                    <span className="text-muted-foreground">
-                      Paste the URL and the key below. Connecting does not make
-                      it live — one agent answers the Chat page, and you choose
-                      which from there or from here.
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/*
-              THE CREDENTIALS SECTION IS TWO DIFFERENT THINGS, and it is worth
-              saying which. A plugin the API actually backs holds a LIST of
-              accounts, each with its own state, and is edited through the
-              routes below. A catalog-only plugin has nowhere to store anything
-              and falls back to the single local form it always had — showing
-              it an accounts list would be showing a feature that does not
-              exist for it yet.
-          */}
-          {/* The two doors onto a search node, before the form for one of
-              them — see SearxngPanel: neither is the advanced path, so the
-              page offers both rather than leading with the one that needs a
-              second machine. */}
-          {live && isSearxng && (
-            <SearxngPanel
-              endpoint={searxConfig.data?.config.url ?? null}
-              onChanged={() => {
-                server.reload();
-                searxConfig.reload();
-              }}
-            />
-          )}
-
-          {live && !!plugin.fields.length && (
-            <Accounts
-              plugin={plugin}
-              server={server.data}
-              onChanged={() => server.reload()}
-            />
-          )}
-
-          {!live && !!plugin.fields.length && (
-            <>
-              <Separator className="mt-7 mb-5" />
-              <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-                Credentials
-              </div>
-
-              <div className="grid max-w-[520px] gap-4">
-                {plugin.fields.map((f) => (
-                  <div key={f.key} className="grid gap-1.5">
-                    <Label htmlFor={`${plugin.id}-${f.key}`}>{f.label}</Label>
-                    <Input
-                      id={`${plugin.id}-${f.key}`}
-                      type={f.kind === "secret" ? "password" : "text"}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={f.ph}
-                      value={values[f.key] ?? ""}
-                      onChange={(e) =>
-                        setValues((v) => ({ ...v, [f.key]: e.target.value }))
-                      }
-                      className="font-mono text-[13.5px]"
-                    />
-                    <p className="text-muted-foreground text-[12px]">
-                      {f.kind === "secret"
-                        ? `Stored as ${secretFor(plugin, f.key)}, write-only — it is never read back out.`
-                        : "Public by design — shown in full."}
+                  {!!wouldStore.length && (
+                    <p>
+                      Vault {wouldStore.length === 1 ? "entry" : "entries"}:{" "}
+                      <span className="font-mono">{wouldStore.join(", ")}</span>
                     </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center gap-2">
-                <Button onClick={save}>
-                  {connected ? "Save changes" : "Connect"}
-                </Button>
-                {connected && (
-                  <Button variant="ghost" onClick={disconnect}>
-                    Disconnect
-                  </Button>
-                )}
-                {saved && !problem && (
-                  <span className="text-ok flex items-center gap-1.5 text-[13px]">
-                    <Check className="size-3.5" strokeWidth={2} />
-                    Written to the vault
-                  </span>
-                )}
-                {problem && (
-                  <span className="text-destructive text-[13px]">
-                    {problem}
-                  </span>
-                )}
-              </div>
-
-              {!server.loading && (
-                <p className="text-muted-foreground mt-3 text-[12.5px]">
-                  Not wired to the API yet — this saves locally so the interface
-                  can be used, but nothing is collected.
-                </p>
+                  )}
+                </Disclosure>
               )}
-            </>
-          )}
-          {live && (
-            <PluginSettings
-              key={`${plugin.id}-${configNonce}`}
-              id={plugin.id}
-              onSaved={() => server.reload()}
-            />
-          )}
+            </div>
 
-          {live && connected && plugin.id === "hetzner" && (
-            <HetznerPanel onCollected={() => server.reload()} />
-          )}
-          {live && connected && plugin.id === "telegram" && <TelegramPanel />}
-          {/* The agents get their panel whether or not a credential has been
-              pasted, which is the one place this page breaks its own rule that
-              a panel follows a connection. It has to: the whole point of
-              "spawn here" is that there is nothing to paste, and hiding the
-              second path behind the first would leave an owner with no agent
-              anywhere staring at a form asking for the address of one. */}
-          {live && isAgent && <AgentPanel id={plugin.id as "hermes" | "openclaw"} />}
-          {/* WHAT THAT AGENT'S OWN SCHEDULER HAS DONE, under the panel that
-              installs and starts it. Both managed runtimes schedule work of
-              their own; this reads it and relays the results, and creates
-              nothing — see areas/runtime/JobsPanel.tsx. */}
-          {live && isAgent && <RuntimeJobsPanel id={plugin.id as "hermes" | "openclaw"} />}
-
-          {/*
-              FREELLMAPI, AND NOT GATED ON `connected` — which is the point of
-              it. The panel's whole left half is the path for somebody with no
-              account at all: install the gateway here, and it mints its own
-              key and connects itself. A panel that waited for a credential
-              would be a panel that could never produce the one it was waiting
-              for. It draws its own empty states.
-          */}
-          {live && plugin.id === "freellmapi" && <FreeLlmApiPanel />}
-
-          {/* The endpoints, what each one is serving right now, and the policy
-              that decides which takes the next call. Gated on `connected`,
-              unlike FreeLLMAPI's above: there is nothing this panel can do for
-              somebody with no endpoint, and an endpoints list over an empty
-              credentials form is a panel about nothing. */}
-          {live && connected && plugin.id === "local" && <LocalModelsPanel />}
-
-          {/* The same policy block, smaller, on the two COST integrations that
-              can also complete. It draws nothing until an inference key has
-              been stored, so a page whose owner only wants the spend chart is
-              exactly as it was. */}
-          {live && connected && (plugin.id === "openai" || plugin.id === "openrouter") && (
-            <ProviderPolicyPanel id={plugin.id} />
-          )}
-
-          {/* The ten manifest-area integrations. Gated on `connected` for the
-              same reason Hetzner's is: there is nothing for a panel to draw
-              before there is a credential or a list, and for five of these
-              "connected" IS the list — which is why pressing Save on the
-              settings form above is what makes one appear. */}
-          {AreaPanel && (
-            <AreaPanel
-              onCollected={() => {
-                server.reload();
-                setConfigNonce((n) => n + 1);
-              }}
-            />
-          )}
-
-          {live && !!server.data?.runs.length && (
-            <>
-              <Separator className="mt-7 mb-5" />
-              <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-                Recent collections
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {server.data.runs.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-baseline gap-2.5 text-[13px]"
-                  >
+            {/*
+              LIVE, READY, OR NEITHER: the three states, in the three sentences
+              they deserve. "Connected" is deliberately not one of them: it is
+              true in two of the three cases and answers the wrong question.
+            */}
+            {chatRow && (
+              <Panel className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 py-4 sm:py-4">
+                <div className="min-w-0 flex-1 basis-72">
+                  <div className="type-card flex items-center gap-2">
                     <span
                       className={cn(
-                        "size-1.5 shrink-0 translate-y-[-1px] rounded-full",
-                        r.ok === true && "bg-ok",
-                        r.ok === false && "bg-destructive",
-                        r.ok === null && "bg-border",
+                        "size-1.5 shrink-0 rounded-full",
+                        chatRow.live ? "bg-ok" : "bg-muted-foreground/50",
                       )}
+                      aria-hidden
                     />
-                    <span className="text-muted-foreground min-w-0 truncate">
-                      {r.note ?? r.error ?? "running…"}
-                    </span>
-                    <span className="text-muted-foreground ml-auto shrink-0 font-mono text-[12px]">
-                      {when(r.startedAt, { year: true })}
-                    </span>
+                    {chatRow.live
+                      ? "This is the live chat backend"
+                      : chatRow.connected
+                        ? "Connected, not live"
+                        : "Not connected"}
                   </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {!!plugin.usedBy.length && (
-            <>
-              <Separator className="mt-7 mb-5" />
-              <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-                Read by
-              </div>
-              <ul className="flex flex-col gap-2">
-                {plugin.usedBy.map((u) => (
-                  <li
-                    key={u}
-                    className="text-muted-foreground flex items-baseline gap-2 font-mono text-[13px] leading-relaxed"
+                  <p className="type-small text-muted-foreground mt-0.5">
+                    {chatRow.live
+                      ? `Every message from the Chat page is answered by ${chat.data?.liveLabel ?? plugin.name}. Only one agent is live at a time.`
+                      : chatRow.connected
+                        ? chat.data?.live
+                          ? `The Chat page is answered by ${chat.data.liveLabel} instead. Only one agent is live at a time.`
+                          : "No agent is live at the moment, so nothing is answering the Chat page."
+                        : "Paste the URL and the key below. Connecting does not make it live: one agent answers the Chat page, and you choose which from there or from here."}
+                  </p>
+                </div>
+                {!chatRow.live && chatRow.connected && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void api
+                        .setChatBackend(id === "hermes" ? "hermes" : "openclaw")
+                        .then(() => chat.reload());
+                    }}
                   >
-                    <span>→</span>
-                    {u}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+                    Make {plugin.name} the live backend
+                  </Button>
+                )}
+              </Panel>
+            )}
 
-          <Separator className="mt-7 mb-5" />
-          <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-            Also in {category}
+            {/* The two doors onto a search node, before the form for one of
+                them (see SearxngPanel): neither is the advanced path, so the
+                page offers both rather than leading with the one that needs a
+                second machine. */}
+            {live && isSearxng && (
+              <SearxngPanel
+                endpoint={searxConfig.data?.config.url ?? null}
+                onChanged={() => {
+                  server.reload();
+                  searxConfig.reload();
+                }}
+              />
+            )}
+
+            {/*
+              THE CREDENTIALS SECTION IS TWO DIFFERENT THINGS. A plugin the API
+              actually backs holds a LIST of accounts, each with its own state,
+              and is edited through the routes below. A catalog-only plugin has
+              nowhere to store anything and falls back to the single local form
+              it always had.
+            */}
+            {live && !!plugin.fields.length && (
+              <Accounts
+                plugin={plugin}
+                server={server.data}
+                onChanged={() => server.reload()}
+              />
+            )}
+
+            {!live && !!plugin.fields.length && (
+              <section className="mt-9">
+                <SectionHeading className="mb-3">Credentials</SectionHeading>
+                <Panel>
+                  <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+                    {plugin.fields.map((f) => (
+                      <div key={f.key} className="min-w-0">
+                        <Label htmlFor={`${plugin.id}-${f.key}`} className="mb-1.5">{f.label}</Label>
+                        <Input
+                          id={`${plugin.id}-${f.key}`}
+                          type={f.kind === "secret" ? "password" : "text"}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder={f.ph}
+                          value={values[f.key] ?? ""}
+                          onChange={(e) =>
+                            setValues((v) => ({ ...v, [f.key]: e.target.value }))
+                          }
+                        />
+                        <p className="type-meta text-muted-foreground mt-1.5">
+                          {f.kind === "secret"
+                            ? `Stored as ${secretFor(plugin, f.key)}. Write-only: it is never read back out.`
+                            : "Public by design, shown in full."}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    <Button onClick={save}>{connected ? "Save changes" : "Connect"}</Button>
+                    {connected && (
+                      <Button variant="ghost" onClick={disconnect}>
+                        Disconnect
+                      </Button>
+                    )}
+                    <SaveNote saved={saved} problem={problem}>Written to the vault</SaveNote>
+                  </div>
+                </Panel>
+
+                {!server.loading && (
+                  <p className="type-meta text-muted-foreground mt-2.5">
+                    Not wired to the API yet. This saves locally so the interface can be used, but
+                    nothing is collected.
+                  </p>
+                )}
+              </section>
+            )}
+
+            {live && (
+              <PluginSettings
+                key={`${plugin.id}-${configNonce}`}
+                id={plugin.id}
+                onSaved={() => server.reload()}
+              />
+            )}
+
+            {live && connected && plugin.id === "hetzner" && (
+              <HetznerPanel onCollected={() => server.reload()} />
+            )}
+            {live && connected && plugin.id === "telegram" && <TelegramPanel />}
+            {/* The agents get their panel whether or not a credential has been
+                pasted, which is the one place this page breaks its own rule that
+                a panel follows a connection. The whole point of installing here
+                is that there is nothing to paste, and hiding the second path
+                behind the first would leave an owner with no agent anywhere
+                staring at a form asking for the address of one. */}
+            {live && isAgent && <AgentPanel id={plugin.id as "hermes" | "openclaw"} />}
+            {/* WHAT THAT AGENT'S OWN SCHEDULER HAS DONE, under the panel that
+                installs and starts it. This reads it and relays the results,
+                and creates nothing: see areas/runtime/JobsPanel.tsx. */}
+            {live && isAgent && <RuntimeJobsPanel id={plugin.id as "hermes" | "openclaw"} />}
+
+            {/* FREELLMAPI, AND NOT GATED ON `connected`: installing the gateway
+                here mints its own key and connects itself, so a panel that
+                waited for a credential could never produce the one it was
+                waiting for. It draws its own empty states. */}
+            {live && plugin.id === "freellmapi" && <FreeLlmApiPanel />}
+
+            {/* The endpoints, what each one is serving right now, and the policy
+                that decides which takes the next call. Gated on `connected`:
+                an endpoints list over an empty credentials form is a panel
+                about nothing. */}
+            {live && connected && plugin.id === "local" && <LocalModelsPanel />}
+
+            {/* The same policy block, smaller, on the two COST integrations that
+                can also complete. It draws nothing until an inference key has
+                been stored. */}
+            {live && connected && (plugin.id === "openai" || plugin.id === "openrouter") && (
+              <ProviderPolicyPanel id={plugin.id} />
+            )}
+
+            {/* The manifest-area integrations. Gated on `connected` for the same
+                reason Hetzner's is, and for five of these "connected" IS the
+                list, which is why saving the settings form above is what makes
+                one appear. */}
+            {AreaPanel && (
+              <AreaPanel
+                onCollected={() => {
+                  server.reload();
+                  setConfigNonce((n) => n + 1);
+                }}
+              />
+            )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {PLUGINS.filter(
-              (p) => p.cat === plugin.cat && p.id !== plugin.id,
-            ).map((p) => (
-              <Link
-                key={p.id}
-                to={`/plugins/${p.id}`}
-                className="bg-card hover:bg-card-hover flex items-center gap-2 rounded-[12px] px-3 py-2 text-[13.5px] transition-colors"
-              >
-                <BrandTile
-                  icon={p.icon}
-                  name={p.name}
-                  mono={p.mono}
-                  tint={p.tint}
-                  className="size-[18px] rounded-[7px]"
-                  glyphClassName="size-[10px] text-[9px]"
-                />
-                {p.name}
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    (state.plugins[p.id] ?? p.connected)
-                      ? "bg-ok"
-                      : "bg-border",
-                  )}
-                />
-              </Link>
-            ))}
-          </div>
+
+          <aside className="grid min-w-0 gap-8 sm:max-xl:grid-cols-2">
+            {live && !!server.data?.runs.length && (
+              <section>
+                <SectionHeading level="h3" className="mb-1.5">Recent collections</SectionHeading>
+                <ul className="flex flex-col gap-2.5">
+                  {server.data.runs.map((r) => (
+                    <li key={r.id} className="type-small flex items-baseline gap-2.5">
+                      <span
+                        className={cn(
+                          "size-1.5 shrink-0 translate-y-[-1px] rounded-full",
+                          r.ok === true && "bg-ok",
+                          r.ok === false && "bg-destructive",
+                          r.ok === null && "bg-muted-foreground/40",
+                        )}
+                        role="img"
+                        aria-label={r.ok === null ? "Running" : r.ok ? "Finished" : "Failed"}
+                      />
+                      <span className="min-w-0">
+                        <span className="block wrap-anywhere">{plain(r.note ?? r.error ?? "running…")}</span>
+                        <span className="type-meta text-muted-foreground">{when(r.startedAt, { year: true })}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {!!plugin.usedBy.length && (
+              <section>
+                <SectionHeading level="h3" className="mb-1.5">Read by</SectionHeading>
+                <ul className="type-small text-muted-foreground flex flex-col gap-2">
+                  {plugin.usedBy.map((u) => (
+                    <li key={u} className="wrap-anywhere">{u}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <section>
+              <SectionHeading level="h3" className="mb-1">Also in {category}</SectionHeading>
+              <div className="-mx-2 flex flex-col">
+                {PLUGINS.filter((p) => p.cat === plugin.cat && p.id !== plugin.id).map((p) => {
+                  const on = state.plugins[p.id] ?? p.connected;
+                  return (
+                    <Link
+                      key={p.id}
+                      to={`/plugins/${p.id}`}
+                      className="type-small hover:bg-control focus-visible:ring-ring flex items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none focus-visible:ring-2"
+                    >
+                      <BrandTile
+                        icon={p.icon}
+                        name={p.name}
+                        mono={p.mono}
+                        tint={p.tint}
+                        className="size-5 rounded-md"
+                        glyphClassName="size-[11px] text-[10px]"
+                      />
+                      <span className="min-w-0 truncate">{p.name}</span>
+                      {on && <span className="bg-ok ml-auto size-1.5 shrink-0 rounded-full" role="img" aria-label="Connected" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          </aside>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -662,52 +600,36 @@ function PluginSettings({ id, onSaved }: { id: string; onSaved: () => void }) {
   }
 
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
+    <section className="mt-9">
+      <SectionHeading
+        className="mb-3"
+        info="Public by design: stored beside the integration rather than in the vault, and shown here in full."
+      >
         Settings
-      </div>
-
-      <div className="grid max-w-[520px] gap-4">
-        {keys.map((k) => (
-          <div key={k.key} className="grid gap-1.5">
-            <Label htmlFor={`${id}-cfg-${k.key}`}>{k.label}</Label>
-            <Input
+      </SectionHeading>
+      <Panel>
+        <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+          {keys.map((k) => (
+            <SettingField
+              key={k.key}
               id={`${id}-cfg-${k.key}`}
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={k.ph ?? undefined}
+              label={k.label}
+              hint={k.hint}
+              ph={k.ph}
               value={value(k.key)}
-              onChange={(e) =>
-                setTyped((v) => ({ ...v, [k.key]: e.target.value }))
-              }
-              className="font-mono text-[13.5px]"
+              onChange={(next) => setTyped((v) => ({ ...v, [k.key]: next }))}
             />
-            <p className="text-muted-foreground text-[12px]">{k.hint}</p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <Button onClick={() => void save()} disabled={saving}>
-          {saving ? "Saving…" : "Save settings"}
-        </Button>
-        {saved && !problem && (
-          <span className="text-ok flex items-center gap-1.5 text-[13px]">
-            <Check className="size-3.5" strokeWidth={2} />
-            Saved, and collected
-          </span>
-        )}
-        {problem && (
-          <span className="text-destructive text-[13px]">{problem}</span>
-        )}
-      </div>
-      <p className="text-muted-foreground mt-3 text-[12.5px]">
-        Public by design — stored beside the plugin rather than in the vault,
-        and shown here in full.
-      </p>
-    </>
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <Button onClick={() => void save()} disabled={saving}>
+            {saving ? "Saving…" : "Save settings"}
+          </Button>
+          <SaveNote saved={saved} problem={problem}>Saved, and collected</SaveNote>
+        </div>
+      </Panel>
+    </section>
   );
 }
 
@@ -788,7 +710,7 @@ function Accounts({
       const out = await api.googleFinish(landed);
       setWaiting(false);
       setLanded("");
-      setDone(`Connected ${out.account}${out.warning ? ` — ${out.warning}` : ""}`);
+      setDone(`Connected ${out.account}${out.warning ? `. ${out.warning}` : ""}`);
       onChanged();
     } catch (err) {
       setProblem(err instanceof Error ? err.message : String(err));
@@ -832,127 +754,109 @@ function Accounts({
 
   const typed = Object.values(values).some((v) => v.trim());
 
-  return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="mb-3 flex items-center gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Credentials
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {accounts.length
-            ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}`
-            : "nothing connected"}
+  const googleConnect = google && (
+    <div className="mb-3 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button onClick={() => connectGoogle()} disabled={busy}>
+          <span
+            aria-hidden="true"
+            className="size-4 [&>svg]:size-4 [&>svg]:fill-current"
+            dangerouslySetInnerHTML={{
+              __html: `<svg viewBox="0 0 24 24">${BRAND_ICONS.google?.svg ?? ""}</svg>`,
+            }}
+          />
+          {accounts.length ? "Reconnect with Google" : "Connect with Google"}
+        </Button>
+        <span className="type-meta text-muted-foreground min-w-0 flex-1 basis-60">
+          Opens Google in a new tab. Signing in with an address that is already here updates that
+          account instead of adding another.
         </span>
       </div>
-
-      {google && (
-        <div className="bg-card mb-4 flex flex-col gap-3 rounded-[14px] p-3.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => connectGoogle()} disabled={busy}>
-              <span
-                aria-hidden="true"
-                className="size-4 [&>svg]:size-4 [&>svg]:fill-current"
-                dangerouslySetInnerHTML={{
-                  __html: `<svg viewBox="0 0 24 24">${BRAND_ICONS.google?.svg ?? ""}</svg>`,
-                }}
-              />
-              {accounts.length ? "Reconnect with Google" : "Connect with Google"}
+      {waiting && (
+        <div className="type-small flex max-w-[640px] flex-col gap-2">
+          <span>
+            After you click <b className="font-medium">Allow</b>, the tab shows “This site can’t be
+            reached” at 127.0.0.1. Copy that page’s whole address and paste it here:
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              autoFocus
+              value={landed}
+              onChange={(e) => setLanded(e.target.value)}
+              placeholder="http://127.0.0.1:53682/?state=…&code=…"
+              aria-label="The address Google sent you to"
+              className="min-w-0 flex-1 basis-60"
+            />
+            <Button onClick={finishGoogle} disabled={busy || !landed.trim()}>
+              {busy ? "Connecting…" : "Finish"}
             </Button>
-            <span className="text-muted-foreground min-w-0 flex-1 text-[12.5px]">
-              Opens Google in a new tab. Signing in with an address that is
-              already here updates that account instead of adding another.
-            </span>
+            <Button variant="ghost" onClick={() => setWaiting(false)} disabled={busy}>
+              Cancel
+            </Button>
           </div>
-          {waiting && (
-            <div className="flex flex-col gap-2 text-[13px]">
-              <span>
-                After you click <b>Allow</b>, the tab shows “This site can’t be
-                reached” at 127.0.0.1. Copy that page’s whole address and paste
-                it here:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  autoFocus
-                  value={landed}
-                  onChange={(e) => setLanded(e.target.value)}
-                  placeholder="http://127.0.0.1:53682/?state=…&code=…"
-                  className="min-w-0 flex-1"
-                />
-                <Button size="sm" onClick={finishGoogle} disabled={busy || !landed.trim()}>
-                  {busy ? "Connecting…" : "Finish"}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setWaiting(false)} disabled={busy}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="mt-9">
+      <SectionHeading
+        className="mb-3"
+        info={`Every account is checked against ${plugin.name} before it is stored, then encrypted with AES-256-GCM in the server's vault under its own entry name. The browser never holds a value and no route reads one back.`}
+        meta={
+          accounts.length
+            ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}`
+            : "Nothing connected"
+        }
+        actions={
+          open !== "new" && (
+            <Button variant="outline" size="sm" onClick={() => begin("new")}>
+              <Plus className="size-3.5" strokeWidth={1.8} />
+              {accounts.length ? "Add another account" : "Add an account"}
+            </Button>
+          )
+        }
+      >
+        Credentials
+      </SectionHeading>
+
+      {googleConnect}
+
+      {(problem || done) && (
+        <div className="type-small mb-3">
+          {problem ? (
+            <p role="alert" className="text-bad-ink">
+              {plain(problem)}
+              {google && /Google sign-in first/.test(problem) && (
+                <>
+                  {" "}
+                  <Link to="/integrations/google" className="underline underline-offset-2">
+                    Set it up
+                  </Link>
+                </>
+              )}
+            </p>
+          ) : (
+            <SaveNote saved problem={null}>{done}</SaveNote>
           )}
         </div>
       )}
 
-      {!accounts.length && (
-        <p className="text-muted-foreground mb-4 text-[14px]">
-          Nothing is stored for {plugin.name} yet.{" "}
-          {google ? "Connect with Google above, or add" : "Add"} an account below and it
-          is checked against {plugin.name} before anything is written down.
-        </p>
-      )}
-
-      <div className="flex flex-col gap-2">
-        {accounts.map((a) => (
-          <AccountRow
-            key={a.id}
-            plugin={plugin}
-            account={a}
-            editing={open === a.id}
-            busy={busy}
-            values={values}
-            label={label}
-            onLabel={setLabel}
-            onValue={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
-            onEdit={() => begin(a.id, a.label)}
-            onCancel={close}
-            onSave={() =>
-              run(
-                () =>
-                  api.updateAccount(plugin.id, a.id, {
-                    label: label.trim() || undefined,
-                    // A field left blank keeps the value already in the vault.
-                    // The server fills the gaps and verifies the WHOLE set, so
-                    // "change just the secret" is still checked as a pair.
-                    ...(typed ? { fields: values } : {}),
-                  }),
-                typed ? "Verified and stored" : "Renamed",
-              )
-            }
-            onRemove={() =>
-              run(
-                () => api.removeAccount(plugin.id, a.id),
-                `${a.label} removed`,
-              )
-            }
-          />
-        ))}
-      </div>
-
-      {open === "new" ? (
-        <div className="mt-2 rounded-[14px] bg-card p-3.5">
-          <div className="mb-3 text-[14px] font-medium">
-            Add another account
-          </div>
+      {open === "new" && (
+        <Panel className="mb-3">
+          <h3 className="type-card mb-4">{accounts.length ? "Add another account" : "Add an account"}</h3>
           <AccountForm
             plugin={plugin}
             label={label}
             onLabel={setLabel}
             values={values}
             onValue={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
-            labelHint="What this one is — the project or the login it covers."
+            labelHint="What this one is: the project or the login it covers."
             fieldHint={(f) => f.ph ?? ""}
           />
-          <div className="mt-4 flex flex-wrap items-center gap-2">
+          <div className="mt-5 flex flex-wrap items-center gap-2">
             <Button
-              size="sm"
               disabled={busy || !typed}
               onClick={() =>
                 run(
@@ -963,49 +867,59 @@ function Accounts({
             >
               {busy ? "Checking…" : "Add account"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={close} disabled={busy}>
+            <Button variant="ghost" onClick={close} disabled={busy}>
               Cancel
             </Button>
           </div>
+        </Panel>
+      )}
+
+      {!accounts.length && open !== "new" && (
+        <p className="type-small text-muted-foreground max-w-[640px]">
+          Nothing is stored for {plugin.name} yet. {google ? "Connect with Google above, or add" : "Add"}{" "}
+          an account, and it is checked against {plugin.name} before anything is written down.
+        </p>
+      )}
+
+      {!!accounts.length && (
+        <div className="surface px-1.5 py-2">
+          {accounts.map((a) => (
+            <AccountRow
+              key={a.id}
+              plugin={plugin}
+              account={a}
+              editing={open === a.id}
+              busy={busy}
+              values={values}
+              label={label}
+              onLabel={setLabel}
+              onValue={(k, v) => setValues((old) => ({ ...old, [k]: v }))}
+              onEdit={() => begin(a.id, a.label)}
+              onCancel={close}
+              onSave={() =>
+                run(
+                  () =>
+                    api.updateAccount(plugin.id, a.id, {
+                      label: label.trim() || undefined,
+                      // A field left blank keeps the value already in the vault.
+                      // The server fills the gaps and verifies the WHOLE set, so
+                      // "change just the secret" is still checked as a pair.
+                      ...(typed ? { fields: values } : {}),
+                    }),
+                  typed ? "Verified and stored" : "Renamed",
+                )
+              }
+              onRemove={() =>
+                run(
+                  () => api.removeAccount(plugin.id, a.id),
+                  `${a.label} removed`,
+                )
+              }
+            />
+          ))}
         </div>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          className="mt-2"
-          onClick={() => begin("new")}
-        >
-          <Plus className="size-3.5" strokeWidth={1.8} />
-          {accounts.length ? "Add another account" : "Add an account"}
-        </Button>
       )}
-
-      {problem && (
-        <p className="text-destructive mt-3 text-[13px]">
-          {problem}
-          {google && /Google sign-in first/.test(problem) && (
-            <>
-              {" "}
-              <Link to="/integrations/google" className="underline underline-offset-2">
-                Set it up
-              </Link>
-            </>
-          )}
-        </p>
-      )}
-      {done && !problem && (
-        <p className="text-ok mt-3 flex items-center gap-1.5 text-[13px]">
-          <Check className="size-3.5" strokeWidth={2} />
-          {done}
-        </p>
-      )}
-
-      <p className="text-muted-foreground mt-3 text-[12.5px]">
-        Every account is checked against {plugin.name} before it is stored, then
-        encrypted with AES-256-GCM in the server's vault under its own entry
-        name. The browser never holds a value and no route reads one back.
-      </p>
-    </>
+    </section>
   );
 }
 
@@ -1042,25 +956,36 @@ function AccountRow({
   const failing = account.connected && !!account.lastError;
 
   return (
-    <div className="rounded-[14px] bg-card p-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            failing ? "bg-destructive" : account.connected ? "bg-ok" : "bg-border",
+    <div className="px-3 py-2.5">
+      <div className="flex items-start gap-x-3 gap-y-1 max-sm:flex-col">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="type-card min-w-0 wrap-anywhere">{account.label}</span>
+            <Badge variant={failing ? "destructive" : account.connected ? "ok" : "muted"}>
+              {failing ? "Failing" : account.connected ? "Connected" : "Not connected"}
+            </Badge>
+          </div>
+
+          {/* Two dates, because they answer two questions. "Stored" is how old the
+              credential is; "last read" is whether it still works. A single line
+              would have to pick one and would be read as the other. */}
+          <div className="type-meta text-muted-foreground flex flex-wrap gap-x-3">
+            <span>Stored {ago(account.updatedAt)}</span>
+            <span>Last read {account.lastOkAt ? ago(account.lastOkAt) : "not yet"}</span>
+            {!!account.secrets.length && (
+              <span className="min-w-0 wrap-anywhere">
+                Vault {account.secrets.length === 1 ? "entry" : "entries"}{" "}
+                <span className="font-mono">{account.secrets.map((e) => e.name).join(", ")}</span>
+              </span>
+            )}
+          </div>
+
+          {account.lastError && (
+            <p className="type-small text-bad-ink mt-1 wrap-anywhere">{plain(account.lastError)}</p>
           )}
-        />
-        <span className="text-[14px] font-medium">{account.label}</span>
-        <Badge
-          variant="secondary"
-          className={cn(
-            !failing && account.connected && "bg-ok-bg text-ok border-transparent",
-            failing && "text-destructive border-transparent",
-          )}
-        >
-          {failing ? "Failing" : account.connected ? "Connected" : "Not connected"}
-        </Badge>
-        <div className="ml-auto flex items-center gap-1">
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 max-sm:-ml-2.5">
           <Button
             variant="ghost"
             size="sm"
@@ -1071,7 +996,7 @@ function AccountRow({
           </Button>
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-sm"
             onClick={onRemove}
             disabled={busy}
             aria-label={`Disconnect ${account.label}`}
@@ -1082,41 +1007,19 @@ function AccountRow({
         </div>
       </div>
 
-      {/* Two dates, because they answer two questions. "Stored" is how old the
-          credential is; "last read" is whether it still works. A single line
-          would have to pick one and would be read as the other. */}
-      <div className="text-muted-foreground mt-1.5 text-[12.5px]">
-        stored {ago(account.updatedAt)} · last read{" "}
-        {account.lastOkAt ? ago(account.lastOkAt) : "not yet"}
-      </div>
-
-      {account.lastError && (
-        <p className="text-destructive mt-1.5 text-[12.5px]">
-          {account.lastError}
-        </p>
-      )}
-
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {account.secrets.map((e) => (
-          <Badge key={e.name} variant="secondary" className="font-mono font-normal">
-            {e.name}
-          </Badge>
-        ))}
-      </div>
-
       {editing && (
-        <div className="border-line-soft mt-3.5 border-t pt-3.5">
+        <div className="mt-4 mb-2">
           <AccountForm
             plugin={plugin}
             label={label}
             onLabel={onLabel}
             values={values}
             onValue={onValue}
-            labelHint="Renaming is local — the vault entry keeps the name its value was sealed under."
+            labelHint="Renaming is local. The vault entry keeps the name its value was sealed under."
             fieldHint={() => "leave blank to keep what is stored"}
           />
-          <div className="mt-4">
-            <Button size="sm" onClick={onSave} disabled={busy}>
+          <div className="mt-5">
+            <Button onClick={onSave} disabled={busy}>
               {busy ? "Checking…" : "Save"}
             </Button>
           </div>
@@ -1146,23 +1049,22 @@ function AccountForm({
   fieldHint: (f: Plugin["fields"][number]) => string;
 }) {
   return (
-    <div className="grid max-w-[520px] gap-4">
-      <div className="grid gap-1.5">
-        <Label htmlFor={`${plugin.id}-label`}>Name</Label>
+    <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+      <div className="min-w-0">
+        <Label htmlFor={`${plugin.id}-label`} className="mb-1.5">Name</Label>
         <Input
           id={`${plugin.id}-label`}
           value={label}
           autoComplete="off"
           onChange={(e) => onLabel(e.target.value)}
           placeholder="Account 1"
-          className="text-[13.5px]"
         />
-        <p className="text-muted-foreground text-[12px]">{labelHint}</p>
+        <p className="type-meta text-muted-foreground mt-1.5">{labelHint}</p>
       </div>
 
       {plugin.fields.map((f) => (
-        <div key={f.key} className="grid gap-1.5">
-          <Label htmlFor={`${plugin.id}-${f.key}`}>{f.label}</Label>
+        <div key={f.key} className="min-w-0">
+          <Label htmlFor={`${plugin.id}-${f.key}`} className="mb-1.5">{f.label}</Label>
           <Input
             id={`${plugin.id}-${f.key}`}
             type={f.kind === "secret" ? "password" : "text"}
@@ -1171,16 +1073,15 @@ function AccountForm({
             placeholder={fieldHint(f)}
             value={values[f.key] ?? ""}
             onChange={(e) => onValue(f.key, e.target.value)}
-            className="font-mono text-[13.5px]"
           />
-          <p className="text-muted-foreground text-[12px]">
+          <p className="type-meta text-muted-foreground mt-1.5">
             {/* An optional field says so HERE as well as in its label, because
                 the label is what a reader skims and this is where they look
                 when they are stuck on an empty box. */}
-            {f.optional ? "Optional — leave it empty if there is nothing to paste. " : ""}
+            {f.optional ? "Optional: leave it empty if there is nothing to paste. " : ""}
             {f.kind === "secret"
-              ? "Write-only — it is never read back out."
-              : "Public by design — shown in full."}
+              ? "Write-only: it is never read back out."
+              : "Public by design, shown in full."}
           </p>
         </div>
       ))}

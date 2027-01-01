@@ -3,10 +3,13 @@ import { useEffect, useState } from "react";
 import { WORK_CHANGED } from "@/hooks/useRunQueue";
 import { Link, useSearchParams } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
-import { Tiles } from "@/components/integrations/Panel";
+import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
 import { QueueControls } from "@/components/runs/QueueControls";
-import { PageShell, TopBar } from "@/components/PageShell";
 import { SubTabs } from "@/components/TabStrip";
+import { PageBody, Problem, Quiet, Stat } from "@/components/ventures/PageBody";
 import { OrgChart } from "@/components/org/OrgChart";
 import { RoleIcon } from "@/components/org/RoleIcon";
 import { runAddress } from "@/components/org/roleLook";
@@ -18,6 +21,7 @@ import {
 } from "@/components/runs/format";
 import { useApi } from "@/hooks/useApi";
 import { ago, count, duration } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { isLive, runsApi, type RunSummary } from "@/lib/api/runs";
 import { subagentApi, type Org } from "@/lib/api/subagents";
@@ -49,9 +53,6 @@ import { subagentApi, type Org } from "@/lib/api/subagents";
  * page of its own with its own sidebar entry. The URL carries the choice —
  * `?tab=runs` for the queue, and the outputs keep the `/outputs/...`
  * addresses they always had, so a link to a report is still a link to it.
- * The tab strip therefore lives in the top bar, which every tab has, rather
- * than in the page header, which the outputs' own report pages draw for
- * themselves.
  *
  * ONE AT A TIME, STILL, and it is still the most important sentence here. The
  * server runs the oldest queued run when nothing else is running. A hundred
@@ -115,55 +116,69 @@ export function Subagents() {
   const team = org.data?.summary ?? null;
 
   const stats: [string, string][] = [
-    [running ? "1" : "0", "working now"],
-    [String(doc.data?.queued ?? 0), "waiting"],
-    [team ? String(team.subagents) : "—", "sub-agents"],
-    [String(done), done === 1 ? "report kept" : "reports kept"],
-    [String(failed), failed === 1 ? "failure" : "failures"],
+    [running ? "1" : "0", "Working now"],
+    [String(doc.data?.queued ?? 0), "Waiting"],
+    [team ? String(team.subagents) : "-", "Sub-agents"],
+    [String(done), done === 1 ? "Report kept" : "Reports kept"],
+    [String(failed), failed === 1 ? "Failure" : "Failures"],
   ];
 
   return (
     <>
-      <TopBar label="Sub-agents">
-        <SubTabs tabs={TABS} activeKey={tab} className="mb-0" />
-        <button
-          onClick={() => {
-            setTick((n) => n + 1);
-            setOrgTick((n) => n + 1);
-          }}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground ml-2 flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]"
-        >
-          <RefreshCw
-            className={cn("size-3.5", doc.loading && !doc.data && "animate-spin")}
-            strokeWidth={1.6}
-          />
-          Refresh
-        </button>
-      </TopBar>
-
-      <PageShell
-          wide
-          title="Sub-agents"
-          sub={
-            tab === "roster"
-              ? team
-                ? `${team.subagents} workers across ${org.data?.ventures.length ?? 0} ventures, one per app, provisioned rather than created. ${team.enabled} switched on, ${team.running} working, ${team.queued} waiting.`
-                : "Every venture's workers, who they report to, and what each of them is doing."
-              : "The shared job queue. Reorder or hold waiting jobs; work continues while the server is running."
-          }
-        >
-          {tab === "roster" ? (
-            <Roster org={org} />
+      <PageHeader
+        title="Sub-agents"
+        info={
+          tab === "roster" ? (
+            <>
+              <p>
+                Nobody here was created by hand. Every venture gets the same workers, one per app, the moment it exists,
+                and a venture that is deleted takes them with it.
+              </p>
+              <p className="text-muted-foreground">
+                Press a worker to give it a brief, change its standing instructions or read what it has already done.
+              </p>
+            </>
           ) : (
-            <Runs
-              doc={doc}
-              runs={runs}
-              running={running}
-              queued={queued}
-              stats={stats}
-            />
-          )}
-        </PageShell>
+            <>
+              <p>The shared job queue, one job at a time. Reorder or hold waiting jobs; work continues while the server is running.</p>
+              <p className="text-muted-foreground">
+                Reports stay until you delete them. Interrupted jobs are marked failed and can be retried from their
+                report. AI visibility jobs can also resume saved model steps.
+              </p>
+            </>
+          )
+        }
+        meta={team && (
+          <span>
+            {team.subagents} {team.subagents === 1 ? "worker" : "workers"} across {org.data?.ventures.length ?? 0} ventures,{" "}
+            {team.enabled} switched on, {team.running} working, {team.queued} waiting
+          </span>
+        )}
+        actions={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Refresh"
+            title="Refresh"
+            onClick={() => {
+              setTick((n) => n + 1);
+              setOrgTick((n) => n + 1);
+            }}
+          >
+            <RefreshCw className={cn("size-4", doc.loading && !doc.data && "animate-spin")} strokeWidth={1.7} />
+          </Button>
+        }
+      >
+        <SubTabs tabs={TABS} activeKey={tab} className="mt-1.5 mb-0 -ml-2.5" />
+      </PageHeader>
+
+      <PageBody>
+        {tab === "roster" ? (
+          <Roster org={org} />
+        ) : (
+          <Runs doc={doc} runs={runs} running={running} queued={queued} stats={stats} />
+        )}
+      </PageBody>
     </>
   );
 }
@@ -171,98 +186,83 @@ export function Subagents() {
 /* ------------------------------------------------------------- the roster */
 
 /**
- * THE ORG CHART, WHOLE. No filter box here — that is the Org page's — because
- * a roster is the whole staff and a chart that had been quietly narrowed is
- * the one that says the SEO analyst does not exist.
+ * THE ORG CHART, WHOLE. No filter box here, because a roster is the whole
+ * staff and a chart that had been quietly narrowed is the one that says the
+ * SEO analyst does not exist.
  */
 function Roster({ org }: { org: { data: Org | null; error: string | null; loading: boolean } }) {
   if (org.error)
     return (
-      <p className="text-muted-foreground text-[14px]">
-        The org could not be read, so none of it is drawn — an empty chart
-        would be a claim that nobody works here.{" "}
-        <span className="text-destructive">{org.error}</span>
-      </p>
+      <div className="space-y-2">
+        <Problem>{org.error}</Problem>
+        <Quiet>The org could not be read, so none of it is drawn. An empty chart would be a claim that nobody works here.</Quiet>
+      </div>
     );
-  if (!org.data)
-    return (
-      <p className="text-muted-foreground text-[13.5px]">
-        {org.loading ? "Counting everyone in…" : "Nothing came back."}
-      </p>
-    );
+  if (!org.data) return <Quiet>{org.loading ? "Counting everyone in…" : "Nothing came back."}</Quiet>;
 
+  const roles = org.data.roles;
+  const portfolio = roles.filter((r) => r.portfolio).length;
   return (
     <>
-      <OrgChart
-        owner={org.data.owner}
-        chiefOfStaff={org.data.chiefOfStaff}
-        ventures={org.data.ventures}
-        /* `?? []` for a server built before the portfolio existed: no card,
-           rather than a crash on a page whose whole job is drawing everybody. */
-        portfolio={org.data.portfolio ?? []}
-      />
-      {!org.data.ventures.length && (
-        <p className="text-muted-foreground text-[13.5px]">
-          There are no ventures, so there is nobody to staff. Make one and its
-          workers appear with it.
-        </p>
-      )}
+      <div>
+        <OrgChart
+          owner={org.data.owner}
+          chiefOfStaff={org.data.chiefOfStaff}
+          ventures={org.data.ventures}
+          /* `?? []` for a server built before the portfolio existed: no card,
+             rather than a crash on a page whose whole job is drawing everybody. */
+          portfolio={org.data.portfolio ?? []}
+        />
+        {!org.data.ventures.length && (
+          <Quiet className="mt-4">
+            There are no ventures, so there is nobody to staff. Make one and its workers appear with it.
+          </Quiet>
+        )}
+      </div>
 
       {/* ------------------------------------------------ the roles */}
-      {org.data.roles.length > 0 && (
-        <>
-          <div className="mt-8 mb-2 flex items-baseline gap-2">
-            <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-              What each worker does
-            </div>
-            <span className="text-muted-foreground ml-auto text-[12.5px]">
-              {(() => {
-                const portfolio = org.data.roles.filter((r) => r.portfolio).length;
-                const perVenture = org.data.roles.length - portfolio;
-                return portfolio
-                  ? `${perVenture} roles on every venture, and ${portfolio} that belong${portfolio === 1 ? "s" : ""} to none`
-                  : `${org.data.roles.length} roles, the same on every venture`;
-              })()}
-            </span>
-          </div>
-          {/*
-            ONE CARD PER ROLE, ALWAYS OPEN. This was a native accordion with a
-            triangle nobody else on the page draws, folded shut over the one
-            paragraph a new reader needs. Ten roles fit in a grid; a card
-            carries the icon the chart uses for the same worker, the kind's
-            own sentence, and a link to the app whose runs are its work.
-          */}
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {org.data.roles.map((r) => (
-              <Link
-                key={r.role}
-                to={appPage(r.app)}
-                title={`Every ${r.title.toLowerCase()}'s runs are read on the ${r.title} app page.`}
-                className="bg-card hover:bg-card-hover flex flex-col gap-1.5 rounded-[14px] px-4 py-3.5 transition-colors"
-              >
-                <span className="flex items-center gap-2">
-                  <RoleIcon role={r.role} className="size-10" />
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">
-                    {r.title}
-                  </span>
-                  <span className="text-muted-foreground shrink-0 font-mono text-[11.5px]">
-                    {r.kind}
-                  </span>
-                </span>
-                <span className="text-muted-foreground text-[12.5px] leading-relaxed">
-                  {r.what}
-                </span>
-              </Link>
+      {roles.length > 0 && (
+        <section>
+          <SectionHeading
+            className="mb-3"
+            meta={
+              portfolio
+                ? `${roles.length - portfolio} roles on every venture, and ${portfolio} that belong${portfolio === 1 ? "s" : ""} to none`
+                : `${roles.length} roles, the same on every venture`
+            }
+          >
+            What each worker does
+          </SectionHeading>
+          {/* ONE CARD PER ROLE. The first lines are on the card and the whole
+              paragraph is behind its "i"; the rest of the card opens the app
+              whose runs are that role's work. */}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {roles.map((r) => (
+              <Panel key={r.role} as="div" className="hover:bg-card-hover relative p-4 transition-colors sm:p-4">
+                <div className="flex items-center gap-2.5">
+                  <RoleIcon role={r.role} className="size-9" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="type-card truncate">
+                      <Link
+                        to={appPage(r.app)}
+                        title={`Every ${r.title.toLowerCase()}'s runs are read on the ${r.title} app page.`}
+                        className="focus-visible:after:ring-ring outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2"
+                      >
+                        {r.title}
+                      </Link>
+                    </h3>
+                    <p className="type-meta text-muted-foreground">{r.kind}</p>
+                  </div>
+                  <InfoHint label={`What the ${r.title.toLowerCase()} does`} align="end" wide className="relative z-10 self-start">
+                    <p>{plain(r.what)}</p>
+                  </InfoHint>
+                </div>
+                <p className="type-small text-muted-foreground mt-2.5 line-clamp-2">{plain(r.what)}</p>
+              </Panel>
             ))}
           </div>
-        </>
+        </section>
       )}
-      <p className="text-muted-foreground mt-5 text-[12.5px] leading-relaxed">
-        Nobody here was created by hand. Every venture gets the same workers —
-        one per app — the moment it exists, and a venture that is deleted
-        takes them with it. Press a worker to give it a brief, change its
-        standing instructions or read what it has already done.
-      </p>
     </>
   );
 }
@@ -284,83 +284,77 @@ function Runs({
 }) {
   if (doc.error)
     return (
-      <p className="text-muted-foreground text-[14px]">
-        The queue could not be read, so there is nothing to show — not even a
-        zero, which would be a claim that nothing is running.{" "}
-        <span className="text-destructive">{doc.error}</span>
-      </p>
+      <div className="space-y-2">
+        <Problem>{doc.error}</Problem>
+        <Quiet>
+          The queue could not be read, so there is nothing to show. Not even a zero, which would be a claim that nothing
+          is running.
+        </Quiet>
+      </div>
     );
   const pending = doc.loading && !doc.data;
   return (
     <>
-      <QueueControls />
-
-      {/* A FIGURE NOBODY HAS READ YET IS A DASH, not the last one still on
-          screen and not a zero. */}
-      <Tiles items={stats.map(([v, k]) => ({ v: pending ? "—" : v, k }))} />
+      <div className="flex flex-col gap-4">
+        {/* A FIGURE NOBODY HAS READ YET IS A DASH, not the last one still on
+            screen and not a zero. */}
+        <div className="grid grid-cols-2 gap-4 max-sm:gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          {stats.map(([v, k]) => <Stat key={k} small label={k} value={pending ? "-" : v} />)}
+        </div>
+        <QueueControls />
+      </div>
 
       {/* ----------------------------------------------------- right now */}
-      <div className="text-muted-foreground mb-2 text-[12px] tracking-[0.06em] uppercase">
-        Right now
-      </div>
-      {running ? (
-        <Working run={running} />
-      ) : (
-        <p className="text-muted-foreground mb-3 text-[14px]">
-          {pending
-            ? "Reading the queue…"
-            : "Nothing is running. The tick that starts the next waiting run comes round every few seconds."}
-        </p>
-      )}
+      <section>
+        <SectionHeading
+          className="mb-3"
+          meta={queued.length > 0 ? `${queued.length} waiting` : undefined}
+        >
+          Right now
+        </SectionHeading>
+        {running ? (
+          <Working run={running} />
+        ) : (
+          <Quiet>
+            {pending
+              ? "Reading the queue…"
+              : "Nothing is running. The next waiting job starts within a few seconds."}
+          </Quiet>
+        )}
 
-      {queued.length > 0 && (
-        <div className="mt-2 mb-3 flex flex-col gap-px">
-          {queued.map((r, i) => (
-            <div
-              key={r.id}
-              className="border-line-soft flex items-center gap-2.5 border-b py-1.5 last:border-b-0"
-            >
-              <span className="text-muted-foreground w-4 shrink-0 text-[12.5px] tabular-nums">
-                {i + 1}
-              </span>
-              <span className="bg-warn size-1.5 shrink-0 rounded-full" />
-              <RunTitle run={r} />
-              <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">
-                queued {ago(r.queuedAt)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
+        {queued.length > 0 && (
+          <Panel as="div" className="mt-4 py-3 sm:py-3">
+            {queued.map((r, i) => (
+              <div key={r.id} className="type-small flex min-h-9 items-center gap-2.5">
+                <span className="text-muted-foreground w-4 shrink-0 tabular-nums">{i + 1}</span>
+                <span aria-hidden className="bg-warn size-1.5 shrink-0 rounded-full" />
+                <RunTitle run={r} />
+                <span className="type-meta text-muted-foreground ml-auto shrink-0">queued {ago(r.queuedAt)}</span>
+              </div>
+            ))}
+          </Panel>
+        )}
+      </section>
 
       {/* ------------------------------------------------------ history */}
-      <div className="mt-7 mb-2 flex items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Everything, newest first
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {runs.length === 0
-            ? ""
-            : `last ${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
-        </span>
-      </div>
-      {runs.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
-          No jobs yet. Start a job from an app to track it here.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-px">
-          {runs.map((r) => (
-            <HistoryRow key={r.id} run={r} />
-          ))}
-        </div>
-      )}
-
-      <p className="text-muted-foreground pt-5 text-[14px]">
-        Reports stay until you delete them. Interrupted jobs are marked failed
-        and can be retried from their report. AI visibility jobs can also
-        resume saved model steps.
-      </p>
+      <section>
+        {runs.length === 0 ? (
+          <>
+            <SectionHeading className="mb-1">Everything</SectionHeading>
+            <Quiet>No jobs yet. Start a job from an app to track it here.</Quiet>
+          </>
+        ) : (
+          <Panel as="div">
+            <PanelHeader
+              level="h2"
+              className="mb-1.5"
+              title="Everything, newest first"
+              meta={`last ${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
+            />
+            {runs.map((r) => <HistoryRow key={r.id} run={r} />)}
+          </Panel>
+        )}
+      </section>
     </>
   );
 }
@@ -371,41 +365,45 @@ function Working({ run }: { run: RunSummary }) {
   return (
     <Link
       to={runAddress(run)}
-      className="bg-card hover:bg-card-hover flex items-start gap-2.5 rounded-[14px] px-4.5 py-3.5 transition-colors"
+      className="surface hover:bg-card-hover focus-visible:ring-ring flex items-start gap-3 p-4 transition-colors outline-none focus-visible:ring-2 sm:p-5"
     >
-      <span className="bg-ok mt-[7px] size-1.5 shrink-0 animate-pulse rounded-full" />
+      <span aria-hidden className="bg-ok mt-[7px] size-1.5 shrink-0 animate-pulse rounded-full motion-reduce:animate-none" />
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-baseline gap-2">
-          <span className="text-[14.5px] font-medium tracking-tight">
-            {run.title}
-          </span>
-          <span className="text-muted-foreground text-[12.5px]">
-            {run.kind}
-            {run.ventureName && ` · ${run.ventureName}`}
-          </span>
-        </span>
-        <span className="text-muted-foreground mt-0.5 block text-[13px]">
-          {elapsed ? `Working for ${elapsed}` : "Working"} ·{" "}
+        <span className="type-card block">{titleOf(run)}</span>
+        <span className="type-small text-muted-foreground mt-0.5 block">
+          {elapsed ? `Working for ${elapsed}` : "Working"},{" "}
           {run.steps > 0
             ? `${run.steps} ${run.steps === 1 ? "tool call" : "tool calls"}`
-            : "no tool calls yet"}{" "}
-          · {count(run.outputChars)} characters written ·{" "}
-          {backendPhrase(run)}
+            : "no tool calls yet"}
+          , {count(run.outputChars)} characters written
+        </span>
+        <span className="type-meta text-muted-foreground mt-0.5 block">
+          {run.kind} · {backendPhrase(run)}
         </span>
       </span>
     </Link>
   );
 }
 
-/** A run's name, linked. Every kind has an address — `runPage` falls back to
- *  the kind's own outputs page — so there is no unlinked variant to draw. */
+/** A run's name, and its venture when the name does not already say it. */
+function titleOf(run: RunSummary) {
+  const title = plain(run.title, ": ");
+  return (
+    <>
+      {title}
+      {run.ventureName && !title.includes(run.ventureName) && (
+        <span className="text-muted-foreground font-normal"> · {run.ventureName}</span>
+      )}
+    </>
+  );
+}
+
+/** A run's name, linked. Every kind has an address (`runPage` falls back to
+ *  the kind's own outputs page), so there is no unlinked variant to draw. */
 function RunTitle({ run }: { run: RunSummary }) {
   return (
-    <Link to={runAddress(run)} className="min-w-0 truncate text-[13.5px] hover:underline">
-      {run.title}
-      {run.ventureName && (
-        <span className="text-muted-foreground"> · {run.ventureName}</span>
-      )}
+    <Link to={runAddress(run)} className="min-w-0 truncate underline-offset-2 hover:underline">
+      {titleOf(run)}
     </Link>
   );
 }
@@ -415,27 +413,21 @@ function HistoryRow({ run }: { run: RunSummary }) {
   return (
     <Link
       to={runAddress(run)}
-      className="hover:bg-accent -mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-1.5 transition-colors"
+      className="hover:bg-control focus-visible:ring-ring type-small -mx-2 flex min-h-9 items-center gap-3 rounded-lg px-2 py-1.5 transition-colors outline-none focus-visible:ring-2"
     >
-      <span
-        className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))}
-      />
-      <span className="min-w-0 flex-1 truncate text-[13.5px]">
-        {run.title}
-        {run.ventureName && (
-          <span className="text-muted-foreground"> · {run.ventureName}</span>
-        )}
-      </span>
-      <span className="text-muted-foreground hidden w-[92px] shrink-0 truncate text-right font-mono text-[12px] sm:block">
-        {run.kind}
-      </span>
-      <span className="text-muted-foreground hidden w-[168px] shrink-0 truncate text-right text-[12.5px] lg:block">
-        {backendPhrase(run)}
-      </span>
-      <span className="text-muted-foreground w-[132px] shrink-0 text-right text-[12.5px]">
-        {isLive(run.status)
-          ? statusWord(run.status)
-          : `${took ? `${took} · ` : ""}${ago(run.finishedAt ?? run.queuedAt)}`}
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
+      <span className="min-w-0 flex-1 truncate">{titleOf(run)}</span>
+      {/* Anything but "finished" is said in a word as well as a colour. */}
+      {run.status !== "done" && !isLive(run.status) && (
+        <span className={cn("type-meta shrink-0", run.status === "failed" ? "text-bad-ink" : "text-muted-foreground")}>
+          {statusWord(run.status)}
+        </span>
+      )}
+      <span className="type-meta text-muted-foreground hidden w-[92px] shrink-0 truncate sm:block">{run.kind}</span>
+      <span className="type-meta text-muted-foreground hidden w-[190px] shrink-0 truncate lg:block">{backendPhrase(run)}</span>
+      <span className="type-meta text-muted-foreground hidden w-[72px] shrink-0 text-right tabular-nums sm:block">{!isLive(run.status) && took}</span>
+      <span className="type-meta text-muted-foreground w-[56px] shrink-0 text-right tabular-nums max-sm:w-auto">
+        {isLive(run.status) ? statusWord(run.status) : ago(run.finishedAt ?? run.queuedAt)}
       </span>
     </Link>
   );

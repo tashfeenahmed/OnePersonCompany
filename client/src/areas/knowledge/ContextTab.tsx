@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Loader2, Pencil, Plus, Undo2 } from "lucide-react";
+import { InfoHint } from "@/components/InfoHint";
 import { Markdown } from "@/components/Markdown";
+import { PageBody, Problem, Quiet } from "@/components/ventures/PageBody";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,44 +40,37 @@ export function ContextTab({ slug }: { slug: string }) {
       });
   };
 
-  if (doc.error) return <p className="text-destructive p-4 text-[14.5px]">{doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground p-4 text-[14.5px]">Loading…</p>;
+  if (doc.error) return <PageBody><Problem>{doc.error}</Problem></PageBody>;
+  if (!doc.data) return <PageBody><Quiet>Loading…</Quiet></PageBody>;
   const { body, updatedAt, updatedBy, versions, limits } = doc.data;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-    <div className="flex max-w-3xl flex-col gap-4 p-4.5 pb-16">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground text-[13.5px]">
+    <PageBody width="text" className="gap-4">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-1 gap-y-2">
+        <span className="type-small text-muted-foreground">
           {updatedAt ? `Changed ${day(updatedAt)} by ${updatedBy}` : "Nothing written yet"}
         </span>
+        <InfoHint label="About this page">
+          <p>One page of notes about this venture: what it is, where it stands, what was decided.</p>
+          <p className="text-muted-foreground">The agents read it, and may add a line of their own.</p>
+        </InfoHint>
         {draft === null && (
           <span className="ml-auto flex items-center gap-1.5">
             {versions > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => run(knowledgeApi.undoContext(slug))}
-              >
-                <Undo2 className="size-3.5" strokeWidth={1.6} />
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(knowledgeApi.undoContext(slug))}>
+                <Undo2 className="size-3.5" strokeWidth={1.7} />
                 Undo last change
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setDraft({ body, expected: updatedAt })}
-            >
-              <Pencil className="size-3.5" strokeWidth={1.6} />
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setDraft({ body, expected: updatedAt })}>
+              <Pencil className="size-3.5" strokeWidth={1.7} />
               {body ? "Edit" : "Write"}
             </Button>
           </span>
         )}
       </div>
 
-      {failure && <p className="text-destructive text-[13.5px]">{failure}</p>}
+      {failure && <Problem>{failure}</Problem>}
 
       {draft !== null ? (
         <>
@@ -86,20 +81,17 @@ export function ContextTab({ slug }: { slug: string }) {
             maxLength={limits.maxContext}
             rows={24}
             placeholder="What it is, whose it is, where it stands, what was decided."
-            className="font-mono text-[13.5px]"
+            className="min-h-[50vh] px-4 py-3.5 font-mono text-[13.5px] leading-relaxed"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
-              size="sm"
               disabled={busy}
-              onClick={() =>
-                run(knowledgeApi.saveContext(slug, draft.body, draft.expected), () => setDraft(null))
-              }
+              onClick={() => run(knowledgeApi.saveContext(slug, draft.body, draft.expected), () => setDraft(null))}
             >
               {busy && <Loader2 className="size-3.5 animate-spin" />}
               Save
             </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft(null)}>
+            <Button variant="ghost" disabled={busy} onClick={() => setDraft(null)}>
               Cancel
             </Button>
           </div>
@@ -108,7 +100,7 @@ export function ContextTab({ slug }: { slug: string }) {
         <>
           {body && <Markdown text={body} />}
           <form
-            className="flex items-center gap-2"
+            className="mt-2 flex items-center gap-1.5"
             onSubmit={(e) => {
               e.preventDefault();
               if (line.trim()) run(knowledgeApi.addContext(slug, line.trim()), () => setLine(""));
@@ -120,16 +112,14 @@ export function ContextTab({ slug }: { slug: string }) {
               onChange={(e) => setLine(e.target.value)}
               maxLength={limits.maxLine}
               placeholder="Add a line"
-              className="h-8 text-[14px]"
             />
-            <Button size="sm" variant="secondary" type="submit" disabled={busy || !line.trim()}>
-              <Plus className="size-3.5" strokeWidth={1.6} />
+            <Button variant="outline" type="submit" disabled={busy || !line.trim()}>
+              <Plus className="size-3.5" strokeWidth={1.7} />
               Add
             </Button>
           </form>
         </>
       )}
-    </div>
-    </div>
+    </PageBody>
   );
 }
