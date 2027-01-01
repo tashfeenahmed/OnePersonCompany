@@ -46,13 +46,24 @@
     --color-ok-bg: var(--ok-bg);
     --color-warn: var(--warn);
     --color-background: var(--background);
+    /* ONE RADIUS SCALE, NAMED BY WHAT IT GOES ON: 6 label, 8 and 9 control,
+       12 row or menu, 16 card, 20 dialog. A control's corner is about 28% of
+       its height, so nothing that is not a round icon button reads as oval. */
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+    --radius-lg: calc(var(--radius) * 0.9);
+    --radius-xl: calc(var(--radius) * 1.2);
+    --radius-2xl: calc(var(--radius) * 1.6);
+    --radius-3xl: calc(var(--radius) * 2);
+    --radius-4xl: calc(var(--radius) * 2.4);
+    --color-overlay: var(--overlay);
+    --color-control: var(--control);
+    --color-control-hover: var(--control-hover);
+    --color-bad-ink: var(--bad-ink);
+    --color-bad-bg: var(--bad-bg);
+    --color-warn-ink: var(--warn-ink);
+    --color-warn-bg: var(--warn-bg);
+    --color-ok-ink: var(--ok-ink);
 }
 
 :root {
@@ -122,7 +133,7 @@
     --chart-line-4: #c2612f;
     --chart-4: #b0aea6;
     --chart-5: #d6d5cf;
-    --radius: 0.875rem;
+    --radius: 0.625rem;
     --sidebar: #f2f2f0;
     --sidebar-foreground: #100f0e;
     --sidebar-primary: #100f0e;
@@ -178,6 +189,73 @@
     --sidebar-accent-foreground: #f4f2ed;
     --sidebar-border: #33322e;
     --sidebar-ring: #f4f2ed;
+}
+
+/* ------------------------------------------------------------------------
+   THE DESIGN SYSTEM'S DERIVED TOKENS.
+
+   None of these is a palette token and none needs a dark twin: each is mixed
+   from the palette's own ink and surfaces, so all eight palettes get it in
+   both modes without a line in lib/palettes.ts.
+
+   CONTROL is a veil of ink rather than a colour, so the same button sits
+   correctly on the page, on a card and on the sidebar. The -ink colours are
+   the state hues pulled towards the text colour until they can be read as
+   small text on their own tint (4.5:1, measured).
+   ------------------------------------------------------------------------ */
+:root {
+    --control: color-mix(in oklab, var(--foreground) 7%, transparent);
+    --control-hover: color-mix(in oklab, var(--foreground) 12%, transparent);
+    --bad-ink: color-mix(in oklab, var(--destructive), var(--foreground) 22%);
+    --bad-bg: color-mix(in oklab, var(--destructive) 13%, transparent);
+    --warn-ink: color-mix(in oklab, var(--warn), var(--foreground) 12%);
+    --warn-bg: color-mix(in oklab, var(--warn) 14%, transparent);
+    --ok-ink: color-mix(in oklab, var(--ok), var(--foreground) 10%);
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* Menus, popovers and dialogs. In the dark they are lifted by light, since
+       a shadow cannot be seen on black. */
+    --overlay: var(--popover);
+}
+.dark {
+    --overlay: color-mix(in oklab, var(--popover), var(--foreground) 7%);
+}
+
+/* THE TYPE SCALE. Seven roles and no others; each carries its own size, line
+   and weight so a page never has to pick three numbers. They are utilities
+   rather than --text-* theme keys because `cn` reads an unknown text-* as a
+   colour and would drop it beside text-muted-foreground. */
+@utility type-page {
+  font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.022em;
+}
+@utility type-section {
+  font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.012em;
+}
+@utility type-card {
+  font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: -0.006em;
+}
+@utility type-body {
+  font-size: 14px; line-height: 21px;
+}
+@utility type-small {
+  font-size: 13px; line-height: 19px;
+}
+@utility type-meta {
+  font-size: 12px; line-height: 17px;
+}
+@utility type-figure {
+  font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.035em; font-variant-numeric: tabular-nums;
+}
+@utility type-figure-sm {
+  font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums;
+}
+/* THE ONE CONTAINER. A tint, no border, no second container inside it. */
+@utility surface {
+  background-color: var(--card); color: var(--card-foreground); border-radius: var(--radius-2xl);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }
 
 @layer base {
@@ -334,6 +412,18 @@
   .sidebar-content-enter { animation: none; }
 }
 
+/* What scrolls under the account row fades out instead of meeting a line. */
+.sidebar-foot::before {
+  content: ""; position: absolute; inset: -20px 0 100%; height: 20px; pointer-events: none;
+  background: linear-gradient(to top, var(--sidebar), transparent);
+}
+/* A row's actions take no room until they are wanted, so the name gets the
+   whole width and a count sits flush at the end. */
+.sidebar-row { position: relative; }
+@media (hover: hover) {
+  .sidebar-row .sidebar-row-action:not([data-state="open"]) { width: 0; margin: 0; overflow: hidden; }
+  .sidebar-row:hover .sidebar-row-action, .sidebar-row:focus-within .sidebar-row-action { width: 24px; }
+}
 .sidebar-row-action { opacity: 0; }
 .sidebar-row:hover .sidebar-row-action,
 .sidebar-row:focus-within .sidebar-row-action,

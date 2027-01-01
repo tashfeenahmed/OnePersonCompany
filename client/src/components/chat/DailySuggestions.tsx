@@ -1,11 +1,12 @@
 import { useEffect } from "react";
-import { Activity, Bot, ClipboardList, Lightbulb, NotebookPen, Sparkles, TriangleAlert } from "lucide-react";
+import { Activity, Bot, ClipboardList, Lightbulb, LayoutGrid, NotebookPen, TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/hooks/useApi";
 import { call } from "@/lib/api";
+import { plain } from "@/lib/plain";
 import type { HomeSuggestion, HomeSuggestions } from "../../../../shared/homeSuggestions";
 
-const icons = { alert: TriangleAlert, board: ClipboardList, report: Bot, activity: Activity, venture: Lightbulb, journal: NotebookPen, workspace: Sparkles };
+const icons = { alert: TriangleAlert, board: ClipboardList, report: Bot, activity: Activity, venture: Lightbulb, journal: NotebookPen, workspace: LayoutGrid };
 
 export function DailySuggestions({ ventureId, onChoose }: { ventureId: string | null; onChoose: (suggestion: HomeSuggestion) => void }) {
   const suggestions = useApi(() => {
@@ -35,19 +36,17 @@ export function DailySuggestions({ ventureId, onChoose }: { ventureId: string | 
   </p>;
 
   return <div className="grid gap-2 sm:grid-cols-2" aria-label="Daily suggestions" aria-busy={!suggestions.data}>
-    {!suggestions.data ? Array.from({ length: 6 }, (_, i) => <div key={i} className="bg-card h-32 animate-pulse rounded-[14px] motion-reduce:animate-none" aria-hidden="true" />) : suggestions.data.suggestions.map(s => {
-      const Icon = icons[s.kind];
-      return <div key={s.id} className="bg-card hover:bg-card-hover min-w-0 rounded-[14px] transition-colors">
-        <button type="button" onClick={() => onChoose(s)} className="focus-visible:ring-ring flex w-full items-start gap-2.5 rounded-[14px] px-4 py-3 text-left focus-visible:ring-2 focus-visible:outline-none" aria-label={s.title}>
-          <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="line-clamp-2 text-[14px] font-medium tracking-tight" title={s.title}>{s.title}</span>
-            <span className="text-muted-foreground mt-1 line-clamp-2 text-[12.5px]" title={s.reason}>{s.reason}</span>
-          </span>
-        </button>
-        <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 px-4 pb-3 pl-[42px] text-[11px]">
-          <Link to={s.source.href} className="hover:text-foreground shrink-0 underline-offset-2 hover:underline">{s.source.label}</Link>
-          {s.ventureName && <><span aria-hidden="true">·</span><span className="truncate" title={s.ventureName}>{s.ventureName}</span></>}
+    {!suggestions.data ? Array.from({ length: 6 }, (_, i) => <div key={i} className="surface h-[76px] animate-pulse motion-reduce:animate-none" aria-hidden="true" />) : suggestions.data.suggestions.map(s => {
+      const Icon = icons[s.kind], title = plain(s.title), reason = plain(s.reason);
+      return <div key={s.id} className="surface hover:bg-card-hover relative flex min-w-0 items-start gap-3 px-4 py-3 transition-colors">
+        <Icon className="text-muted-foreground mt-0.5 size-4 shrink-0" strokeWidth={1.7} aria-hidden="true" />
+        <div className="min-w-0">
+          {/* The whole tile is the button; the source stays a link of its own. */}
+          <button type="button" onClick={() => onChoose(s)} title={title} className="type-card focus-visible:after:ring-ring block text-left outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2"><span className="line-clamp-2">{title}</span></button>
+          <p className="type-meta text-muted-foreground mt-1 line-clamp-2" title={reason}>
+            <Link to={s.source.href} className="hover:text-foreground relative z-10 underline-offset-2 hover:underline">{s.source.label}</Link>
+            {s.ventureName && <> · {s.ventureName}</>}{reason && <> · {reason}</>}
+          </p>
         </div>
       </div>;
     })}

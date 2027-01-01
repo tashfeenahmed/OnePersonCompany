@@ -49,13 +49,13 @@ export function PageShell({
         {embedded ? (
           action && <div className="mt-3 mb-4 flex justify-end">{action}</div>
         ) : (
-          <div className="mt-3 mb-8 flex items-end gap-4">
+          <div className="mt-1 mb-7 flex items-end gap-4">
             <div>
-              <h1 className="mb-1.5 text-[27px] font-normal tracking-[-0.025em]">
+              <h1 className="type-page mb-1">
                 {title}
               </h1>
               {sub && (
-                <p className="text-muted-foreground text-[14.5px]">{sub}</p>
+                <p className="type-body text-muted-foreground">{sub}</p>
               )}
             </div>
             {action && <div className="ml-auto shrink-0">{action}</div>}

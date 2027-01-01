@@ -1,10 +1,10 @@
 import { useReorderMotion } from "@/hooks/useReorderMotion";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { AnimatedDetails } from "@/components/interactions/AnimatedDetails";
+import { Disclosure } from "@/components/Disclosure";
 import { cycleWidgetWidth } from "@/lib/widgetLayout";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Copy, Plus, Search, Trash2, Ellipsis, RefreshCw } from "lucide-react";
+import { Copy, Pencil, Plus, Search, Trash2, Ellipsis, RefreshCw } from "lucide-react";
 import { moveTo, slotFor, type Rect } from "@/lib/dragOrder";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BrandTile } from "@/components/BrandTile";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
 import { WidgetCard } from "@/components/WidgetCard";
 import { DashboardAlertList } from "@/components/DashboardAlertList";
 import { useDashboardAlerts } from "@/hooks/useDashboardAlerts";
@@ -61,6 +63,7 @@ export function BoardView({
   homePath,
   ventureId,
   scopeNote,
+  pageControls,
 }: {
   board: Dashboard;
   /** Where this board's siblings live: "/dashboards" or
@@ -73,6 +76,9 @@ export function BoardView({
   /** One clause under the title saying what the numbers were narrowed to —
    *  "scoped to example.com", or why they were not. */
   scopeNote?: string;
+  /** Given when this board IS the page rather than part of one: the board then
+   *  draws the page header, with these controls in it. */
+  pageControls?: ReactNode;
 }) {
   const { state, renameDashboard, deleteDashboard, copyDashboard, setWidgets } =
     useStore();
@@ -112,7 +118,6 @@ export function BoardView({
   // returns you to a half-armed delete.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const serverDashboard = board.widgets.some(w => WIDGETS[w.type]?.presentation?.startsWith("server-"));
   const copyTargets = [
     { id: null as string | null, name: "Global dashboards" },
@@ -262,7 +267,7 @@ export function BoardView({
   const detailWidgets = board.widgets.filter(w => w.detail);
   const renderWidget = (w: PlacedWidget) => (
     <Fragment key={w.id}>
-    {board.id === "d-overview" && !editing && WIDGETS[w.type]?.section && <div className="col-span-12 mt-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-widest text-muted-foreground"><span>{WIDGETS[w.type]?.section}</span><span className="h-px flex-1 bg-border"/></div>}
+    {board.id === "d-overview" && !editing && WIDGETS[w.type]?.section && <h2 className="type-section col-span-12 mt-7 -mb-1">{WIDGETS[w.type]?.section}</h2>}
     <WidgetCard
       key={w.id}
       placed={w}
@@ -306,70 +311,48 @@ export function BoardView({
     </Fragment>
   );
 
+  /* What the board is made of and how old it is. True, and worth one press
+     rather than a line under every title. */
+  const about = <>
+    {board.id === "d-overview" && <p>Everything, briefly.</p>}
+    <p>
+      {serverDashboard
+        ? live.boxes ? `${live.boxes.boxes.length} servers` : "Reading the fleet"
+        : `${board.widgets.length} ${board.widgets.length === 1 ? "widget" : "widgets"} from ${sources} ${sources === 1 ? "service" : "services"}${liveHere > 0 ? `, ${liveHere} live` : ""}`}.
+    </p>
+    <p className="text-muted-foreground">Drawn over {windowWords(live.window)}{freshness ? `${freshness}` : ""}.{scopeNote ? ` ${scopeNote}.` : ""}</p>
+  </>;
+  const controls = <>
+    {freshness && <span className="type-meta text-muted-foreground mr-1 hidden xl:inline">{freshness.replace(/^, (oldest )?collected/, "Collected")}</span>}
+    <span role="status" className="sr-only">{live.loading ? live.pendingWindow ? `Updating to ${windowWords(live.pendingWindow)}. Still showing ${windowWords(live.window)}.` : "Refreshing readings" : "Readings updated"}</span>
+    {pageControls}
+    <Button variant="ghost" size="icon-sm" aria-label="Refresh" title={live.pendingWindow ? `Updating to ${windowWords(live.pendingWindow)}; showing ${windowWords(live.window)}` : "Refresh"} onClick={()=>{live.reload();dashboardAlerts.refresh();}} disabled={live.loading}><RefreshCw className={cn("size-4", live.loading && "animate-spin motion-reduce:animate-none")} strokeWidth={1.7}/></Button>
+    <Button size="sm" variant={editing ? "default" : "outline"} onClick={() => { setEditing((e) => !e); setConfirmingDelete(false); }}>{editing ? "Done" : "Edit"}</Button>
+    <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Dashboard actions"><Ellipsis className="size-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuItem onSelect={()=>setRenaming(true)}><Pencil className="size-4" strokeWidth={1.6}/>Rename</DropdownMenuItem>
+      <DropdownMenuItem onSelect={()=>{setEditing(true);setCopyOpen(true);}}><Copy className="size-4" strokeWidth={1.6}/>Copy to</DropdownMenuItem>
+      <DropdownMenuItem asChild><Link to={ventureId ? `${basePath}/new` : "/dashboards/new"}><Plus className="size-4" strokeWidth={1.6}/>New dashboard</Link></DropdownMenuItem>
+    </DropdownMenuContent></DropdownMenu>
+  </>;
+
   return (
     <>
+      {pageControls !== undefined && <PageHeader title={board.name} info={about} actions={controls} />}
       <span role="status" className="sr-only">{moveNote}</span>
       <div className="flex min-h-0 flex-1">
-        <div ref={scrollRef} onScroll={e => scrollPositions.set(scrollKey, e.currentTarget.scrollTop)} data-dashboard-scroll className={cn("dashboard-enter min-w-0 flex-1 overflow-y-auto px-4 sm:px-8 pt-2", board.id === "d-overview" && "overview-dashboard", serverDashboard && "server-dashboard", editing ? "pb-[48vh] md:pb-20" : "pb-20")}>
-          <div className="mx-auto w-full max-w-[1440px]">
-            <div className="mt-2 mb-5 flex flex-wrap items-end gap-3">
-              <div>
-                {board.id === "d-overview" && <p className="text-muted-foreground mb-0.5 text-xs">Everything, briefly</p>}
-                {serverDashboard && <p className="text-muted-foreground mb-0.5 text-xs">Infrastructure</p>}
-                <h1 className="mb-1 text-[22px] font-semibold tracking-tight">
-                  {board.name}
-                </h1>
-                <p className={cn("text-muted-foreground text-xs", board.id === "d-overview" && "sr-only")}>
-                  {serverDashboard
-                    ? live.boxes ? `${live.boxes.boxes.length} servers` : "Reading fleet…"
-                    : `${board.widgets.length} ${board.widgets.length === 1 ? "widget" : "widgets"} from ${sources} ${sources === 1 ? "service" : "services"}`}
-                  {serverDashboard && freshness && <>{freshness.replace(/^, /, " · ")}</>}
-                  {!serverDashboard && liveHere > 0 && (
-                    <>
-                      {" · "}
-                      <span className="text-ok">{liveHere} live</span>
-                      {freshness ?? ""}
-                    </>
-                  )}
-                  {/* The span every windowed card below is drawn over, from
-                      the picker in the strip above. Said here as well because
-                      a board is read from its title down, and "last 7 days"
-                      is the first thing that changes what the figures mean. */}
-                  {" · "}
-                  {windowWords(live.window)}
-                  {/* What this board's numbers are about. On a venture board it
-                      is the most important sentence on the page: every figure
-                      below either belongs to that host or wears a "portfolio"
-                      tag saying it could not be narrowed. */}
-                  {scopeNote && (
-                    <>
-                      {" · "}
-                      {scopeNote}
-                    </>
-                  )}
-                </p>
-              </div>
-              <div className="ml-auto flex items-center gap-1.5">
-                {board.id === "d-overview" && freshness && <span className="mr-3 hidden text-[11px] text-muted-foreground lg:inline">{freshness.replace(/^, /, "")}</span>}
-                <span role="status" className="sr-only">{live.loading ? live.pendingWindow ? `Updating to ${windowWords(live.pendingWindow)}. Still showing ${windowWords(live.window)}.` : "Refreshing readings" : "Readings updated"}</span>
-                <Button variant="ghost" className="min-w-[94px]" title={live.pendingWindow ? `Updating to ${windowWords(live.pendingWindow)}; showing ${windowWords(live.window)}` : undefined} onClick={()=>{live.reload();dashboardAlerts.refresh();}} disabled={live.loading}><RefreshCw className={cn("size-3.5",live.loading && "motion-safe:animate-spin")}/>{live.loading ? "Updating" : "Refresh"}</Button>
-                <Button
-                  variant={editing ? "default" : "outline"}
-                  onClick={() => {
-                    setEditing((e) => !e);
-                    setConfirmingDelete(false);
-                  }}
-                >
-                  {editing ? "Done" : "Edit"}
-                </Button>
-                <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Dashboard actions"><Ellipsis className="size-4"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={()=>setRenaming(true)}>Rename dashboard</DropdownMenuItem><DropdownMenuItem onSelect={()=>setCopyOpen(true)}>Copy dashboard</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
-              </div>
-            </div>
+        <div ref={scrollRef} onScroll={e => scrollPositions.set(scrollKey, e.currentTarget.scrollTop)} data-dashboard-scroll className={cn("dashboard-enter min-w-0 flex-1 overflow-y-auto px-4 pt-1.5 md:px-7", board.id === "d-overview" && "overview-dashboard", serverDashboard && "server-dashboard", editing ? "pb-[48vh] md:pb-20" : "pb-20")}>
+          <div className="w-full max-w-[1440px]">
+            {pageControls === undefined && <div className="mt-1 mb-5 flex flex-wrap items-center gap-x-2 gap-y-2">
+              <h2 className="type-section min-w-0 truncate">{board.name}</h2>
+              <InfoHint label={`About ${board.name}`} className="-ml-1">{about}</InfoHint>
+              {scopeNote && <span className="type-small text-muted-foreground">{scopeNote}</span>}
+              <div className="ml-auto flex items-center gap-1.5">{controls}</div>
+            </div>}
 
             <DashboardAlertList boardId={board.id}/>
             <div ref={gridRef} className="grid grid-cols-12 gap-4" aria-busy={live.loading}>
               {!board.widgets.length && (
-                <div className="text-muted-foreground col-span-full rounded-[14px] border border-dashed px-5 py-11 text-center">
+                <div className="text-muted-foreground col-span-full surface type-body px-5 py-11 text-center">
                   {editing
                     ? "Pick metrics from the panel on the right to build this dashboard."
                     : "Empty dashboard. Hit Edit to add widgets."}
@@ -378,19 +361,15 @@ export function BoardView({
 
               {(editing ? board.widgets : board.widgets.filter(w => !w.detail)).map(renderWidget)}
               {!editing && detailWidgets.length > 0 && (
-                <AnimatedDetails className="col-span-12 mt-2 rounded-2xl border px-4 py-3" onToggle={e => setDetailsOpen(e.currentTarget.open)}>
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {serverDashboard ? "Uptime, hosting & detailed widgets" : "Detailed widgets"}
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">{detailWidgets.length} widgets</span>
-                  </summary>
-                  {detailsOpen && <div className="mt-4 grid grid-cols-12 gap-4">{detailWidgets.map(renderWidget)}</div>}
-                </AnimatedDetails>
+                <Disclosure className="col-span-12 mt-3" lazy bodyClassName="pt-4" summary={<>{serverDashboard ? "Uptime, hosting and detailed widgets" : "Detailed widgets"} · {detailWidgets.length}</>}>
+                  <div className="grid grid-cols-12 gap-4">{detailWidgets.map(renderWidget)}</div>
+                </Disclosure>
               )}
 
               {editing && (
                 <button
                   onClick={() => setEditing(true)}
-                  className="text-muted-foreground hover:border-line-strong hover:text-foreground col-span-12 xl:col-span-4 flex min-h-[116px] flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed text-[13.5px]"
+                  className="text-muted-foreground bg-control hover:bg-control-hover hover:text-foreground type-small col-span-12 flex min-h-[116px] flex-col items-center justify-center gap-2 rounded-2xl xl:col-span-4"
                 >
                   <Plus className="size-4" strokeWidth={1.6} />
                   Add widget
@@ -403,10 +382,10 @@ export function BoardView({
         {ghost && (
           <div
             aria-hidden
-            className="bg-card text-foreground pointer-events-none fixed z-50 rounded-[11px] px-3 py-2 text-[13px] shadow-md"
+            className="bg-card text-foreground pointer-events-none fixed z-50 type-small rounded-xl px-3 py-2 shadow-lg"
             style={{ left: ghost.x + 12, top: ghost.y + 12 }}
           >
-            <span className="block text-[10px] text-muted-foreground">Release to place · Esc to cancel</span>{ghost.label}
+            <span className="type-meta block text-muted-foreground">Release to place · Esc to cancel</span>{ghost.label}
           </div>
         )}
         {/*
@@ -431,12 +410,12 @@ export function BoardView({
           className={cn(
             "bg-sidebar fixed inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden transition-all duration-200 motion-reduce:transition-none ease-out md:static md:max-h-none md:shrink-0",
             editing
-              ? "max-h-[42vh] translate-y-0 border-t md:w-[300px] md:translate-x-0 md:border-t-0 md:border-l"
+              ? "max-h-[42vh] translate-y-0 md:w-[300px] md:translate-x-0"
               : "max-h-0 translate-y-full md:w-0 md:translate-x-full",
           )}
         >
-            <div className="border-line-soft border-b px-4 pt-3.5 pb-2.5">
-              <div className="text-[14px] font-medium">Add a widget</div>
+            <div className="px-4 pt-4 pb-2.5">
+              <div className="type-card">Add a widget</div>
               <p className="text-muted-foreground mt-0.5 text-[12.5px]">
                 Every metric your connected plugins report. Click to place, drag
                 on the canvas to reorder.
@@ -522,14 +501,14 @@ export function BoardView({
                                   ])
                             }
                             className={cn(
-                              "hover:bg-accent flex w-full items-center gap-2 rounded-[9px] px-2 py-1.5 text-left text-[13.5px]",
+                              "hover:bg-control flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13.5px]",
                               added && !per && "text-muted-foreground",
                               !src.connected && "pointer-events-none opacity-45",
                             )}
                           >
                             <span className="truncate">{widgetName(def, live.window)}</span>
                             {per && kind && (
-                              <span className="text-muted-foreground shrink-0 rounded-[7px] border px-1 py-px text-[10.5px] leading-[1.35]">
+                              <span className="text-muted-foreground shrink-0 bg-control rounded-[5px] px-1.5 text-[11.5px] leading-[18px]">
                                 {PARAM_BADGE[kind]}
                               </span>
                             )}
@@ -547,7 +526,7 @@ export function BoardView({
                             </span>
                           </button>
                           {per && kind && pickFor === key && (
-                            <div className="border-line-soft mb-1.5 ml-3 flex flex-col gap-px border-l pl-2">
+                            <div className="mb-1.5 ml-3 flex flex-col pl-2">
                               {choices.map((choice) => {
                                 const has = addedFor.has(choice.id);
                                 return (
@@ -560,7 +539,7 @@ export function BoardView({
                                       ])
                                     }
                                     className={cn(
-                                      "hover:bg-accent flex w-full items-center gap-2 rounded-[9px] px-2 py-1 text-left text-[13px]",
+                                      "hover:bg-control flex w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[13px]",
                                       has && "text-muted-foreground",
                                     )}
                                   >
@@ -581,7 +560,7 @@ export function BoardView({
                                 <p className="text-muted-foreground px-2 py-1 text-[12px]">
                                   {kind === "venture"
                                     ? "No ventures yet."
-                                    : "No boxes yet — connect the fleet plugin and add one as user@host."}
+                                    : "No boxes yet. Connect the fleet plugin and add one as user@host."}
                                 </p>
                               )}
                             </div>
@@ -616,7 +595,7 @@ export function BoardView({
               hundred pixels to scroll in. One row until it is asked for, then
               a list that scrolls inside its own height.
             */}
-            <div className="border-line-soft border-t px-4 py-2.5">
+            <div className="px-4 pt-2.5">
               <button
                 type="button"
                 onClick={() => setCopyOpen((v) => !v)}
@@ -641,7 +620,7 @@ export function BoardView({
                             state: { editing: true },
                           });
                       }}
-                      className="hover:bg-accent flex w-full items-center gap-2 rounded-[9px] px-2 py-1.5 text-left text-[13.5px]"
+                      className="hover:bg-control flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13.5px]"
                     >
                       {target.name}
                     </button>
@@ -664,14 +643,14 @@ export function BoardView({
               It asks first. Everything else in edit mode is undoable by hand —
               a removed widget goes back with one click — and this is not.
             */}
-            <div className="border-line-soft border-t px-4 py-3">
+            <div className="px-4 py-3">
               {confirmingDelete ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-[12.5px] leading-snug">
                     Delete <span className="font-medium">{board.name}</span> and
                     its {board.widgets.length}{" "}
                     {board.widgets.length === 1 ? "widget" : "widgets"}? The
-                    widgets themselves are a catalog — only this arrangement of
+                    widgets themselves stay in the catalog. Only this arrangement of
                     them goes.
                   </p>
                   <div className="flex gap-1.5">
@@ -751,7 +730,7 @@ export function NoBoard({
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6">
       <div className="max-w-[380px] text-center">
-        <h1 className="text-[20px] font-normal tracking-[-0.02em]">{title}</h1>
+        <h1 className="type-page">{title}</h1>
         <p className="text-muted-foreground mt-1.5 text-[14px] leading-relaxed">
           {body}
         </p>
@@ -771,7 +750,7 @@ export function NoBoard({
               <Link
                 key={d.id}
                 to={`${basePath}/${d.slug}`}
-                className="hover:bg-accent rounded-lg border px-2.5 py-1.5 text-[13.5px]"
+                className="hover:bg-control rounded-lg border px-2.5 py-1.5 text-[13.5px]"
               >
                 {d.name}
               </Link>
@@ -849,7 +828,7 @@ function RenameForm({
         {/* The address is shown but not edited: it was fixed when the board
             was made, and it stays put so a bookmark survives a rename. */}
         <p className="text-muted-foreground text-[12.5px]">
-          Lives at <span className="tabular-nums">{path}</span> — renaming does
+          Lives at <span className="tabular-nums">{path}</span>. Renaming does
           not move it.
         </p>
       </div>

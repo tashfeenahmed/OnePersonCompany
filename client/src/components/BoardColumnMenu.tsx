@@ -53,7 +53,7 @@ export function BoardColumnMenu({ column, ventures, onLimit, onRemove, onMoveLef
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button ref={trigger} variant="ghost" size="icon-sm" className="text-muted-foreground shrink-0" aria-label={`Column options: ${column.title}`}>
+        <Button ref={trigger} variant="ghost" size="icon-sm" className="text-muted-foreground -mr-1 shrink-0" aria-label={`Column options: ${column.title}`}>
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenuTrigger>
@@ -87,6 +87,6 @@ export function BoardColumnMenu({ column, ventures, onLimit, onRemove, onMoveLef
         <DialogFooter><Button variant="outline" onClick={() => setManualCopy(null)}>Close</Button><Button onClick={() => { promptInput.current?.focus(); promptInput.current?.select(); }}>Select prompt</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    {copied && <div role="status" className="fixed right-4 bottom-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg"><Check className="size-4 shrink-0" />{copied}</div>}
+    {copied && <div role="status" className="fixed right-4 bottom-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl bg-overlay px-4 py-3 text-sm text-popover-foreground shadow-lg"><Check className="size-4 shrink-0" />{copied}</div>}
   </>;
 }

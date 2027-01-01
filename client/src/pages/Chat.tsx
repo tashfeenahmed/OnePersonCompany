@@ -170,7 +170,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Cpu,
   FolderClosed,
   LayoutDashboard,
   Plug,
@@ -185,9 +184,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PageHeader } from "@/components/PageHeader";
+import { InfoHint } from "@/components/InfoHint";
+import { Button } from "@/components/ui/button";
 import { CommandBar } from "@/components/chat/CommandBar";
 import { ReportCard } from "@/components/chat/ReportCard";
 import { DailySuggestions } from "@/components/chat/DailySuggestions";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { VentureMark } from "@/components/VentureChrome";
@@ -205,6 +208,10 @@ import {
   type ChatRunState,
   type ChatToolCall,
 } from "@/lib/api";
+
+/** The two menus in the composer: the venture, and who answers. */
+const CHOICE =
+  "type-small text-muted-foreground hover:bg-control hover:text-foreground data-[state=open]:bg-control focus-visible:ring-ring flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 outline-none focus-visible:ring-2";
 
 const BACKEND_NAMES: Record<ChatBackendId, string> = {
   hermes: "Hermes",
@@ -356,14 +363,14 @@ function Working({ calls, reasoning }: { calls: ChatToolCall[]; reasoning: strin
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         className={cn(
-          "text-muted-foreground -mx-1.5 flex w-[calc(100%+0.75rem)] items-baseline gap-1.5 rounded-[9px] px-1.5 py-0.5 text-left text-[14.5px] leading-[1.6] transition-colors",
+          "type-small text-muted-foreground -mx-1.5 flex w-fit max-w-[calc(100%+0.75rem)] items-baseline gap-1.5 rounded-lg px-1.5 py-1 text-left transition-colors",
           running
             ? "focus-visible:ring-ring focus-visible:ring-1"
-            : "hover:bg-accent hover:text-foreground focus-visible:bg-accent",
+            : "hover:bg-control hover:text-foreground focus-visible:bg-control",
         )}
       >
         <ChevronRight
-          className={cn("size-3 shrink-0 self-center transition-transform", open && "rotate-90")}
+          className={cn("size-3.5 shrink-0 self-center transition-transform", open && "rotate-90")}
           strokeWidth={1.8}
         />
         <ToolActivityText running={running !== null}>
@@ -378,7 +385,7 @@ function Working({ calls, reasoning }: { calls: ChatToolCall[]; reasoning: strin
         </ToolActivityText>
       </button>
       {open && (
-        <div className="border-line-soft mt-0.5 ml-1.5 border-l pl-2.5">
+        <div className="mt-0.5 mb-2 pl-5">
           {reasoning && <Thinking text={reasoning} done={!running} />}
           {calls.map((c) => (
             <ToolCallLine key={c.toolCallId} call={c} />
@@ -410,17 +417,17 @@ function Thinking({ text, done }: { text: string; done: boolean }) {
     <div className="mb-2">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="text-muted-foreground hover:bg-accent hover:text-foreground -mx-1.5 flex items-center gap-1.5 rounded-[9px] px-1.5 py-1 text-[13px] transition-colors"
+        className="text-muted-foreground hover:bg-control hover:text-foreground type-small -mx-1.5 flex items-center gap-1.5 rounded-lg px-1.5 py-1 transition-colors"
       >
         <ChevronRight
-          className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")}
+          className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
           strokeWidth={1.8}
         />
         <Brain className="size-3.5 shrink-0" strokeWidth={1.6} />
         {done ? "Thought about it" : "Thinking…"}
       </button>
       {open && (
-        <p className="text-muted-foreground border-line-soft mt-1 ml-4 border-l pl-3 text-[13px] leading-[1.55] whitespace-pre-wrap">
+        <p className="type-small text-muted-foreground mt-1 pl-5 whitespace-pre-wrap">
           {text.trim()}
         </p>
       )}
@@ -1719,18 +1726,18 @@ export function Chat() {
 
   const picker = (
     <DropdownMenu>
-      <DropdownMenuTrigger className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]">
+      <DropdownMenuTrigger aria-label={`Venture: ${target?.name ?? "none"}`} className={CHOICE}>
         {target ? (
           <VentureMark venture={target} size={14} />
         ) : (
           <FolderClosed className="size-3.5" strokeWidth={1.6} />
         )}
-        {target?.name ?? "No venture"}
-        <ChevronDown className="size-[13px]" strokeWidth={1.6} />
+        <span className="truncate">{target?.name ?? "No venture"}</span>
+        <ChevronDown className="size-3.5 shrink-0" strokeWidth={1.7} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuItem onSelect={() => setTargetId(null)}>
-          <span className="border-border size-[7px] shrink-0 rounded-[3px] border" />
+          <FolderClosed className="size-3.5" strokeWidth={1.7} />
           No venture
         </DropdownMenuItem>
         {state.ventures.map((v) => (
@@ -1771,13 +1778,13 @@ export function Chat() {
   */
   const selector = (
     <DropdownMenu>
-      <DropdownMenuTrigger className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]">
-        <Bot className="size-3.5" strokeWidth={1.6} />
-        {live ? BACKEND_NAMES[live] : "No agent"}
-        <ChevronDown className="size-[13px]" strokeWidth={1.6} />
+      <DropdownMenuTrigger aria-label={`Agent: ${live ? BACKEND_NAMES[live] : "none"}`} className={CHOICE}>
+        <Bot className="size-4 shrink-0" strokeWidth={1.6} />
+        <span className="truncate">{live ? BACKEND_NAMES[live] : "No agent"}</span>
+        <ChevronDown className="size-3.5 shrink-0" strokeWidth={1.7} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuLabel className="text-muted-foreground text-[12.5px] font-normal">
+        <DropdownMenuLabel className="type-meta text-muted-foreground font-normal">
           One agent answers. Connected is not the same as live.
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -1792,7 +1799,7 @@ export function Chat() {
               strokeWidth={2}
             />
             <span className="flex-1">{BACKEND_NAMES[b.id]}</span>
-            <span className="text-muted-foreground text-[12.5px]">
+            <span className="type-meta text-muted-foreground">
               {/* MANAGED or REMOTE beside each, because the two are not the
                   same thing to be talking to: one is a process this app
                   installed and supervises, the other is somebody else's box. */}
@@ -1823,6 +1830,7 @@ export function Chat() {
   );
 
   const hasChat = messages.length > 0 || busyHere;
+  const title = state.sessions.find((s) => s.id === sessionId)?.title;
 
   /*
     NOTHING LIVES AT THIS ADDRESS, SAID PLAINLY.
@@ -1845,21 +1853,18 @@ export function Chat() {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
         <div className="max-w-[380px] text-center">
-          <h1 className="text-[20px] font-normal tracking-[-0.02em]">
+          <h1 className="type-section">
             No session at this address
           </h1>
-          <p className="text-muted-foreground mt-1.5 text-[14px] leading-relaxed">
+          <p className="type-body text-muted-foreground mt-1.5">
             Nothing here is called “{sessionId}”. It may have been deleted, or
             the link may be from another browser. Every conversation you do have
             is in the rail.
           </p>
           <div className="mt-4 flex justify-center">
-            <Link
-              to="/"
-              className="hover:bg-accent rounded-lg border px-2.5 py-1.5 text-[13.5px]"
-            >
-              Start a new chat
-            </Link>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/">Start a new chat</Link>
+            </Button>
           </div>
         </div>
       </div>
@@ -1867,105 +1872,40 @@ export function Chat() {
 
   return (
     <>
-      <header className="flex h-12 shrink-0 items-center gap-2 px-4.5">
-        {picker}
-        <div className="ml-auto flex items-center gap-0.5">
-          {selector}
-          <Link
-            to="/dashboards"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-2"
-          >
-            <LayoutDashboard className="size-3.5" strokeWidth={1.6} />
-          </Link>
-          <Link
-            to="/integrations"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-2"
-          >
-            <Plug className="size-3.5" strokeWidth={1.6} />
-          </Link>
-        </div>
-      </header>
+      <PageHeader
+        oneLine
+        title={hasChat && title ? <span className="type-card">{plain(title, ": ")}</span> : undefined}
+        actions={
+          <>
+            <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
+              <Link to="/dashboards" aria-label="Dashboards" title="Dashboards">
+                <LayoutDashboard className="size-4" strokeWidth={1.7} />
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground">
+              <Link to="/integrations" aria-label="Integrations" title="Integrations">
+                <Plug className="size-4" strokeWidth={1.7} />
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
+      {/* With nothing said yet the greeting, the suggestions and the composer
+          are one group in the middle of the page; with a conversation the
+          transcript takes the room. The composer is the same element in both,
+          so it keeps what is being typed and where the caret is. */}
+      <div className={cn("flex min-h-0 flex-1 flex-col", !hasChat && "justify-center pb-[6vh]")}>
       <section
         ref={scroller}
         className={cn(
-          "flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-6",
-          hasChat ? "items-center" : "items-center justify-center",
+          "flex min-h-0 flex-col items-center overflow-y-auto px-4 pt-3 md:px-7",
+          hasChat ? "flex-1" : "pb-6",
         )}
       >
         <div className="w-full max-w-[760px]">
-          {/*
-            NO AGENT IS LIVE — SAID PLAINLY, WITH SOMEWHERE TO GO.
-
-            The alternative every chat UI reaches for is to accept the message
-            and fail afterwards, which teaches the owner that the composer
-            sometimes works. `why` is the server's own sentence and distinguishes
-            "nothing is chosen" from "the chosen one has no credentials", which
-            are two different walks to two different places.
-          */}
-          {/*
-            NO AGENT — WHICH IS NOW TWO DIFFERENT SITUATIONS, AND THE BANNER
-            SAYS WHICH.
-
-            With a provider live this is not a warning at all: the composer
-            works, the message gets an answer, and the only thing the owner
-            needs to know is that there is no agent in front of the model — no
-            tools, no memory beyond this transcript — so an answer that says "I
-            cannot look that up" is telling the truth rather than failing. It
-            is drawn as a plain note with a Cpu rather than a warning triangle,
-            because a triangle over a working composer teaches the owner to
-            ignore triangles.
-
-            With nothing live at all it is the original warning, and `why` is
-            the server's own sentence: "nothing is chosen" and "the chosen one
-            has no credentials" are two different walks to two different pages.
-          */}
-          {noAgent && (
-            <div className="border-line-strong bg-card mb-5 flex items-start gap-2.5 rounded-[14px] border px-4.5 py-3.5">
-              {fallback ? (
-                <Cpu
-                  className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                  strokeWidth={1.6}
-                />
-              ) : (
-                <TriangleAlert
-                  className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                  strokeWidth={1.6}
-                />
-              )}
-              <p className="text-[13.5px]">
-                {fallback ? (
-                  <>
-                    <span className="font-medium">
-                      Talking to {fallback.label} directly — no agent in front of
-                      it.
-                    </span>{" "}
-                    <span className="text-muted-foreground">
-                      Answers come straight from the model: no tools, no memory
-                      beyond this conversation.{" "}
-                    </span>
-                    <Link to="/integrations" className="underline underline-offset-2">
-                      Connect an agent
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-medium">Nothing is live.</span>{" "}
-                    <span className="text-muted-foreground">
-                      {backends?.why ??
-                        "Connect Hermes or OpenClaw and choose one as the chat backend, or choose a model provider."}{" "}
-                    </span>
-                    <Link to="/integrations" className="underline underline-offset-2">
-                      Open Integrations
-                    </Link>
-                  </>
-                )}
-              </p>
-            </div>
-          )}
-
           {loadError && (
-            <div className="border-line-strong bg-card mb-5 rounded-[14px] border px-4.5 py-3.5 text-[13.5px]">
+            <div className="surface type-small mb-5 px-4 py-3.5">
               <span className="font-medium">This chat could not be read.</span>{" "}
               <span className="text-muted-foreground">{loadError}</span>
             </div>
@@ -1973,17 +1913,14 @@ export function Chat() {
 
           {!hasChat && (
             <>
-              <h1 className="mb-1.5 text-[27px] font-normal tracking-[-0.025em]">
+              <h1 className="mb-5 text-[26px] leading-8 font-semibold tracking-[-0.025em]">
                 {greeting()}, {state.workspace.owner}.{" "}
-                <span className="text-muted-foreground">
-                  What are we shipping?
-                </span>
+                <span className="text-muted-foreground font-medium">What are we shipping?</span>
+                <InfoHint label="About these suggestions" className="ml-1 inline-grid align-middle">
+                  <p>Picked from your workspace. Fresh every day.</p>
+                </InfoHint>
               </h1>
-              <p className="text-muted-foreground mb-6 text-[14.5px]">
-                {loading
-                  ? "Reading this chat…"
-                  : "Picked from your workspace. Fresh every day."}
-              </p>
+              {loading && <p className="type-small text-muted-foreground mb-4">Reading this chat…</p>}
 
               <DailySuggestions ventureId={targetId} onChoose={suggestion => {
                 setTargetId(suggestion.ventureId);
@@ -1994,7 +1931,7 @@ export function Chat() {
           )}
 
           {hasChat && (
-            <div className="flex flex-col gap-5 pb-2">
+            <div className="flex flex-col gap-7 pb-10">
               {messages.map((m) =>
                 m.role === "user" ? (
                   /*
@@ -2005,7 +1942,7 @@ export function Chat() {
                     Whitespace is preserved for the same reason.
                   */
                   <div key={m.id} data-message-id={m.id} className="flex justify-end">
-                    <div className="bg-card max-w-[85%] rounded-[16px] px-4.5 py-3 text-[14.5px] whitespace-pre-wrap">
+                    <div className="surface max-w-[85%] px-4 py-2.5 text-[15px] leading-[1.55] break-words whitespace-pre-wrap">
                       {m.content}
                     </div>
                   </div>
@@ -2027,12 +1964,12 @@ export function Chat() {
                       worth more than a gap where a conversation was.
                     */}
                     {m.partial && (
-                      <p className="text-muted-foreground mt-1 text-[12.5px]">
+                      <p className="type-small text-muted-foreground mt-1.5">
                         <TriangleAlert
                           className="mr-1 inline size-3 align-[-1px]"
                           strokeWidth={1.8}
                         />
-                        Cut off before the agent finished — this is what it had
+                        Cut off before the agent finished. This is what it had
                         said.
                       </p>
                     )}
@@ -2062,9 +1999,9 @@ export function Chat() {
                 !flight?.text &&
                 !flight?.reasoning &&
                 !flight?.tools.length && (
-                <p className="text-muted-foreground text-[13.5px]">
+                <p className="type-body text-muted-foreground">
                   {queuedHere
-                    ? "Queued behind another reply — this provider completes one at a time."
+                    ? "Queued behind another reply. This provider completes one at a time."
                     : `${backends?.liveLabel ?? fallback?.label ?? "The agent"} is thinking…`}
                 </p>
               )}
@@ -2074,14 +2011,14 @@ export function Chat() {
                   "the model is slow" and "the queue was long" are different
                   complaints and only one of them is about the model. */}
               {waitedMs !== null && (
-                <p className="text-muted-foreground text-[12.5px]">
+                <p className="type-small text-muted-foreground">
                   Waited {duration(waitedMs)} for a model slot before
                   that answer could start.
                 </p>
               )}
 
               {failureText && (
-                <div className="border-line-strong bg-card rounded-[14px] border px-4.5 py-3.5 text-[13.5px]">
+                <div className="surface type-small px-4 py-3.5">
                   <span className="font-medium">That did not get an answer.</span>{" "}
                   <span className="text-muted-foreground">{failureText}</span>
                 </div>
@@ -2093,7 +2030,12 @@ export function Chat() {
         </div>
       </section>
 
-      <div className="flex shrink-0 justify-center px-6 pt-5 pb-5.5">
+      {/* No line over the composer: what scrolls under it fades out. */}
+      <div className={cn(
+        "relative flex shrink-0 justify-center px-4 pb-4 md:px-7",
+        "before:from-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:bg-gradient-to-t before:to-transparent",
+        hasChat ? "before:h-10" : "before:h-6",
+      )}>
         <div className="w-full max-w-[760px]">
           <CommandBar
             value={text}
@@ -2104,6 +2046,8 @@ export function Chat() {
             busy={busyHere}
             inputRef={inputRef}
             error={draftError || attachmentError}
+            context={picker}
+            agent={selector}
             placeholder={noAgent && !fallback
               ? "Connect an agent…"
               : "Ask anything…"}
@@ -2117,30 +2061,44 @@ export function Chat() {
               setText(previous => `${previous}\n\nAttached file: ${file.name}\n${content}`); setAttachmentError(null); inputRef.current?.focus();
             } catch (error) { setAttachmentError(String(error)); }
           }} />
-          <div className="chat-command-context">
-            {picker}
-            <Link to="/integrations"
-              className="hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px]">
-              <Plug className="size-[14px]" strokeWidth={1.6} />
-              Integrations
-            </Link>
-          </div>
           {/*
-            The footer says which agent is answering, because the composer is
-            where somebody is about to spend one. It keeps the original
-            sentence when nothing is connected — the rail is still the truth
-            about where a chat lands.
+            WHO IS ABOUT TO ANSWER, because the composer is where somebody is
+            about to spend one. One line: the short fact is on the page and the
+            long version is behind it. `why` is the server's own sentence and
+            distinguishes "nothing is chosen" from "the chosen one has no
+            credentials", which are two walks to two different pages, so with
+            nothing live at all it is not folded away.
           */}
-          <p className="text-muted-foreground mt-2.5 text-center text-[12.5px]">
-            {backends?.readiness?.ready === false
-              ? backends.readiness.reason
-              : backends?.liveLabel
-              ? `${backends.liveLabel} is ready. Uses your shared LLM selection.`
-              : fallback
-                ? `${fallback.label} is answering directly, across ${fallback.endpoints} endpoint${fallback.endpoints === 1 ? "" : "s"}. No agent, so no tools.`
-                : "Chats save automatically. Choosing a venture is optional."}
-          </p>
+          <div className="type-meta text-muted-foreground mt-2.5 text-center">
+            {noAgent && !fallback ? (
+              <p>
+                <TriangleAlert className="text-warn-ink mr-1.5 inline size-3.5 align-[-2px]" strokeWidth={1.8} aria-hidden />
+                <span className="text-foreground font-medium">Nothing is live.</span>{" "}
+                {plain(backends?.why ?? "Connect Hermes or OpenClaw and choose one as the chat backend, or choose a model provider.")}{" "}
+                <Link to="/integrations" className="text-foreground underline underline-offset-2">Open Integrations</Link>
+              </p>
+            ) : backends?.readiness?.ready === false ? (
+              <p>{backends.readiness.reason && plain(backends.readiness.reason)}</p>
+            ) : backends?.liveLabel ? (
+              <InfoHint align="center" label="About who answers" text={`${backends.liveLabel} is ready`}>
+                <p>Uses your shared LLM selection.</p>
+                <p className="text-muted-foreground">Chats save automatically. Choosing a venture is optional.</p>
+              </InfoHint>
+            ) : fallback ? (
+              <InfoHint align="center" label="About who answers" text={`${fallback.label} answers directly, without tools`}>
+                <p>
+                  There is no agent in front of it. Answers come straight from the model: no tools, no memory beyond
+                  this conversation. It runs across {fallback.endpoints} endpoint{fallback.endpoints === 1 ? "" : "s"}.
+                </p>
+                <p className="text-muted-foreground">Chats save automatically. Choosing a venture is optional.</p>
+                <Link to="/integrations" className="inline-block underline underline-offset-2">Connect an agent</Link>
+              </InfoHint>
+            ) : (
+              "Chats save automatically. Choosing a venture is optional."
+            )}
+          </div>
         </div>
+      </div>
       </div>
     </>
   );

@@ -1,7 +1,5 @@
-import { Link, Navigate, useParams } from "react-router-dom";
-import { Plus } from "lucide-react";
+import { Navigate, useParams } from "react-router-dom";
 import { BoardView, NoBoard } from "@/components/BoardView";
-import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { WindowPicker } from "@/components/WindowPicker";
 import { DASHBOARD_WINDOWS, DEFAULT_WINDOW } from "@/lib/window";
@@ -98,36 +96,23 @@ export function Dashboards() {
       />
     );
 
+  /* Keyed by board: switching dashboards ends an edit session rather than
+     carrying a half-open widget panel across to a different board. */
   return (
-    <>
-      {/* Navigation lives in the sidebar; this window applies to every dashboard. */}
-      <header className="relative flex min-h-12 shrink-0 items-center gap-2 px-4.5 py-1.5">
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          <WindowPicker
-            value={state.dashboardWindow ?? DEFAULT_WINDOW}
-            onChange={setDashboardWindow}
-            options={DASHBOARD_WINDOWS}
-            label="Window every dashboard is drawn over"
-            className="shrink-0"
-          />
-          <Button asChild size="sm" className="mt-0.5 shrink-0 whitespace-nowrap">
-            <Link to="/dashboards/new" aria-label="New dashboard">
-              <Plus className="size-3.5" strokeWidth={1.8} />
-              <span className="hidden sm:inline">New dashboard</span>
-            </Link>
-          </Button>
-        </div>
-      </header>
-
-      {/* Keyed by board: switching dashboards ends an edit session rather than
-          carrying a half-open widget panel across to a different board. */}
-      <BoardView
-        key={board.id}
-        board={board}
-        basePath="/dashboards"
-        homePath="/dashboards"
-        ventureId={null}
-      />
-    </>
+    <BoardView
+      key={board.id}
+      board={board}
+      basePath="/dashboards"
+      homePath="/dashboards"
+      ventureId={null}
+      pageControls={
+        <WindowPicker
+          value={state.dashboardWindow ?? DEFAULT_WINDOW}
+          onChange={setDashboardWindow}
+          options={DASHBOARD_WINDOWS}
+          label="Window every dashboard is drawn over"
+        />
+      }
+    />
   );
 }

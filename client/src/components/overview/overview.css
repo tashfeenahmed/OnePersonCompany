@@ -1,18 +1,9 @@
-/* Keep the WorkDash widget layout; all colors inherit the workspace theme. */
-.overview-dashboard { background: var(--background); }
-.brief-card, .brief-insight { background: var(--card); border-radius: 28px; padding: 20px; box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 2%, transparent); }
+/* The widget grid's own layout. Surfaces, corners and type come from the
+   shared system in index.css; this only says how a card is laid out. */
+.brief-card, .brief-insight { background: var(--card); color: var(--card-foreground); border-radius: var(--radius-2xl); padding: 18px 20px 20px; }
 .brief-card { display: flex; flex-direction: column; }
-.brief-arr { box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent); }
-.brief-arr-value { color: var(--foreground); }
-.brief-number { font-size: clamp(28px, 2.8vw, 40px); overflow-wrap: anywhere; }
-.brief-insight { padding: 16px; border-radius: 32px; }
-.brief-insight-icon { flex-shrink: 0; padding: 6px; border-radius: 50%; background: var(--muted); color: var(--foreground); }
-.brief-details { border-color: var(--border); }
-.brief-details > summary::-webkit-details-marker { display: none; }
-.brief-details[open] > summary svg { transform: rotate(180deg); }
-.brief-figures { padding: 0 8px; }
-.workdash-widget table { border-color: var(--border); }
-.workdash-widget details, .workdash-widget tr, .workdash-widget th, .workdash-widget a { border-color: var(--border); }
-.workdash-widget button:focus-visible, .brief-details summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-@media (max-width: 640px) { .brief-card { padding: 18px; border-radius: 22px; } .brief-number { font-size: 36px; } }
+.brief-insight { position: relative; padding: 16px 20px; }
+.brief-insight > .widget-action { position: absolute; top: 10px; right: 10px; }
+.workdash-widget button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (max-width: 640px) { .brief-card { padding: 16px; } .brief-insight { padding: 14px 16px; } }
 @media (prefers-reduced-motion: reduce) { .workdash-widget * { transition: none !important; } }

@@ -60,7 +60,7 @@ export function AreaChart({
   const active = useRef(0)
 
   const H = height ?? (w > 0 && w < 760 ? 250 : 300)
-  const m = { t: 22, r: 16, b: 26, l: 54 }
+  const m = { t: 24, r: 6, b: 26, l: 48 }
 
   return (
     <div ref={ref} className={`relative w-full ${className ?? ""}`}>
@@ -87,17 +87,12 @@ export function AreaChart({
         const peak = values.indexOf(maxV)
         const last = data.length - 1
 
-        // Month starts carry the x axis; the final day is labelled too so the
-        // right edge says when "now" is.
-        const months: number[] = []
-        let seen: string | null = null
-        data.forEach((d, i) => {
-          const mo = d.date.slice(0, 7)
-          if (mo !== seen) {
-            seen = mo
-            months.push(i)
-          }
-        })
+        /* FIVE EVENLY SPACED DATES, or as many as fit. Month starts used to
+           carry the axis, which on a thirty-day window was one word at one
+           end. The first and last day are always among them. */
+        const count = Math.max(2, Math.min(5, data.length, Math.floor(iw / 78) + 1))
+        const marks = [...new Set(Array.from({ length: count }, (_, k) => Math.round((k * last) / (count - 1 || 1))))]
+          .map((i) => ({ i, text: dayShort(data[i].date) }))
 
         const pick = (px: number) =>
           clamp(Math.round(((px - m.l) / iw) * (data.length - 1)), 0, last)
@@ -173,7 +168,7 @@ export function AreaChart({
                   y={Y(v) + 3.5}
                   textAnchor="end"
                   fill="var(--muted-foreground)"
-                  fontSize={10.5}
+                  fontSize={11}
                   className="tabular-nums"
                 >
                   {axisFormat(v)}
@@ -181,43 +176,18 @@ export function AreaChart({
               </g>
             ))}
 
-            {months.map((i) => (
-              <g key={i}>
-                {i > 2 && (
-                  <line
-                    x1={X(i)}
-                    x2={X(i)}
-                    y1={m.t}
-                    y2={m.t + ih}
-                    stroke="var(--line-soft)"
-                    strokeWidth={1}
-                    shapeRendering="crispEdges"
-                  />
-                )}
-                {i < data.length - 7 && (
-                  <text
-                    x={X(i) + 4}
-                    y={m.t + ih + 16}
-                    fill="var(--muted-foreground)"
-                    fontSize={10.5}
-                  >
-                    {new Date(`${data[i].date}T00:00:00Z`).toLocaleDateString(
-                      "en-GB",
-                      { month: "short", timeZone: "UTC" },
-                    )}
-                  </text>
-                )}
-              </g>
+            {marks.map(({ i, text }, k) => (
+              <text
+                key={i}
+                x={X(i)}
+                y={m.t + ih + 18}
+                textAnchor={k === 0 ? "start" : k === marks.length - 1 ? "end" : "middle"}
+                fill="var(--muted-foreground)"
+                fontSize={11}
+              >
+                {text}
+              </text>
             ))}
-            <text
-              x={m.l + iw}
-              y={m.t + ih + 16}
-              textAnchor="end"
-              fill="var(--muted-foreground)"
-              fontSize={10.5}
-            >
-              {dayShort(data[last].date)}
-            </text>
 
             <path d={area} fill={`url(#ar-${id})`} />
             <path
@@ -245,7 +215,7 @@ export function AreaChart({
                   x={m.l + 6}
                   y={Y(avg) - 6}
                   fill="var(--muted-foreground)"
-                  fontSize={10.5}
+                  fontSize={11}
                   className="tabular-nums"
                 >
                   {meanLabel(avg)}
@@ -260,29 +230,36 @@ export function AreaChart({
                 { i: last, anchor: "end" as const },
               ]
                 .filter((p, k) => k === 0 || Math.abs(p.i - peak) >= 3)
-                .map((p) => (
-                  <g key={p.i}>
+                .map((p) => {
+                  /* The last reading often sits on the mean line; then its
+                     figure goes under the point rather than over the line. */
+                  const at = Y(data[p.i].value)
+                  const under = mean && p.i === last && Math.abs(at - 18 - Y(avg)) < 14 && at + 24 < m.t + ih
+                  return <g key={p.i}>
                     <circle
                       cx={X(p.i)}
-                      cy={Y(data[p.i].value)}
+                      cy={at}
                       r={4.5}
                       fill={color}
                       stroke="var(--card)"
                       strokeWidth={2}
                     />
                     <text
-                      x={X(p.i) + (p.anchor === "end" ? 6 : 0)}
-                      y={Y(data[p.i].value) - 14}
+                      x={X(p.i) + (p.anchor === "end" ? 4 : 0)}
+                      y={at + (under ? 22 : -13)}
                       textAnchor={p.anchor}
                       fill="var(--foreground)"
-                      fontSize={11.5}
-                      fontWeight={640}
+                      stroke="var(--card)"
+                      strokeWidth={4}
+                      paintOrder="stroke"
+                      fontSize={12}
+                      fontWeight={600}
                       className="tabular-nums"
                     >
                       {format(data[p.i].value)}
                     </text>
                   </g>
-                ))}
+                })}
 
             {tip && (
               <g>

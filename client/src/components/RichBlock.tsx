@@ -62,7 +62,7 @@ const CURRENCY: Record<string, string> = { usd: "$", eur: "€", gbp: "£" };
 function fmt(value: unknown, unit: string | null): string {
   if (typeof value === "string") return unit ? `${value} ${unit}` : value;
   const n = num(value);
-  if (n === null) return "—";
+  if (n === null) return "-";
   const key = unit?.toLowerCase() ?? "";
   const money = key in CURRENCY;
   const abs = Math.abs(n);
@@ -83,9 +83,9 @@ function fmt(value: unknown, unit: string | null): string {
 }
 
 const TONE_TEXT: Record<StatusTone, string> = {
-  ok: "text-[var(--ok)]",
-  warn: "text-[var(--warn)]",
-  bad: "text-destructive",
+  ok: "text-ok-ink",
+  warn: "text-warn-ink",
+  bad: "text-bad-ink",
 };
 
 /* ------------------------------------------------------------------ frame */
@@ -100,13 +100,13 @@ function Frame({
   children: React.ReactNode;
 }) {
   return (
-    <figure className="border-line-soft my-2.5 rounded-[14px] border px-3.5 py-3">
+    <figure className="surface my-3.5 px-4 py-4">
       {title && (
-        <figcaption className="mb-1.5 text-[13.5px] font-medium tracking-tight">{title}</figcaption>
+        <figcaption className="type-card mb-3">{title}</figcaption>
       )}
       {children}
       {caption && (
-        <p className="text-muted-foreground mt-2 text-[12.5px] leading-snug">{caption}</p>
+        <p className="type-meta text-muted-foreground mt-3">{caption}</p>
       )}
     </figure>
   );
@@ -126,12 +126,12 @@ function Cards({ doc }: { doc: Obj }) {
           const note = str(c.note);
           return (
             <div key={i} className="min-w-0">
-              <div className="text-muted-foreground truncate text-[12.5px]">{str(c.label) ?? "—"}</div>
-              <div className={cn("text-[18px] font-semibold tracking-tight tabular-nums", t && TONE_TEXT[t])}>
+              <div className="type-small text-muted-foreground truncate">{str(c.label) ?? "-"}</div>
+              <div className="type-figure-sm">
                 {fmt(c.value, str(c.unit))}
               </div>
               {(delta || note) && (
-                <div className="text-muted-foreground truncate text-[12px] leading-snug">
+                <div className="type-meta text-muted-foreground">
                   {delta && <span className={cn("tabular-nums", t && TONE_TEXT[t])}>{delta}</span>}
                   {delta && note && " · "}
                   {note}
@@ -178,7 +178,7 @@ function TimeChart({ doc }: { doc: Obj }) {
 function BarList({ doc }: { doc: Obj }) {
   const bars = (Array.isArray(doc.bars) ? doc.bars : [])
     .filter(isObj)
-    .map((b) => ({ label: str(b.label) ?? "—", value: num(b.value), note: str(b.note) }))
+    .map((b) => ({ label: str(b.label) ?? "-", value: num(b.value), note: str(b.note) }))
     .filter((b): b is { label: string; value: number; note: string | null } => b.value !== null)
     .slice(0, 12);
   if (!bars.length) return null;
@@ -189,10 +189,10 @@ function BarList({ doc }: { doc: Obj }) {
       <div className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-x-3 gap-y-1.5 text-[13px]">
         {bars.map((b, i) => (
           <div key={i} className="contents">
-            <div className="truncate" title={b.note ? `${b.label} — ${b.note}` : b.label}>
+            <div className="truncate" title={b.note ? `${b.label}, ${b.note}` : b.label}>
               {b.label}
             </div>
-            <div className="bg-muted/60 h-[7px] overflow-hidden rounded-full">
+            <div className="bg-control h-[7px] overflow-hidden rounded-full">
               <div
                 className="bg-foreground/70 h-full rounded-full"
                 style={{ width: `${Math.max(1, Math.round((Math.abs(b.value) / max) * 100))}%` }}
@@ -212,7 +212,7 @@ function Meters({ doc }: { doc: Obj }) {
   const meters: Meter[] = (Array.isArray(doc.meters) ? doc.meters : [])
     .filter(isObj)
     .map((m) => ({
-      label: str(m.label) ?? "—",
+      label: str(m.label) ?? "-",
       value: num(m.value) ?? NaN,
       warn: num(m.warn) ?? 70,
       crit: num(m.crit) ?? 90,
@@ -238,7 +238,7 @@ function Table({ doc }: { doc: Obj }) {
   const columns = (Array.isArray(doc.columns) ? doc.columns : []).map((c) => str(c) ?? "");
   const rows = (Array.isArray(doc.rows) ? doc.rows : [])
     .filter(Array.isArray)
-    .map((r) => (r as unknown[]).map((cell) => (typeof cell === "number" ? fmt(cell, null) : (str(cell) ?? "—"))));
+    .map((r) => (r as unknown[]).map((cell) => (typeof cell === "number" ? fmt(cell, null) : (str(cell) ?? "-"))));
   if (!columns.length || !rows.length) return null;
   return (
     <Frame title={str(doc.title)} caption={str(doc.caption)}>

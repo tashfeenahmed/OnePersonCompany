@@ -115,10 +115,10 @@ export type Tone = "bad" | "warn" | "ok" | "muted";
 /** What each triage verdict is called on screen, and what it means in a line. */
 export const TRIAGE_LABELS: Record<TriageKey, { label: string; short: string; hint: string; tone: Tone }> = {
   needs_reply: { label: "Needs reply", short: "Needs reply", hint: "Someone is waiting for your answer.", tone: "bad" },
-  waiting_on_them: { label: "Waiting on them", short: "Waiting", hint: "You replied — the ball is in their court.", tone: "warn" },
+  waiting_on_them: { label: "Waiting on them", short: "Waiting", hint: "You replied. The ball is in their court.", tone: "warn" },
   fyi: { label: "FYI", short: "FYI", hint: "Worth knowing, nothing to answer.", tone: "ok" },
-  noise: { label: "Newsletter", short: "Newsletter", hint: "Newsletters, alerts and receipts — nothing to answer.", tone: "muted" },
-  unscored: { label: "Not sorted yet", short: "Not sorted", hint: "Not sorted yet — read it yourself.", tone: "muted" },
+  noise: { label: "Newsletter", short: "Newsletter", hint: "Newsletters, alerts and receipts. Nothing to answer.", tone: "muted" },
+  unscored: { label: "Not sorted yet", short: "Not sorted", hint: "Not sorted yet. Read it yourself.", tone: "muted" },
 };
 
 export function triageKey(score: string | null | undefined): TriageKey {

@@ -23,11 +23,11 @@ export function ChartTip({ tip, width, pinned = false, onUnpin }: { tip: TipStat
       aria-hidden={pinned ? undefined : true}
       role={pinned ? "status" : undefined}
       data-chart-pinned={pinned || undefined}
-      className={`absolute z-10 -translate-x-1/2 -translate-y-full rounded-xl bg-foreground px-2.5 py-1.5 text-[11.5px] leading-relaxed text-background shadow-raise-lg ${pinned ? "pointer-events-auto" : "pointer-events-none"}`}
+      className={`absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-foreground px-2.5 py-1.5 text-[12px] leading-relaxed text-background shadow-lg ${pinned ? "pointer-events-auto" : "pointer-events-none"}`}
       style={{ left, top: Math.max(72, tip.y - 10), maxWidth: Math.max(160, width - 12) }}
     >
       <div className="flex items-start gap-3"><div className="font-semibold">{tip.title}</div>{pinned && <button type="button" aria-label="Unpin chart value" className="ml-auto shrink-0 rounded p-0.5 hover:bg-background/15 focus-visible:outline-2" onClick={onUnpin}><X className="size-3"/></button>}</div>
-      <div className="text-background/70">{tip.rows}</div>
+      <div className="text-background/80">{tip.rows}</div>
     </div>
   )
 }

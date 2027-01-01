@@ -50,7 +50,9 @@ export function BrandTile({
             "inline-flex items-center justify-center text-[14px] leading-none font-semibold tracking-tight",
             glyphClassName,
           )}
-          style={{ color: readableColour(colour) }}
+          /* Letters are text and a glyph is not, so they lean on the ink for
+             their contrast and keep only the tint of the brand. */
+          style={{ color: `color-mix(in oklab, ${readableColour(colour)} 40%, var(--foreground))` }}
         >
           {mono ?? name?.[0] ?? "?"}
         </span>

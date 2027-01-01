@@ -50,7 +50,7 @@ const HOLD_MS = 150;
  */
 function tabItemClass(active: boolean): string {
   return cn(
-    "text-muted-foreground hover:bg-accent hover:text-foreground selection-control rounded-lg px-2.5 py-1.5 text-[13.5px] whitespace-nowrap",
+    "text-muted-foreground hover:bg-control hover:text-foreground focus-visible:ring-ring selection-control h-8 rounded-[7px] px-2.5 text-[13.5px] whitespace-nowrap outline-none focus-visible:ring-2",
     active && "text-foreground font-medium",
   );
 }
@@ -115,7 +115,7 @@ export function TabStrip({
      were two controls for a problem the strip should not have. Every tab is
      visible; the row grows a line when it must. */
   return (
-    <div ref={strip} className={cn("relative flex flex-wrap items-center gap-0.5", className)}>
+    <div ref={strip} className={cn("relative flex items-center gap-0.5", showOnMobile ? "no-scrollbar overflow-x-auto sm:flex-wrap sm:overflow-visible" : "flex-wrap", className)}>
       <SelectionPill value={`${activeKey}:${tabs.map(t=>t.key).join("|")}`}/>
       <span className="sr-only" role="status">{announcement}</span>
       {tabs.map((t) => {
@@ -143,7 +143,7 @@ export function TabStrip({
             className={cn(
               tabItemClass(active),
               "relative items-center gap-[7px] select-none",
-              showOnMobile ? "flex" : "hidden sm:flex",
+              showOnMobile ? "flex shrink-0" : "hidden sm:flex",
               drop?.key === t.key && "drag-destination",
               dragKey === t.key && "opacity-35",
               drop?.key === t.key &&
@@ -215,16 +215,16 @@ export function SubTabs({
   activeKey: string | null;
   /** Called for a tab with no `to`. A tab with one is a link and navigates. */
   onSelect?: (key: string) => void;
-  /** A hairline under the row, for pages where the tabs sit directly on top of
-   *  the thing they switch and the eye needs the seam. */
+  /** More room under the row, for pages where the tabs sit directly on top of
+   *  the thing they switch. It was a hairline; the gap does the same job. */
   rule?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "relative mb-5 flex items-center gap-0.5 overflow-x-auto",
-        rule && "border-line-soft border-b pb-2",
+        "no-scrollbar relative mb-5 flex items-center gap-0.5 overflow-x-auto",
+        rule && "mb-6",
         className,
       )}
     >
@@ -238,7 +238,7 @@ export function SubTabs({
             {t.label}
             {t.count !== undefined &&
               (t.countPill ? (
-                <span className="bg-destructive/12 text-destructive min-w-[1.25rem] rounded-full px-1.5 text-center text-[11.5px] font-medium tabular-nums">
+                <span className="bg-bad-bg text-bad-ink min-w-[18px] rounded-[5px] px-1 text-center text-[11.5px] leading-[18px] font-medium tabular-nums">
                   {t.count}
                 </span>
               ) : (

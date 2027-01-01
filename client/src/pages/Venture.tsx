@@ -6,16 +6,15 @@ import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { when } from "@/lib/format";
 import {
   ExternalLink,
-  LayoutDashboard,
-  MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
-  Sparkles,
-  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageShell, TopBar } from "@/components/PageShell";
+import { PageHeader } from "@/components/PageHeader";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { TabStrip } from "@/components/TabStrip";
 import { BoardView, NoBoard } from "@/components/BoardView";
 import { StagePill, VentureMark } from "@/components/VentureChrome";
@@ -78,8 +77,8 @@ function scopeNote(host: string | null, links: number): string {
   const named = links ? ` · ${links} ${links === 1 ? "link" : "links"}` : "";
   if (host) return `scoped to ${host}${named}`;
   return links
-    ? `no website — scoped to ${links} linked ${links === 1 ? "thing" : "things"}`
-    : "no website — showing the whole portfolio";
+    ? `no website, scoped to ${links} linked ${links === 1 ? "thing" : "things"}`
+    : "no website, showing the whole portfolio";
 }
 
 export function Venture() {
@@ -134,7 +133,7 @@ export function Venture() {
               <Link
                 key={v.id}
                 to={`/ventures/${v.slug}`}
-                className="hover:bg-accent flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13.5px]"
+                className="bg-control hover:bg-control-hover flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13.5px]"
               >
                 <VentureMark venture={v} size={16} />
                 {v.name}
@@ -172,50 +171,71 @@ export function Venture() {
       {/* The header stays put across the tabs: it is what the page is ABOUT,
           and a board opening under a different heading would read as a
           different page. */}
-      <header className="flex h-12 shrink-0 items-center gap-2.5 px-4.5">
-        <VentureMark venture={venture} size={18} />
-        <span className="text-[14px] font-medium tracking-tight">
-          {venture.name}
-        </span>
-        <StagePill stage={venture.stage} />
-        {venture.website && (
-          <a
-            href={venture.website}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
-          >
-            {venture.host}
-            <ExternalLink className="size-3" strokeWidth={1.6} />
-          </a>
-        )}
-
-        {/* The measured palette, at a glance. Hex in the tooltip rather than on
-            the page: the colours are the answer and the codes are the working
-            out. */}
-        {palette.length > 0 && (
-          <span className="flex items-center gap-1">
-            {palette.map(([role, hex]) => (
-              <span
-                key={role}
-                title={`${role} · ${hex} — measured from ${venture.host ?? "the site"}`}
-                className="size-[11px] rounded-[4px]"
-                style={{ background: hex! }}
-              />
-            ))}
-          </span>
-        )}
-
-        <Button asChild variant="ghost" size="sm" className="ml-auto">
-          <Link to={`/ventures/${venture.slug}/edit`}>
-            <Pencil className="size-3.5" strokeWidth={1.6} />
-            Edit
-          </Link>
-        </Button>
-      </header>
-
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4.5">
+      <PageHeader
+        mark={<VentureMark venture={venture} size={22} />}
+        title={venture.name}
+        meta={
+          <>
+            {/* On the overview the stage is the control right below. */}
+            {(tab || boardSlug) && <StagePill stage={venture.stage} />}
+            {venture.website && (
+              <a
+                href={venture.website}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-foreground flex items-center gap-1"
+              >
+                {venture.host}
+                <ExternalLink className="size-3" strokeWidth={1.7} aria-hidden />
+              </a>
+            )}
+            {/* The measured palette, at a glance. The colours are the answer
+                and the codes are the working out, so the codes are one press
+                away. */}
+            {palette.length > 0 && (
+              <InfoHint
+                label={`Brand colours of ${venture.name}`}
+                text={
+                  <span className="flex items-center gap-1 py-1">
+                    <span className="sr-only">Brand colours</span>
+                    {palette.map(([role, hex]) => (
+                      <span key={role} aria-hidden className="size-3 rounded-[4px]" style={{ background: hex! }} />
+                    ))}
+                  </span>
+                }
+              >
+                {palette.map(([role, hex]) => (
+                  <p key={role} className="flex items-center gap-2">
+                    <span aria-hidden className="size-4 rounded-[5px]" style={{ background: hex! }} />
+                    <span className="capitalize">{role}</span>
+                    <span className="text-muted-foreground ml-auto tabular-nums">{hex}</span>
+                  </p>
+                ))}
+                <p className="text-muted-foreground">Measured from {venture.host ?? "the site"}.</p>
+              </InfoHint>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <Button asChild variant="ghost" size="sm" className="max-sm:px-2">
+              <Link to={`${basePath}/new`} aria-label="New dashboard">
+                <Plus className="size-4" strokeWidth={1.7} />
+                <span className="max-sm:hidden">New dashboard</span>
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm" className="max-sm:px-2">
+              <Link to={`/ventures/${venture.slug}/edit`} aria-label={`Edit ${venture.name}`}>
+                <Pencil className="size-3.5" strokeWidth={1.7} />
+                <span className="max-sm:hidden">Edit</span>
+              </Link>
+            </Button>
+          </>
+        }
+      >
         <TabStrip
+          showOnMobile
+          className="mt-1.5 -ml-2.5"
           tabs={[
             { key: "overview", to: `/ventures/${venture.slug}`, label: "Overview" },
             { key: "context", to: `/ventures/${venture.slug}/context`, label: "Context" },
@@ -248,14 +268,7 @@ export function Venture() {
             reorderDashboards(keys.filter((k) => !FIXED_TABS.has(k)))
           }
         />
-        <Link
-          to={`${basePath}/new`}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]"
-        >
-          <Plus className="size-3.5" strokeWidth={1.6} />
-          New dashboard
-        </Link>
-      </div>
+      </PageHeader>
 
       {boardSlug && !board && (
         <NoBoard
@@ -385,26 +398,25 @@ function Overview({
 
   return (
     <div>
-      <div className="mx-auto flex w-full max-w-[940px] flex-col gap-6">
-        {venture.description && (
-          <p className="text-[14.5px] leading-relaxed">{venture.description}</p>
-        )}
-        <p className="text-muted-foreground text-[13.5px] leading-relaxed">
-          {stage?.note}
-        </p>
+      {(venture.description || stage?.note) && (
+        <div className="mb-4 max-w-[680px] space-y-1">
+          {venture.description && <p className="type-body">{venture.description}</p>}
+          <p className="type-small text-muted-foreground">{stage?.note}</p>
+        </div>
+      )}
+      <div className="gap-4 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
 
         {/* ---------------------------------------------------- ask */}
         <Section
-          icon={Sparkles}
           title="Ask the agent"
           note="These carry the venture with them, so the answer knows what it is about."
         >
-          <div className="grid gap-1.5 sm:grid-cols-2">
+          <div className="flex flex-col">
             {openersFor(venture.stage, venture.name).map((q) => (
               <Link
                 key={q}
                 to={`/?venture=${encodeURIComponent(venture.id)}&q=${encodeURIComponent(q)}`}
-                className="hover:border-line-strong rounded-[14px] border px-3 py-2.5 text-[13.5px] leading-snug transition-colors"
+                className={ROW}
               >
                 {q}
               </Link>
@@ -432,7 +444,16 @@ function Overview({
             mean a press from this page could start work without ever showing
             what was about to be started.
           */}
-          <div className="border-line-soft mt-3 flex flex-wrap gap-1.5 border-t pt-3">
+          <div className="mt-4 mb-1.5 flex items-center gap-1">
+            <h4 className="type-meta text-muted-foreground">Start longer work</h4>
+            <InfoHint label="About longer work">
+              <p>
+                These queue long agent work rather than opening a chat: minutes,
+                one at a time, and it carries on with this tab shut.
+              </p>
+            </InfoHint>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
             {(
               [
                 ["research", "Run research"],
@@ -446,16 +467,12 @@ function Overview({
               <Link
                 key={slug}
                 to={`${appPage(slug)}?venture=${encodeURIComponent(venture.id)}`}
-                className="text-muted-foreground hover:border-line-strong hover:text-foreground rounded-[12px] border px-2.5 py-1.5 text-[13px] transition-colors"
+                className="bg-control hover:bg-control-hover type-small rounded-lg px-2.5 py-1.5"
               >
                 {label}
               </Link>
             ))}
           </div>
-          <p className="text-muted-foreground mt-1.5 text-[12.5px]">
-            These queue long agent work rather than opening a chat — minutes,
-            one at a time, and it carries on with this tab shut.
-          </p>
         </Section>
 
         {/* --------------------------------------------------- proposals
@@ -477,13 +494,12 @@ function Overview({
             was about to be started — the same rule the run buttons above
             follow. */}
         <Section
-          icon={Users}
           title="Team"
           note="Six sub-agents, one per app, provisioned with the venture. A run of their kind filed under this venture is their work, whoever started it."
           action={
             <Link
               to="/subagents"
-              className="text-muted-foreground hover:text-foreground text-[12.5px]"
+              className={ACTION}
             >
               The org chart
             </Link>
@@ -505,9 +521,9 @@ function Overview({
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground text-[13.5px]">
+            <p className="text-muted-foreground type-small">
               {org.error
-                ? `Nobody could be read — ${org.error}`
+                ? `Nobody could be read: ${org.error}`
                 : org.loading
                   ? "Reading the org…"
                   : "The server has provisioned nobody for this venture."}
@@ -522,7 +538,7 @@ function Overview({
           action={
             <Link
               to="/board"
-              className="text-muted-foreground hover:text-foreground text-[12.5px]"
+              className={ACTION}
             >
               Open the board
             </Link>
@@ -532,20 +548,20 @@ function Overview({
             <div className="flex flex-col gap-3">
               {columns.map((c) => (
                 <div key={c.title}>
-                  <div className="text-muted-foreground mb-1 text-[12.5px]">
-                    {c.title} · {c.cards.length}
+                  <div className="text-muted-foreground mb-1 type-meta">
+                    {c.title}, {c.cards.length}
                   </div>
                   <div className="flex flex-col gap-px">
                     {c.cards.slice(0, 6).map((card) => (
                       <div
                         key={card.id}
-                        className="truncate rounded-md px-1.5 py-1 text-[13.5px]"
+                        className="type-small truncate py-1"
                       >
                         {card.title}
                       </div>
                     ))}
                     {c.cards.length > 6 && (
-                      <span className="text-muted-foreground px-1.5 pt-1 text-[12.5px]">
+                      <span className="type-meta text-muted-foreground pt-1">
                         {c.cards.length - 6} more
                       </span>
                     )}
@@ -554,7 +570,7 @@ function Overview({
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground text-[13.5px]">
+            <p className="text-muted-foreground type-small">
               {board
                 ? "Nothing filed under this venture."
                 : "The board could not be read."}
@@ -564,13 +580,12 @@ function Overview({
 
         {/* ----------------------------------------------- sessions */}
         <Section
-          icon={MessageSquare}
           title="Chats"
           note="Sessions are one flat list; these are the ones that named this venture."
           action={
             <Link
               to={`/?venture=${encodeURIComponent(venture.id)}`}
-              className="text-muted-foreground hover:text-foreground text-[12.5px]"
+              className={ACTION}
             >
               New chat
             </Link>
@@ -582,14 +597,14 @@ function Overview({
                 <Link
                   key={s.id}
                   to={`/chat/${encodeURIComponent(s.id)}`}
-                  className="hover:bg-accent -mx-1.5 truncate rounded-md px-1.5 py-1 text-[13.5px]"
+                  className={`${ROW} truncate`}
                 >
                   {s.title}
                 </Link>
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground text-[13.5px]">
+            <p className="text-muted-foreground type-small">
               Nothing asked about this one yet.
             </p>
           )}
@@ -597,7 +612,6 @@ function Overview({
 
         {/* --------------------------------------------- dashboards */}
         <Section
-          icon={LayoutDashboard}
           title="Dashboards"
           note={
             venture.host
@@ -605,23 +619,23 @@ function Overview({
               : "No website yet, so these show the whole portfolio."
           }
         >
-          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
+          <div className="flex flex-col">
             {boards.map((d) => (
               <Link
                 key={d.id}
                 to={`/ventures/${venture.slug}/dashboards/${d.slug}`}
-                className="hover:border-line-strong rounded-[14px] border p-3 transition-colors"
+                className={`${ROW} flex items-baseline justify-between gap-3`}
               >
-                <div className="text-[13.5px] font-medium">{d.name}</div>
-                <div className="text-muted-foreground mt-0.5 text-[12.5px]">
+                <span className="min-w-0 truncate">{d.name}</span>
+                <span className="type-meta text-muted-foreground shrink-0">
                   {d.widgets.length}{" "}
                   {d.widgets.length === 1 ? "widget" : "widgets"}
-                </div>
+                </span>
               </Link>
             ))}
             <Link
               to={newDashboardPath}
-              className="text-muted-foreground hover:border-line-strong hover:text-foreground flex min-h-[62px] items-center justify-center gap-2 rounded-[14px] border border-dashed text-[13.5px] transition-colors"
+              className={`${ROW} text-muted-foreground flex items-center gap-2`}
             >
               <Plus className="size-3.5" strokeWidth={1.6} />
               New dashboard
@@ -642,7 +656,7 @@ function Overview({
               <div className="flex items-center gap-3">
                 <Link
                   to={`/ventures/${venture.slug}/site`}
-                  className="text-muted-foreground hover:text-foreground text-[12.5px]"
+                  className={ACTION}
                 >
                   The page and both readings
                 </Link>
@@ -652,7 +666,7 @@ function Overview({
                     void enrichVenture(venture.id).finally(() => setReading(false));
                   }}
                   disabled={reading}
-                  className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[12.5px]"
+                  className={`${ACTION} flex items-center gap-1.5`}
                 >
                   <RefreshCw className="size-3.5" strokeWidth={1.6} />
                   {reading ? "Reading…" : "Re-read the site"}
@@ -662,7 +676,7 @@ function Overview({
           }
         >
           {!venture.website && (
-            <p className="text-muted-foreground text-[13.5px]">
+            <p className="text-muted-foreground type-small">
               No website on this venture, so nothing has been read.
             </p>
           )}
@@ -671,13 +685,13 @@ function Overview({
               absence: "the site could not be reached" and "the site has no
               icon" look identical on a page that only draws what it found. */}
           {venture.brand.error && (
-            <p className="text-destructive text-[13.5px]">
+            <p className="text-destructive type-small">
               {venture.brand.error}
             </p>
           )}
 
           {venture.website && !venture.brand.error && (
-            <div className="flex flex-col gap-2 text-[13.5px]">
+            <div className="flex flex-col gap-2 type-small">
               {venture.brand.title && <div>{venture.brand.title}</div>}
               {venture.brand.description && (
                 <p className="text-muted-foreground">
@@ -690,7 +704,7 @@ function Overview({
                     <span
                       key={c.hex}
                       title={`${c.hex} · weight ${c.weight}`}
-                      className="size-[16px] rounded-[5px] border"
+                      className="size-4 rounded-[5px]"
                       style={{ background: c.hex }}
                     />
                   ))}
@@ -699,7 +713,7 @@ function Overview({
               {/* The fonts and the notes about what could not be measured are
                   on the Site tab, beside the rendered reading they are meant
                   to be compared with. */}
-              <p className="text-muted-foreground text-[12.5px]">
+              <p className="text-muted-foreground type-meta">
                 {venture.brand.enrichedAt
                   ? `Read ${when(venture.brand.enrichedAt, { year: true })}`
                   : "Never read."}
@@ -714,34 +728,27 @@ function Overview({
   );
 }
 
-/** One block of the overview: a heading, a sentence saying what it is, and an
- *  optional control on the right. */
+/** A row that goes somewhere, and the quiet link at the right of a heading. */
+const ROW = "hover:bg-control -mx-2 rounded-lg px-2 py-1.5 type-small";
+const ACTION = "type-small text-muted-foreground hover:text-foreground underline-offset-2 hover:underline";
+
+/** One block of the overview: a heading, the sentence saying what it is behind
+ *  its "i", and an optional control on the right. */
 function Section({
-  icon: Icon,
   title,
   note,
   action,
   children,
 }: {
-  icon?: typeof Sparkles;
   title: string;
   note?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section>
-      <div className="mb-2 flex items-center gap-2">
-        {Icon && (
-          <Icon className="text-muted-foreground size-3.5" strokeWidth={1.6} />
-        )}
-        <h2 className="text-[14px] font-medium">{title}</h2>
-        {action && <div className="ml-auto">{action}</div>}
-      </div>
-      {note && (
-        <p className="text-muted-foreground mb-2 text-[12.5px]">{note}</p>
-      )}
+    <Panel>
+      <PanelHeader className="mb-1.5" title={title} info={note && <p>{note}</p>} actions={action} />
       {children}
-    </section>
+    </Panel>
   );
 }

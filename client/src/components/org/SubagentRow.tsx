@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { RoleIcon } from "@/components/org/RoleIcon";
 import { standing } from "@/components/org/roleLook";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import type { Subagent } from "@/lib/api/subagents";
 
@@ -46,9 +47,9 @@ export function SubagentRow({
   return (
     <Link
       to={to}
-      title={`${sa.name} — ${sa.title}. ${
+      title={`${sa.name}, ${sa.title}. ${
         last
-          ? `Last run ${ago(last.finishedAt ?? last.queuedAt)}: ${last.title}`
+          ? `Last run ${ago(last.finishedAt ?? last.queuedAt)}: ${plain(last.title, ": ")}`
           : "Nothing run yet."
       }`}
       className={cn(

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
 
 /** Measures the selected control so wrapped navigation and resized labels work. */
-export function SelectionPill({ value }: { value: string | number | null }) {
+export function SelectionPill({ value, className }: { value: string | number | null; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const pill = ref.current, root = pill?.parentElement;
@@ -17,5 +18,5 @@ export function SelectionPill({ value }: { value: string | number | null }) {
     root.querySelectorAll("[data-selected]").forEach(el => observer.observe(el));
     return () => observer.disconnect();
   }, [value]);
-  return <span ref={ref} aria-hidden="true" className="selection-pill pointer-events-none absolute left-0 top-0 rounded-lg bg-accent"/>;
+  return <span ref={ref} aria-hidden="true" className={cn("selection-pill pointer-events-none absolute left-0 top-0 rounded-[7px] bg-control", className)}/>;
 }

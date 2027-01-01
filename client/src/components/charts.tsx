@@ -1786,7 +1786,7 @@ export function Dumbbell({
 export function MeterRow({ meter }: { meter: Meter }) {
   const tone = toneOf(meter);
   const color = TONE_COLOR[tone];
-  const said = `${meter.label} — ${Math.round(meter.value)}% now${
+  const said = `${meter.label}, ${Math.round(meter.value)}% now${
     meter.note ? ` · ${meter.note}` : ""
   } · watch at ${meter.warn}%, act at ${meter.crit}%`;
 
@@ -2101,7 +2101,7 @@ export function Figures({
                      and "Ads" render as one word — while the figures below
                      them are correctly spaced, which reads as a typo in the
                      header rather than as missing padding. */
-                  "border-line-soft border-b pb-1 font-normal",
+                  "type-meta pb-1.5 font-normal",
                   i === 0 ? "text-left" : "pl-3 text-right",
                 )}
               >
@@ -2120,7 +2120,7 @@ export function Figures({
                 <td
                   key={i}
                   className={cn(
-                    "border-line-soft/60 border-b py-1 whitespace-nowrap",
+                    "py-1.5 whitespace-nowrap",
                     i === 0 ? "pr-3 text-left" : "pl-3 text-right tabular-nums",
                     /* A checklist cell reads by colour as well as by glyph. */
                     i > 0 && cell === "✓" && "text-ok font-medium",

@@ -108,12 +108,12 @@ export function ToolCallLine({ call }: { call: ChatToolCall }) {
              answer rather than beside it. The negative margin and the matching
              extra width are what let the hover tint reach past the text
              without the line moving when it appears. */
-          "text-muted-foreground -mx-1.5 flex w-[calc(100%+0.75rem)] items-baseline rounded-[9px] px-1.5 py-0.5 text-left text-[14.5px] leading-[1.6] transition-colors",
+          "text-muted-foreground -mx-1.5 flex w-[calc(100%+0.75rem)] items-baseline rounded-lg px-1.5 py-0.5 text-left type-small transition-colors",
           /* Keep the running focus ring and completed hover tint on the
              button; the text shimmer lives on a separate layer. */
           running
             ? "focus-visible:ring-ring focus-visible:ring-1"
-            : "hover:bg-accent hover:text-foreground focus-visible:bg-accent",
+            : "hover:bg-control hover:text-foreground focus-visible:bg-control",
         )}
       >
         {/* The name and the label are one phrase and truncate as one: the
@@ -136,7 +136,7 @@ export function ToolCallLine({ call }: { call: ChatToolCall }) {
       </button>
 
       {open && (
-        <div className="text-muted-foreground border-line-soft mt-1 ml-1.5 flex flex-col gap-0.5 border-l pl-3 text-[14.5px] leading-[1.6]">
+        <div className="text-muted-foreground type-small mt-1 mb-2 flex flex-col gap-0.5 pl-4">
           {/* The label again, in full and wrapped, because the line above it
               is where it was cut off — and it is the field most likely to be
               a whole command. */}
@@ -149,7 +149,7 @@ export function ToolCallLine({ call }: { call: ChatToolCall }) {
               ? `Finished ${at(call.finishedAt)}${
                   ms === null ? "" : ` · ${(ms / 1000).toFixed(1)}s`
                 }`
-              : "No end reported — the call was still running when the stream ended."}
+              : "No end reported. The call was still running when the stream ended."}
           </p>
           {/* The id is here and nowhere else. It is the only field that is of
               no use to a reader and every use to somebody matching this line

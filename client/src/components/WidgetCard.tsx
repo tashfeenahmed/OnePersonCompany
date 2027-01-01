@@ -33,6 +33,7 @@ import {
   Waterfall,
 } from "@/components/charts";
 import { ago, splitMoney } from "@/lib/format";
+import { plainDeep } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { BRAND_ICONS } from "@/data/brandIcons";
 import { isVeryDark } from "@/lib/readableColour";
@@ -256,7 +257,7 @@ export function WidgetCard({
   // THE NAME CARRIES THE PICKER'S WINDOW before the patch is laid over it, so
   // a builder that has to say a different span — churn under "all" is the
   // ninety-day row — can still name it; see lib/window.
-  const def: Widget = measuredWidget({ ...base, name: widgetName(base, live.window) }, patch);
+  const def: Widget = plainDeep(measuredWidget({ ...base, name: widgetName(base, live.window) }, patch));
   /* THE VENTURE'S NAME GOES ON THE CARD HERE, after the builder has had its
      say, so "Search · 28d" reads "Search · 28d · Example App 1" whether the
      builder answered or declined — a card with nothing to draw still has to
@@ -351,7 +352,7 @@ export function WidgetCard({
         {...dragHandlers}
         className={cn(
           "bg-background/95 sticky top-0 z-20 col-span-12 -mx-1 flex items-center gap-2 px-1 py-1.5 backdrop-blur",
-          editing && "cursor-grab touch-none rounded-[14px] border border-dashed select-none",
+          editing && "cursor-grab touch-none bg-control rounded-xl select-none",
         )}
       >
         {patch?.appsDoc ? (
@@ -374,14 +375,14 @@ export function WidgetCard({
         {...dragHandlers}
         className={cn(
           "col-span-12 flex items-end gap-3 px-1 pt-5 pb-0.5",
-          editing && "cursor-grab touch-none rounded-[14px] border border-dashed select-none",
+          editing && "cursor-grab touch-none bg-control rounded-xl select-none",
           dragging && "opacity-35",
         )}
       >
         <BrandTile icon={src.icon} name={src.name} mono={src.mono} tint={src.tint} className="size-6 rounded-md" glyphClassName="size-[13px] text-[11px]" />
         <div className="min-w-0">
-          <h2 className="text-[17px] font-medium tracking-[-0.015em]">{base.name}</h2>
-          {base.sub && <p className="text-muted-foreground text-[12.5px] leading-snug">{base.sub}</p>}
+          <h2 className="type-section">{base.name}</h2>
+          {base.sub && <p className="text-muted-foreground type-small">{base.sub}</p>}
         </div>
         {editing && (
           <div className="widget-action ml-auto flex gap-px">
@@ -393,7 +394,7 @@ export function WidgetCard({
                 e.stopPropagation();
                 onRemove();
               }}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground grid place-items-center rounded-[9px] p-1"
+              className="text-muted-foreground hover:bg-control hover:text-foreground grid place-items-center size-7 rounded-full"
             >
               <Trash2 className="size-3.5" strokeWidth={1.6} />
             </button>
@@ -422,8 +423,8 @@ export function WidgetCard({
 
       className={cn(
         widgetSpanClass(placed, base),
-        "group bg-card relative flex min-h-[116px] flex-col rounded-[14px] p-4.5 transition-colors",
-        editing && "hover:border-line-strong cursor-grab touch-none select-none",
+        "surface group relative flex min-h-[116px] flex-col p-4 transition-colors sm:px-5 sm:py-4.5",
+        editing && "hover:bg-card-hover cursor-grab touch-none select-none",
         dragging && "cursor-grabbing opacity-35",
         dropSide && "drag-destination",
         dropSide === "before" &&
@@ -447,7 +448,7 @@ export function WidgetCard({
             name the only thing allowed to give, so a long name truncates
             rather than the dot dropping. */}
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="truncate text-[12.5px]">
+          <span className="type-card truncate">
             {def.nameLink && title.includes(def.nameLink.text) ? (
               <>
                 {title.slice(0, title.indexOf(def.nameLink.text))}
@@ -472,14 +473,14 @@ export function WidgetCard({
               card's header holds the picker, and a tag as well left the
               name four letters long. The tag is for reading, not editing. */}
           {isLive && def.tag && !(editing && perParam) && (
-            <span className="text-muted-foreground bg-muted shrink-0 rounded-[5px] px-1.5 py-px font-mono text-[10px] font-medium">
+            <span className="text-muted-foreground bg-control shrink-0 rounded-[5px] px-1.5 text-[11.5px] leading-[18px]">
               {def.tag}
             </span>
           )}
           {isLive && (
             <span
               className={cn("size-1.5 shrink-0 rounded-full", sourceState === "error" || live.error ? "bg-warn" : "bg-ok")}
-              title={`${sourceState === "error" || live.error ? "Refresh failed; showing last reading" : "Live"} — ${describeCollected(collectedAt(base.src, live))}`}
+              title={`${sourceState === "error" || live.error ? "Refresh failed; showing last reading" : "Live"}: ${describeCollected(collectedAt(base.src, live))}`}
             />
           )}
         </span>
@@ -494,7 +495,7 @@ export function WidgetCard({
         {scope && !narrowed && !perParam && (
           <span
             title={`This figure has no per-site breakdown, so it is the whole portfolio rather than ${scope.label}.`}
-            className="text-muted-foreground shrink-0 rounded-[7px] border px-1 py-px text-[10.5px] leading-[1.35]"
+            className="text-muted-foreground bg-control shrink-0 rounded-[5px] px-1.5 text-[11.5px] leading-[18px]"
           >
             portfolio
           </span>
@@ -509,7 +510,7 @@ export function WidgetCard({
             value={placed.param ?? ""}
             onValueChange={(value) => onSetParam?.(value || undefined)}
             onPointerDown={(e) => e.stopPropagation()}
-            className="bg-muted text-foreground h-6 max-w-[124px] shrink-0 rounded-[7px] border-0 px-1.5 text-[11.5px]"
+            className="h-7 max-w-[132px] shrink-0 text-[12px]"
           >
             <SelectOption value="">Pick a {PARAM_NOUN[paramKind]}…</SelectOption>
             {paramChoices(paramKind, {
@@ -537,7 +538,7 @@ export function WidgetCard({
                 e.stopPropagation();
                 onCycleWidth();
               }}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground grid place-items-center rounded-[9px] p-1"
+              className="text-muted-foreground hover:bg-control hover:text-foreground grid place-items-center size-7 rounded-full"
             >
               <UnfoldHorizontal className="size-3.5" strokeWidth={1.6} />
             </button>
@@ -547,7 +548,7 @@ export function WidgetCard({
                 e.stopPropagation();
                 onRemove();
               }}
-              className="text-muted-foreground hover:bg-accent hover:text-foreground grid place-items-center rounded-[9px] p-1"
+              className="text-muted-foreground hover:bg-control hover:text-foreground grid place-items-center size-7 rounded-full"
             >
               <Trash2 className="size-3.5" strokeWidth={1.6} />
             </button>
@@ -563,23 +564,18 @@ export function WidgetCard({
       >
         {def.kind === "domain-search" && <DomainSearch />}
         {empty && def.kind !== "domain-search" && (
-          <p className="text-muted-foreground text-[12.5px] leading-snug">
+          <p className="text-muted-foreground type-small">
             {empty}
           </p>
         )}
 
         {!empty && def.kind === "metric" && (
           <>
-            {/* EVERY HEADLINE FIGURE IS SET LIKE MONEY — 36px semibold — since
-                2026-09-29: token counts and runway days at the old 28px
-                regular read as captions beside the bills. */}
+            {/* EVERY HEADLINE FIGURE IS SET THE SAME, semibold, whether it is
+                money, tokens or days: at the old regular weight the ones that
+                were not money read as captions beside the bills. */}
             <div
-              className={cn(
-                "leading-tight tracking-[-0.03em] tabular-nums",
-                splitMoney(def.value ?? "")
-                  ? "text-[36px] font-semibold tracking-[-0.035em]"
-                  : "text-[36px] font-semibold tracking-[-0.035em]",
-              )}
+              className="type-figure"
             >
               <Figure text={def.value ?? ""} />
             </div>
@@ -592,7 +588,7 @@ export function WidgetCard({
               happens to run out of room.
             */}
             {(trend !== null || (def.tone && def.tone !== "ok")) && (
-            <div className="text-muted-foreground mt-1 flex items-center gap-1.5 text-[12.5px]">
+            <div className="text-muted-foreground type-small mt-1 flex items-center gap-1.5">
               {trend !== null && trend !== 0 && (
                 <span
                   className={cn(
@@ -626,7 +622,7 @@ export function WidgetCard({
             </div>
             )}
             {def.sub && (
-              <div className="text-muted-foreground mt-0.5 text-[12.5px] leading-snug">
+              <div className="text-muted-foreground mt-0.5 type-small">
                 {def.sub}
               </div>
             )}
@@ -712,7 +708,7 @@ export function WidgetCard({
               ))}
             </div>
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">
+            <p className="text-muted-foreground type-small mt-2">
               No samples yet — the collector writes these the first time it runs.
             </p>
           ))}
@@ -721,21 +717,21 @@ export function WidgetCard({
           (def.slices?.length ? (
             <Donut slices={def.slices} center={def.center} caption={def.caption} />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing measured yet.</p>
+            <p className="text-muted-foreground type-small mt-2">Nothing measured yet.</p>
           ))}
 
         {!empty && def.kind === "ranked" &&
           (def.ranked?.length ? (
             <Ranked rows={def.ranked} caption={def.caption} max={def.rankedMax} />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing measured yet.</p>
+            <p className="text-muted-foreground type-small mt-2">Nothing measured yet.</p>
           ))}
 
         {!empty && def.kind === "dumbbell" &&
           (def.dumbbell?.length ? (
             <Dumbbell rows={def.dumbbell} names={def.names} log={def.log} caption={def.caption} />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing measured yet.</p>
+            <p className="text-muted-foreground type-small mt-2">Nothing measured yet.</p>
           ))}
 
         {!empty && def.kind === "profile" &&
@@ -749,7 +745,7 @@ export function WidgetCard({
               caption={def.caption}
             />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing measured yet.</p>
+            <p className="text-muted-foreground type-small mt-2">Nothing measured yet.</p>
           ))}
 
         {!empty && def.kind === "runway" &&
@@ -761,7 +757,7 @@ export function WidgetCard({
               caption={def.caption}
             />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">
+            <p className="text-muted-foreground type-small mt-2">
               No dated renewals yet.
             </p>
           ))}
@@ -773,12 +769,7 @@ export function WidgetCard({
                 figure divides drawn under it. */}
             {def.value && (
               <div
-                className={cn(
-                  "leading-tight tracking-[-0.03em] tabular-nums",
-                  splitMoney(def.value)
-                    ? "text-[36px] font-semibold tracking-[-0.035em]"
-                    : "text-[36px] font-semibold tracking-[-0.035em]",
-                )}
+                className="type-figure"
               >
                 <Figure text={def.value} />
               </div>
@@ -789,17 +780,17 @@ export function WidgetCard({
               </div>
             )}
             {def.sub && (
-              <div className="text-muted-foreground mt-0.5 text-[12.5px] leading-snug">{def.sub}</div>
+              <div className="text-muted-foreground mt-0.5 type-small">{def.sub}</div>
             )}
             {def.parts?.length ? (
               <Proportion parts={def.parts} label={def.partsLabel} />
             ) : (
-              <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing to divide yet.</p>
+              <p className="text-muted-foreground type-small mt-2">Nothing to divide yet.</p>
             )}
             {def.series && def.series.length > 1 && (
               <div className="mt-2.5">
                 {def.seriesLabel && (
-                  <p className="text-muted-foreground text-[11.5px] leading-snug">{def.seriesLabel}</p>
+                  <p className="text-muted-foreground type-meta">{def.seriesLabel}</p>
                 )}
                 <Sparkline series={def.series} at={def.seriesAt} unit={def.unit} />
               </div>
@@ -822,7 +813,7 @@ export function WidgetCard({
               </div>
             )}
             {def.caption && (
-              <p className="text-muted-foreground mt-2 text-[12px] leading-snug">{def.caption}</p>
+              <p className="text-muted-foreground mt-2 type-meta">{def.caption}</p>
             )}
           </>
         )}
@@ -842,11 +833,11 @@ export function WidgetCard({
                 </div>
               )}
               {def.caption && (
-                <p className="text-muted-foreground mt-2 text-[12px] leading-snug">{def.caption}</p>
+                <p className="text-muted-foreground mt-2 type-meta">{def.caption}</p>
               )}
             </>
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">Nothing moved yet.</p>
+            <p className="text-muted-foreground type-small mt-2">Nothing moved yet.</p>
           ))}
 
         {/* ONE BRANCH PER KIND, and this one was two. The feed case was added
@@ -860,7 +851,7 @@ export function WidgetCard({
           (def.feed?.length ? (
             <Feed items={def.feed} caption={def.caption} />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">
+            <p className="text-muted-foreground type-small mt-2">
               {/* A builder that LOOKED and found nothing says what it looked
                   for ("Nothing published in the last 7 days") — the same
                   contract the table kind keeps. */}
@@ -872,7 +863,7 @@ export function WidgetCard({
           (def.gallery?.length ? (
             <Gallery items={def.gallery} shape={def.galleryShape} caption={def.caption} />
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">{def.caption ?? "Nothing to show yet."}</p>
+            <p className="text-muted-foreground type-small mt-2">{def.caption ?? "Nothing to show yet."}</p>
           ))}
 
         {!empty && def.kind === "table" &&
@@ -880,11 +871,11 @@ export function WidgetCard({
             <>
               <Figures headers={def.headers ?? []} rows={def.table} marks={def.marks} tones={def.rowTones} hosts={def.rowHosts} lines={def.rowLines} />
               {def.caption && (
-                <p className="text-muted-foreground mt-2 text-[12px] leading-snug">{def.caption}</p>
+                <p className="text-muted-foreground mt-2 type-meta">{def.caption}</p>
               )}
             </>
           ) : (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">
+            <p className="text-muted-foreground type-small mt-2">
               {/* A builder that measured an EMPTY table says what it found
                   ("No charges in this window") rather than the default. */}
               {def.caption ?? "Nothing measured yet."}

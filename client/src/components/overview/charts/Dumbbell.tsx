@@ -39,7 +39,7 @@ export function Dumbbell({
   log = false,
   domainMax,
   format = compact,
-  rowHeight = 26,
+  rowHeight = 30,
   className,
 }: Props) {
   const [ref, w] = useMeasuredWidth<HTMLDivElement>()
@@ -50,7 +50,7 @@ export function Dumbbell({
       {w > 0 && rows.length > 0 && (() => {
         const m = {
           t: 6,
-          r: 46,
+          r: 92,
           b: 24,
           l: Math.min(130, Math.max(90, w * 0.3)),
         }
@@ -59,17 +59,20 @@ export function Dumbbell({
         const iw = w - m.l - m.r
         const hi =
           domainMax ?? Math.max(...rows.map((r) => Math.max(r.a, r.b))) * 1.6
+        /* A LOG AXIS STARTS AT THE DECADE THE DATA STARTS IN. From one, six
+           sites with thousands of visitors each were six short marks crowded
+           into the last fifth of the plot. */
+        const lo = log
+          ? Math.pow(10, Math.floor(Math.log10(Math.max(1, Math.min(...rows.map((r) => Math.max(1, Math.min(r.a, r.b))))))))
+          : 0
         const X = log
-          ? (v: number) => m.l + (Math.log10(Math.max(v, 1)) / Math.log10(hi)) * iw
+          ? (v: number) =>
+              m.l + ((Math.log10(Math.max(v, lo)) - Math.log10(lo)) / Math.max(Math.log10(hi) - Math.log10(lo), 1e-6)) * iw
           : (v: number) => m.l + (Math.max(v, 0) / hi) * iw
 
-        // Log gridlines are the powers of ten inside the domain; a linear
-        // axis gets four evenly spaced ones.
         const gridValues: number[] = []
         if (log) {
-          for (let p = 1; Math.pow(10, p) <= hi + 1e-9; p++) {
-            gridValues.push(Math.pow(10, p))
-          }
+          for (let p = Math.log10(lo); Math.pow(10, p) <= hi + 1e-9; p++) gridValues.push(Math.pow(10, p))
         } else {
           for (let k = 1; k <= 4; k++) gridValues.push((hi / 4) * k)
         }
@@ -80,7 +83,7 @@ export function Dumbbell({
             height={H}
             viewBox={`0 0 ${w} ${H}`}
             role="group"
-            aria-label={`${label} — ${names[0]} and ${names[1]} per row${log ? ", log scale" : ""}`}
+            aria-label={`${label}: ${names[0]} and ${names[1]} per row${log ? ", log scale" : ""}`}
             className="block"
           >
             {gridValues.map((v) => (
@@ -99,23 +102,13 @@ export function Dumbbell({
                   y={m.t + ih + 15}
                   textAnchor="middle"
                   fill="var(--muted-foreground)"
-                  fontSize={10.5}
+                  fontSize={11}
                   className="tabular-nums"
                 >
                   {format(v)}
                 </text>
               </g>
             ))}
-            <line
-              x1={m.l}
-              x2={m.l}
-              y1={m.t}
-              y2={m.t + ih}
-              stroke="var(--line-strong)"
-              strokeWidth={1}
-              shapeRendering="crispEdges"
-            />
-
             {rows.map((r, i) => {
               const y = m.t + i * rowHeight + rowHeight / 2
               const hot = tip !== null && tip.title === r.label
@@ -150,15 +143,13 @@ export function Dumbbell({
                     width={w}
                     height={rowHeight}
                     rx={6}
-                    fill={hot ? "var(--muted)" : "transparent"}
+                    fill={hot ? "var(--control)" : "transparent"}
                   />
                   <text
-                    x={m.l - 12}
-                    y={y + 3.5}
-                    textAnchor="end"
-                    fill="var(--muted-foreground)"
-                    fontSize={11.5}
-                    fontWeight={560}
+                    x={0}
+                    y={y + 4}
+                    fill="var(--foreground)"
+                    fontSize={13}
                   >
                     {r.label}
                   </text>
@@ -189,13 +180,14 @@ export function Dumbbell({
                     strokeWidth={2}
                   />
                   <text
-                    x={X(Math.max(r.a, r.b)) + 10}
-                    y={y + 3.5}
-                    fill="var(--muted-foreground)"
-                    fontSize={10.5}
+                    x={w}
+                    y={y + 4}
+                    textAnchor="end"
+                    fill="var(--foreground)"
+                    fontSize={12.5}
                     className="tabular-nums"
                   >
-                    {format(Math.max(r.a, r.b))}
+                    {format(r.a)} · {format(r.b)}
                   </text>
                 </g>
               )

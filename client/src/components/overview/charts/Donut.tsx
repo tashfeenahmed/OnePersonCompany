@@ -50,7 +50,7 @@ export function Donut({
         const cx = w / 2
         const cy = H / 2
         const R = Math.min(w, H) / 2 - 8
-        const rIn = R * 0.63
+        const rIn = R * 0.68
         const gap = 2 / R
 
         let a0 = -Math.PI / 2
@@ -115,8 +115,8 @@ export function Donut({
               y={cy - 1}
               textAnchor="middle"
               fill="var(--foreground)"
-              fontSize={22}
-              fontWeight={660}
+              fontSize={21}
+              fontWeight={600}
               letterSpacing="-0.02em"
               className="tabular-nums"
             >
@@ -124,10 +124,10 @@ export function Donut({
             </text>
             <text
               x={cx}
-              y={cy + 16}
+              y={cy + 18}
               textAnchor="middle"
               fill="var(--muted-foreground)"
-              fontSize={10.5}
+              fontSize={11.5}
             >
               {centerNote}
             </text>

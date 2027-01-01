@@ -2,7 +2,9 @@ import { useLive } from "@/lib/live";
 import { Link } from "react-router-dom";
 import { call } from "@/lib/api";
 import type { InboxItem } from "@/lib/api/inbox";
+import { ChevronRight } from "lucide-react";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { useDetailDrawer } from "./DetailDrawer";
 import { useUndoActions, type UndoResult } from "./UndoActions";
 
@@ -27,13 +29,14 @@ export function InboxItems({ items }: { items: InboxItem[] }) {
   const open = useDetailDrawer();
   const { handled } = useUndoActions();
   const visible = items.filter(i => !handled.has(i.id));
-  return <div className="divide-y">
-    {!visible.length && <p className="py-4 text-sm text-muted-foreground">Nothing needs your attention.</p>}
-    {visible.slice(0, 8).map(item => <button key={item.id} type="button" className="flex w-full items-start gap-3 rounded-lg px-2 py-3 text-left hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-primary" onClick={() => open({ title: item.source, description: "Review and handle this item.", content: <InboxItemDetails item={item}/> })}>
-      <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${item.priority === 1 ? "bg-warn" : "bg-muted-foreground"}`}/>
-      <span className="min-w-0 flex-1"><span className="line-clamp-2 text-xs font-medium">{item.title}</span><span className="mt-1 block text-[11px] text-muted-foreground">{item.source} · {ago(item.at)}</span></span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">Review →</span>
+  return <div>
+    {!visible.length && <p className="type-small text-muted-foreground py-2">Nothing needs your attention.</p>}
+    {visible.slice(0, 8).map(item => <button key={item.id} type="button" className="hover:bg-control focus-visible:ring-ring -mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2" onClick={() => open({ title: item.source, description: "Review and handle this item.", content: <InboxItemDetails item={item}/> })}>
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${item.priority === 1 ? "bg-warn" : "bg-muted-foreground"}`}/>
+      <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-2"><span className="type-small max-w-full shrink-0 truncate font-medium sm:max-w-[60%]" title={plain(item.title)}>{plain(item.title)}</span>{item.detail && <span className="type-small text-muted-foreground min-w-0 truncate">{plain(item.detail)}</span>}</span>
+      <span className="type-meta text-muted-foreground shrink-0">{item.source} · {ago(item.at)}</span>
+      <ChevronRight aria-hidden className="text-muted-foreground size-3.5 shrink-0" strokeWidth={1.8}/>
     </button>)}
-    {visible.length > 8 && <Link to="/action-inbox" className="block pt-3 text-xs underline">View all {visible.length} actions</Link>}
+    {visible.length > 8 && <Link to="/action-inbox" className="type-small text-muted-foreground hover:text-foreground mt-2 inline-block underline underline-offset-2">View all {visible.length} actions</Link>}
   </div>;
 }

@@ -8281,7 +8281,7 @@ Object.assign(LIVE_BUILDERS, {
         value: priced.reduce((n, e) => n + (e.monthly ?? 0), 0),
         rows: rows.length,
         sub:
-          `${count(rows.length)} ${unit}${rows.length === 1 ? "" : "s"}` +
+          `${count(rows.length)} ${unit}${rows.length === 1 ? "" : unit === "box" ? "es" : "s"}` +
           (unpriced
             ? unpriced === rows.length
               ? " · none priced"
