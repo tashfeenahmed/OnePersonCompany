@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { completedBoardMove } from "@/lib/boardCompletion";
 import { carriedCards, groupAnchor } from "@/lib/boardSelection";
 import { burstConfetti, clearConfetti } from "@/lib/confetti";
-import { Archive, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { Archive, NotebookText, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,7 +14,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/PageHeader";
+import { Segmented } from "@/components/Segmented";
 import { Textarea } from "@/components/ui/textarea";
 import { useBoard } from "@/hooks/useBoard";
 import { BoardColumnMenu } from "@/components/BoardColumnMenu";
@@ -117,7 +119,6 @@ export function Board() {
      rather than an index, so the filter survives a venture being renamed and
      falls back to All when one is deleted. */
   const [venture, setVenture] = useState<string | null>(null);
-  const [showAllVentures, setShowAllVentures] = useState(false);
 
   /* THE DRAG, held here because a drag crosses columns — see the header.
      `drag` is the card being carried; `drop` is where it would land, said as
@@ -145,6 +146,7 @@ export function Board() {
    *  the reply has already superseded. */
   const [opened, setOpened] = useState<number | null>(null);
   const [newColumn, setNewColumn] = useState("");
+  const [namingColumn, setNamingColumn] = useState(false);
   const [addingColumn, setAddingColumn] = useState(false);
   const [removingColumn, setRemovingColumn] = useState<BoardColumn | null>(null);
   /* The archive list, opened from the header's count. Fetched on open rather
@@ -211,12 +213,6 @@ export function Board() {
     ventures.set(id, { ...cached, id, name: v.name, slug: v.slug, stage: v.stage, color: v.color });
   }
   const ventureList = [...ventures.values()];
-  const visibleVentures = showAllVentures ? ventureList : ventureList.slice(0, 4);
-  // Keep the active filter visible when collapsing the list.
-  if (!showAllVentures && venture && ventures.has(venture) && !visibleVentures.some((v) => v.id === venture)) {
-    visibleVentures[3] = ventures.get(venture)!;
-  }
-
   /**
    * Every write on this page goes through here.
    *
@@ -337,7 +333,7 @@ export function Board() {
     return (
       <Empty
         title="The board cannot be read"
-        body={`${error}. The API holds every card, so there is nothing to show from here — not even an empty board, which would be a claim rather than a fact.`}
+        body={`${error}. The API holds every card, so there is nothing to show from here, not even an empty board, which would be a claim rather than a fact.`}
         action={
           <Button variant="outline" onClick={reload}>
             Try again
@@ -362,65 +358,57 @@ export function Board() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="shrink-0 px-6 pt-4 pb-3.5">
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <h1 className="mb-1 text-[27px] font-normal tracking-[-0.025em]">Board</h1>
-            <p className="text-muted-foreground text-[14.5px]">
-              {data.totals.cards === 0
-                ? "Nothing on it yet."
-                : `${data.totals.cards} ${data.totals.cards === 1 ? "card" : "cards"} · ${data.totals.done} done · ${filed} filed under a venture`}
-              {data.totals.archived > 0 && (
-                <>
-                  {" · "}
-                  <button
-                    type="button"
-                    className="underline underline-offset-2 decoration-dotted hover:decoration-solid"
-                    title="Archived cards are kept and left out of every column. Open the list to read them or restore one."
-                    onClick={() => void openArchive()}
-                  >
-                    {data.totals.archived} archived
-                  </button>
-                </>
-              )}
+      <PageHeader
+        title="Board"
+        info={
+          <>
+            <p>
+              {filed} of {data.totals.cards} {data.totals.cards === 1 ? "card is" : "cards are"} filed under a venture.
             </p>
-          </div>
-          <BoardAutomation onChecked={() => void reload()} />
-        </div>
-        {error && <p role="status" className="mt-2 text-xs text-muted-foreground">Could not refresh. Showing your last saved board.</p>}
-
-        <div id="board-venture-filters" role="group" aria-label="Filter by venture" className="mt-3.5 flex flex-wrap items-center gap-1.5">
-          <Chip active={venture === null} onClick={() => filterTo(null)}>
-            All
-          </Chip>
-          {visibleVentures.map((v) => (
-            <Chip
-              key={v.id}
-              active={venture === v.id}
-              onClick={() => filterTo(venture === v.id ? null : v.id)}
-            >
-              <VentureMark venture={v} size={13} />
-              {v.name}
-            </Chip>
-          ))}
-          {ventureList.length > 4 && (
-            <button
-              type="button"
-              aria-expanded={showAllVentures}
-              aria-controls="board-venture-filters"
-              onClick={() => setShowAllVentures((value) => !value)}
-              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {showAllVentures ? "Show less" : "Show all"}
-              <ChevronDown aria-hidden="true" className={cn("size-3.5 transition-transform", showAllVentures && "rotate-180")} />
-            </button>
-          )}
-        </div>
+            <p className="text-muted-foreground">
+              Drag a card, or a column by its name, to move it. Shift-click selects several cards.
+            </p>
+          </>
+        }
+        meta={
+          <>
+            <span>
+              {data.totals.cards === 0
+                ? "Nothing on it yet"
+                : `${data.totals.cards} ${data.totals.cards === 1 ? "card" : "cards"}, ${data.totals.done} done`}
+            </span>
+            {data.totals.archived > 0 && (
+              <button
+                type="button"
+                className="hover:text-foreground decoration-foreground/25 underline underline-offset-[3px]"
+                title="Archived cards are kept and left out of every column. Open the list to read them or restore one."
+                onClick={() => void openArchive()}
+              >
+                {data.totals.archived} archived
+              </button>
+            )}
+          </>
+        }
+        actions={
+          <>
+            <BoardAutomation onChecked={() => void reload()} />
+            <VentureSelect
+              label="Show venture"
+              ventures={ventureList}
+              value={venture && ventures.has(venture) ? venture : null}
+              onChange={filterTo}
+              none="All ventures"
+              align="end"
+            />
+          </>
+        }
+      >
+        {error && <p role="status" className="type-small text-muted-foreground mt-2">Could not refresh. Showing your last saved board.</p>}
 
         {selectedCount > 0 && (
-          <div role="status" className="mt-3 flex items-center gap-2 text-[13px] text-muted-foreground">
+          <div role="status" className="type-small mt-2 flex items-center gap-2 text-muted-foreground">
             <span>
-              {selectedCount} {selectedCount === 1 ? "card" : "cards"} selected · drag any of them to move {selectedCount === 1 ? "it" : "them all"} · Esc to clear
+              {selectedCount} {selectedCount === 1 ? "card" : "cards"} selected. Drag any of them to move {selectedCount === 1 ? "it" : "them all"}, Esc to clear.
             </span>
             <button
               type="button"
@@ -437,7 +425,7 @@ export function Board() {
             visible event is a card sliding home, which reads as a bug in the
             drag rather than as an answer. */}
         {refused && (
-          <div className="border-destructive/30 bg-destructive/5 text-destructive mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-[13.5px]">
+          <div className="bg-bad-bg text-bad-ink type-small mt-2 flex items-start gap-2 rounded-lg px-3 py-2">
             <span className="min-w-0 flex-1">
               That did not save, so the board is as it was. {refused}
             </span>
@@ -449,12 +437,12 @@ export function Board() {
             </button>
           </div>
         )}
-      </div>
+      </PageHeader>
 
       {/* The lanes. This row is the only thing on the page that scrolls
           sideways, and `min-h-0` is what lets each lane scroll itself rather
           than growing the row. */}
-      <div className="flex min-h-0 flex-1 gap-2.5 overflow-x-auto px-6 pb-6">
+      <div className="flex min-h-0 flex-1 snap-x snap-proximity scroll-px-4 gap-3 overflow-x-auto px-2 pt-2 pb-4 md:scroll-px-5 md:px-5">
         {data.columns.map((column, index) => (
           <Column
             key={column.id}
@@ -518,10 +506,19 @@ export function Board() {
             }
           />
         ))}
-        <form className="w-64 shrink-0 space-y-2 rounded-xl border border-dashed p-3 self-start" onSubmit={(e) => { e.preventDefault(); if (newColumn.trim() && !addingColumn) { setAddingColumn(true); void mutate(async () => { const doc = await api.boardAddColumn(newColumn.trim()); setNewColumn(""); return doc; }).finally(() => setAddingColumn(false)); } }}>
-          <Input aria-label="New column name" placeholder="Column name" value={newColumn} maxLength={200} onChange={(e) => setNewColumn(e.target.value)} />
-          <Button type="submit" variant="outline" disabled={!newColumn.trim() || addingColumn}><Plus className="size-4" /> Add column</Button>
-        </form>
+        {namingColumn ? (
+          <form className="w-64 shrink-0 space-y-2 self-start px-2 pt-1" onSubmit={(e) => { e.preventDefault(); if (newColumn.trim() && !addingColumn) { setAddingColumn(true); void mutate(async () => { const doc = await api.boardAddColumn(newColumn.trim()); setNewColumn(""); setNamingColumn(false); return doc; }).finally(() => setAddingColumn(false)); } }}>
+            <Input autoFocus aria-label="New column name" placeholder="Column name" value={newColumn} maxLength={200} onChange={(e) => setNewColumn(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setNewColumn(""); setNamingColumn(false); } }} />
+            <div className="flex gap-1.5">
+              <Button type="submit" size="sm" disabled={!newColumn.trim() || addingColumn}>Add column</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setNewColumn(""); setNamingColumn(false); }}>Cancel</Button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" onClick={() => setNamingColumn(true)} className="text-muted-foreground hover:bg-control hover:text-foreground focus-visible:ring-ring type-small mr-4 flex h-9 shrink-0 items-center gap-1.5 self-start rounded-lg px-2.5 whitespace-nowrap outline-none focus-visible:ring-2">
+            <Plus className="size-4" strokeWidth={1.7} /> Add column
+          </button>
+        )}
       </div>
 
       <Dialog open={removingColumn !== null} onOpenChange={(open) => !open && setRemovingColumn(null)}>
@@ -538,15 +535,15 @@ export function Board() {
               Out of the way, not gone. Restoring puts a card back in the column it was archived from.
             </DialogDescription>
           </DialogHeader>
-          {archiveError && <p role="alert" className="text-destructive text-sm">{archiveError}</p>}
+          {archiveError && <p role="alert" className="text-bad-ink text-sm">{archiveError}</p>}
           {archivedCards === null ? (
             !archiveError && <p role="status" className="text-sm text-muted-foreground">Reading the archive…</p>
           ) : archivedCards.length === 0 ? (
             <p role="status" className="text-sm text-muted-foreground">Nothing archived.</p>
           ) : (
-            <ul className="max-h-[45vh] space-y-2 overflow-y-auto">
+            <ul className="max-h-[45vh] space-y-1 overflow-y-auto">
               {archivedCards.map((row) => (
-                <li key={row.id} className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2">
+                <li key={row.id} className="flex items-center gap-3 py-1">
                   <span className="min-w-0 flex-1 truncate text-sm" title={row.title}>{row.title}</span>
                   {row.archivedAt && <span className="shrink-0 text-xs text-muted-foreground">{day(row.archivedAt)}</span>}
                   <Button variant="outline" size="sm" disabled={restoring === row.id} onClick={() => void restore(row.id)}>
@@ -562,7 +559,15 @@ export function Board() {
       <Dialog open={openedCard !== null} onOpenChange={(o) => !o && setOpened(null)}>
         {/* Wide enough for the notes to be read as a paragraph rather than a
             column: the notes box is the reason a card is opened at all. */}
-        <DialogContent className="sm:max-w-[760px]">
+        <DialogContent
+          className="sm:max-w-[680px]"
+          /* Opened to be read as often as to be changed, so nothing is being
+             typed into yet and a phone keeps its keyboard down. */
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)?.focus();
+          }}
+        >
           {/* Mounted only while it is open, and keyed on the card, so the form
               initialises from the card once. An effect that reset the fields on
               every open would also reset them under the owner's hands the
@@ -775,7 +780,8 @@ function Column({
   return (
     <section
       className={cn(
-        "bg-secondary/50 dark:bg-card/40 relative flex h-full min-h-0 w-[276px] shrink-0 flex-col rounded-[14px]",
+        "relative flex h-full min-h-0 w-[min(288px,82vw)] shrink-0 snap-start flex-col rounded-2xl transition-colors",
+        drag !== null && drop !== undefined && "bg-control",
         columnDrag?.carried && "opacity-40",
       )}
       /* A COLUMN DRAG IS ANSWERED ON CAPTURE and stopped there, so the cards'
@@ -821,7 +827,7 @@ function Column({
         }}
         onDragEnd={onColumnDragEnd}
         title="Drag to reorder columns"
-        className="flex shrink-0 cursor-grab items-center gap-1.5 px-2.5 py-2 active:cursor-grabbing"
+        className="flex h-10 shrink-0 cursor-grab items-center gap-2 pr-2 pl-3.5 active:cursor-grabbing"
       >
         {renaming ? (
           <Input
@@ -837,7 +843,7 @@ function Column({
                 setRenaming(false);
               }
             }}
-            className="h-6 px-1.5 text-[13.5px]"
+            className="h-7 px-1.5 text-[14px]"
           />
         ) : (
           <button
@@ -846,22 +852,23 @@ function Column({
               setRenaming(true);
             }}
             title="Rename this column"
-            className="truncate text-[13.5px] font-medium tracking-tight"
+            className="type-card focus-visible:ring-ring truncate rounded-sm outline-none focus-visible:ring-2"
           >
             {column.title}
           </button>
         )}
 
-        <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">
+        <span className="type-small text-muted-foreground shrink-0 tabular-nums">
           {hidden > 0 ? `${shown.length} of ${column.count}` : column.count}
         </span>
 
         {column.wipLimit !== null && (
-          <span title={`Card limit: ${column.wipLimit}${column.overLimit ? " — over limit" : ""}`}
-            className={cn("shrink-0 text-[12.5px]", column.overLimit ? "text-warn font-medium" : "text-muted-foreground")}>
+          <span title={`Card limit: ${column.wipLimit}${column.overLimit ? ", over limit" : ""}`}
+            className={cn("type-small -ml-1 shrink-0 tabular-nums", column.overLimit ? "text-warn-ink font-medium" : "text-muted-foreground")}>
             / {column.wipLimit}
           </span>
         )}
+        <span className="flex-1" />
         <BoardColumnMenu column={column} ventures={ventures} onLimit={onLimit} onRemove={onRemove}
           onMoveLeft={onMoveLeft} onMoveRight={onMoveRight} />
       </header>
@@ -873,7 +880,7 @@ function Column({
         role="region"
         aria-label={`${column.title} cards`}
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto px-2"
+        className="focus-visible:ring-ring min-h-0 flex-1 overflow-y-auto rounded-2xl px-2 pb-4 outline-none [mask-image:linear-gradient(to_bottom,black_calc(100%-18px),transparent)] focus-visible:ring-2"
         onScroll={(e) => {
           const el = e.currentTarget;
           if (remaining > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 160) showMore();
@@ -920,7 +927,7 @@ function Column({
         ))}
 
         {remaining > 0 && (
-          <div className="grid gap-1 py-3 text-center text-[12px] text-muted-foreground">
+          <div className="type-meta grid gap-1 py-3 text-center text-muted-foreground">
             <span>{visible.length} of {shown.length} shown</span>
             <button
               type="button"
@@ -934,18 +941,18 @@ function Column({
         )}
 
         {!shown.length && (
-          <div className="text-muted-foreground rounded-lg border border-dashed px-3 py-6 text-center text-[13px] leading-relaxed">
+          <div className="type-small text-muted-foreground px-1.5 py-2">
             {drop === null && drag !== null ? (
               "Drop it here"
             ) : hidden > 0 ? (
               `Nothing here for this venture. ${hidden} ${hidden === 1 ? "card" : "cards"} hidden by the filter.`
             ) : boardEmpty && column.key === "backlog" ? (
               <>
-                Nothing on the board yet. Type the first card below — it lands
+                Nothing on the board yet. Type the first card below. It lands
                 here, and you drag it right as it gets done.
               </>
             ) : (
-              "Empty."
+              "No cards."
             )}
           </div>
         )}
@@ -991,9 +998,9 @@ function Column({
         ) : (
           <button
             onClick={() => setAdding(true)}
-            className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13.5px]"
+            className="text-muted-foreground hover:bg-control hover:text-foreground focus-visible:ring-ring type-small flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 outline-none focus-visible:ring-2"
           >
-            <Plus className="size-3.5" strokeWidth={1.6} />
+            <Plus className="size-4" strokeWidth={1.7} />
             Add a card
           </button>
         )}
@@ -1026,11 +1033,11 @@ function Insertion() {
  * is a word in a pill and means HOW MUCH OF A HURRY; a venture is a colour and
  * a name and means WHOSE WORK. Only the venture carries the store's own hue.
  */
-const URGENCY: { word: string; chip: string }[] = [
-  { word: "low", chip: "bg-secondary text-muted-foreground" },
-  { word: "normal", chip: "bg-secondary text-muted-foreground" },
-  { word: "high", chip: "bg-warn/10 text-warn" },
-  { word: "urgent", chip: "bg-destructive/10 text-destructive" },
+const URGENCY: { word: string; label: string; badge: "muted" | "warn" | "destructive"; tone?: string }[] = [
+  { word: "low", label: "Low", badge: "muted" },
+  { word: "normal", label: "Normal", badge: "muted" },
+  { word: "high", label: "High", badge: "warn", tone: "text-warn-ink" },
+  { word: "urgent", label: "Urgent", badge: "destructive", tone: "text-bad-ink" },
 ];
 
 function CardTile({
@@ -1064,7 +1071,14 @@ function CardTile({
   return (
     <div
       draggable
-      aria-selected={selected}
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected || undefined}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        onOpen();
+      }}
       onClick={(e) => (e.shiftKey || e.metaKey || e.ctrlKey ? onToggle() : onOpen())}
       /* Shift-click would otherwise select the text between two cards. */
       onMouseDown={(e) => e.shiftKey && e.preventDefault()}
@@ -1093,27 +1107,17 @@ function CardTile({
         onDrop(e.clientY > r.top + r.height / 2, { x: e.clientX, y: e.clientY });
       }}
       className={cn(
-        "bg-card hover:bg-card-hover my-1 cursor-grab rounded-[12px] px-3 py-2.5 transition-colors",
+        "bg-card hover:bg-card-hover focus-visible:ring-ring my-1 cursor-grab rounded-xl px-3.5 py-3 transition-colors outline-none focus-visible:ring-2",
         selected && "ring-primary ring-2",
         dragging && "opacity-35",
       )}
     >
-      <div className="text-[13.5px] leading-snug">{card.title}</div>
+      <div className="type-body leading-[1.4]">{card.title}</div>
 
-      {/* ONE LINE OF THE BODY AND NOT A WORD MORE. A card is a handle on a
-          piece of work; the note is for the dialog. `line-clamp-1` rather than
-          a substring so a long word cannot break the layout and so nothing is
-          cut mid-character. */}
-      {card.body && (
-        <div className="text-muted-foreground mt-1 line-clamp-1 text-[12.5px]">
-          {card.body}
-        </div>
-      )}
-
-      {(venture || card.urgency !== 1 || card.due) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      {(venture || card.urgency !== 1 || card.due || card.body) && (
+        <div className="type-meta text-muted-foreground mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {venture && (
-            <span className="text-muted-foreground flex items-center gap-1 text-[12px]">
+            <span className="flex min-w-0 items-center gap-1.5">
               <VentureMark venture={venture} size={13} />
               {venture.name}
             </span>
@@ -1122,29 +1126,23 @@ function CardTile({
           {/* Normal draws nothing. It is the default and most of the board,
               and a chip on every card is a chip that says nothing. */}
           {card.urgency !== 1 && (
-            <span
-              className={cn(
-                "rounded-4xl px-1.5 py-px text-[11.5px] font-medium",
-                urgency.chip,
-              )}
-            >
-              {urgency.word}
-            </span>
+            <Badge variant={urgency.badge}>{urgency.label}</Badge>
           )}
 
           {card.due && (
-            <span
-              className={cn(
-                "text-[12px]",
-                overdue
-                  ? "text-destructive"
-                  : dueToday
-                    ? "text-warn"
-                    : "text-muted-foreground",
-              )}
-            >
-              {overdue ? "overdue · " : ""}
+            <span className={cn(overdue ? "text-bad-ink font-medium" : dueToday && "text-warn-ink font-medium")}>
+              {overdue ? "Overdue, " : dueToday ? "Today, " : ""}
               {day(card.due)}
+            </span>
+          )}
+
+          {/* THE NOTE IS SAID TO EXIST, NOT QUOTED. A card is a handle on a
+              piece of work and the note is for the dialog; its first words
+              under every title were the longest thing on the board and the
+              least read. They are in the tooltip, and whole in the card. */}
+          {card.body && (
+            <span className="ml-auto" title={card.body.length > 240 ? `${card.body.slice(0, 240)}…` : card.body}>
+              <NotebookText className="size-3.5" strokeWidth={1.6} aria-label="Has notes" />
             </span>
           )}
         </div>
@@ -1212,68 +1210,68 @@ function CardForm({
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>Card</DialogTitle>
+      <DialogHeader className="pr-8">
+        <DialogTitle className="sr-only">Edit card</DialogTitle>
+        {/* The title IS the heading, and it is typed into where it stands. */}
+        <textarea
+          aria-label="Title"
+          rows={1}
+          value={title}
+          autoComplete="off"
+          onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            save();
+          }}
+          className="type-page hover:bg-control focus-visible:bg-control -mx-2 transition-colors field-sizing-content resize-none rounded-lg bg-transparent px-2 py-1 outline-none"
+        />
         <DialogDescription>
-          In {column?.title ?? "a column that has gone"} · added{" "}
-          {day(card.createdAt)}
-          {card.doneAt && ` · done ${day(card.doneAt)}`}
+          In {column?.title ?? "a column that has gone"}, added {day(card.createdAt)}
+          {card.doneAt && `, done ${day(card.doneAt)}`}
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4">
-        <div className="grid gap-1.5">
-          <Label htmlFor="card-title">Title</Label>
-          <Input
-            id="card-title"
-            value={title}
-            autoFocus
-            autoComplete="off"
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && save()}
-          />
-        </div>
+      <div className="grid gap-5">
+        <dl className="grid gap-3 sm:grid-cols-[88px_1fr] sm:items-center">
+          <dt className="type-small text-muted-foreground max-sm:-mb-1.5">Venture</dt>
+          <dd>
+            {/* THE SAME DROPDOWN THE RUN PAGES USE. A row of chips was the
+                right control at four ventures and a wall at nineteen; the
+                dropdown is one line whatever the count, and carries the mark
+                and the stage the chips could not fit. */}
+            <VentureSelect
+              ventures={ventures}
+              value={ventureId}
+              onChange={setVentureId}
+              none="No venture"
+              className="w-fit"
+            />
+            {/* A card can carry a venture id the store no longer has: the
+                ventures live in this browser and the card lives on the server.
+                Saying so beats drawing nothing and letting it look unfiled. */}
+            {card.ventureId && !ventures.some((v) => v.id === card.ventureId) && (
+              <p className="type-meta text-muted-foreground mt-1.5">
+                Filed under a venture this browser does not have
+                (<code>{card.ventureId}</code>). Choosing another replaces it.
+              </p>
+            )}
+          </dd>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="card-body">Notes</Label>
-          <Textarea
-            id="card-body"
-            value={body}
-            /* Room for a paragraph before it has to scroll — the notes are the
-               reason the card is opened, and the dialog is wide enough now to
-               read them as one. It still grows with what is typed. */
-            className="min-h-32"
-            placeholder="What it actually involves, links, whatever the title cannot hold."
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </div>
+          <dt className="type-small text-muted-foreground max-sm:-mb-1.5">Urgency</dt>
+          <dd>
+            <Segmented
+              label="Urgency"
+              value={urgency}
+              onChange={setUrgency}
+              options={URGENCY.map((u, i) => ({ key: i, label: u.label, tone: u.tone }))}
+            />
+          </dd>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div className="grid gap-1.5">
-            <Label>Urgency</Label>
-            <div className="flex gap-1">
-              {URGENCY.map((u, i) => (
-                <button
-                  key={u.word}
-                  type="button"
-                  aria-pressed={urgency === i}
-                  onClick={() => setUrgency(i)}
-                  className={cn(
-                    "rounded-lg border px-2 py-1 text-[12.5px] capitalize",
-                    urgency === i
-                      ? "border-foreground/40 font-medium"
-                      : "text-muted-foreground border-transparent",
-                    urgency === i && i >= 2 && u.chip,
-                  )}
-                >
-                  {u.word}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="card-due">Due</Label>
+          <dt className="type-small text-muted-foreground max-sm:-mb-1.5">
+            <label htmlFor="card-due">Due</label>
+          </dt>
+          <dd>
             {/* A day, not a moment. The server stores 'YYYY-MM-DD' and this
                 input speaks exactly that, so nothing has to decide what
                 midnight means in which offset. Empty is "no date", which is a
@@ -1283,47 +1281,38 @@ function CardForm({
               type="date"
               value={due}
               onChange={(e) => setDue(e.target.value)}
+              className="w-40"
             />
-          </div>
-        </div>
+          </dd>
+        </dl>
 
         <div className="grid gap-1.5">
-          <Label>Venture</Label>
-          {/* THE SAME DROPDOWN THE RUN PAGES USE. A row of chips was the
-              right control at four ventures and a wall at nineteen; the
-              dropdown is one line whatever the count, and carries the mark
-              and the stage the chips could not fit. */}
-          <VentureSelect
-            ventures={ventures}
-            value={ventureId}
-            onChange={setVentureId}
-            none="No venture"
-            className="w-fit"
+          <label htmlFor="card-body" className="type-small text-muted-foreground">Notes</label>
+          <Textarea
+            id="card-body"
+            value={body}
+            /* Room for a paragraph before it has to scroll: the notes are the
+               reason the card is opened, and the dialog is wide enough now to
+               read them as one. It still grows with what is typed. */
+            className="min-h-32"
+            placeholder="What it actually involves, links, whatever the title cannot hold."
+            onChange={(e) => setBody(e.target.value)}
           />
-          {/* A card can carry a venture id the store no longer has — the
-              ventures live in this browser and the card lives on the server.
-              Saying so beats drawing nothing and letting it look unfiled. */}
-          {card.ventureId && !ventures.some((v) => v.id === card.ventureId) && (
-            <p className="text-muted-foreground text-[12.5px]">
-              Filed under a venture this browser does not have
-              (<code>{card.ventureId}</code>). Choosing another replaces it.
-            </p>
-          )}
         </div>
       </div>
 
-      <DialogFooter className="sm:justify-start">
+      <DialogFooter className="flex-row flex-wrap justify-start gap-1.5 max-sm:[&_svg]:hidden">
         <Button onClick={save}>Save</Button>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="ghost" onClick={onArchive} className="sm:ml-auto">
+        <Button variant="ghost" onClick={onArchive} className="ml-auto">
           <Archive className="size-[15px]" strokeWidth={1.8} />
           Archive
         </Button>
         <Button
           variant="ghost"
-          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+          className="text-bad-ink hover:text-bad-ink hover:bg-bad-bg"
           onClick={() => (confirming ? onDelete() : setConfirming(true))}
         >
           <Trash2 className="size-[15px]" strokeWidth={1.8} />
@@ -1338,31 +1327,6 @@ function CardForm({
 /*  Small things                                                          */
 /* ====================================================================== */
 
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[13px]",
-        active
-          ? "border-foreground/40 text-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground border-transparent",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Empty({
   title,
   body,
@@ -1375,9 +1339,9 @@ function Empty({
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-6">
       <div className="max-w-[420px] text-center">
-        <h1 className="text-[20px] font-normal tracking-[-0.02em]">{title}</h1>
+        <h1 className="type-section">{title}</h1>
         {body && (
-          <p className="text-muted-foreground mt-1.5 text-[14px] leading-relaxed">
+          <p className="type-body text-muted-foreground mt-1.5">
             {body}
           </p>
         )}

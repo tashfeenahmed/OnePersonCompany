@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Box, ServerIcon } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
-import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
 import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { ago, bytes, count, duration } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { MeterBar, Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
@@ -55,7 +54,7 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
   if (!d.boxes.length)
     return (
       <PanelEmpty>
-        No box is connected. Add one above as <code>user@host</code> — the key
+        No box is connected. Add one above as <code>user@host</code>. The key
         is optional, and with none ssh uses this machine's own agent and{" "}
         <code>~/.ssh</code> defaults.
       </PanelEmpty>
@@ -73,12 +72,12 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
       <Tiles
         items={[
           {
-            v: t.memoryBytes ? `${bytes(t.memoryBytes.used)} / ${bytes(t.memoryBytes.total)}` : "—",
+            v: t.memoryBytes ? `${bytes(t.memoryBytes.used)} / ${bytes(t.memoryBytes.total)}` : "-",
             k: "memory used, summed",
           },
           {
-            v: t.fullestDisk?.percent === null || !t.fullestDisk ? "—" : `${t.fullestDisk.percent}%`,
-            k: t.fullestDisk ? `fullest disk — ${t.fullestDisk.box} ${t.fullestDisk.mount}` : "no disk read",
+            v: t.fullestDisk?.percent === null || !t.fullestDisk ? "-" : `${t.fullestDisk.percent}%`,
+            k: t.fullestDisk ? `fullest disk: ${t.fullestDisk.box} ${t.fullestDisk.mount}` : "no disk read",
           },
           {
             v: String(t.load.boxesOverOnePerCpu),
@@ -92,35 +91,32 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
         {d.boxes.map((b, i) => (
           <Row key={b.accountId} first={i === 0}>
             <div className="flex flex-wrap items-center gap-2">
-              <ServerIcon
-                className={cn(
-                  "size-4 shrink-0",
-                  b.sample ? "text-ok" : "text-muted-foreground",
-                )}
-                strokeWidth={1.6}
+              <span
+                className={cn("size-1.5 shrink-0 rounded-full", b.sample ? "bg-ok" : "bg-muted-foreground/50")}
+                role="img"
+                aria-label={b.sample ? "answering" : "not read yet"}
               />
-              <span className="text-[14px] font-medium">{b.label}</span>
-              <span className="text-muted-foreground font-mono text-[12.5px]">
+              <span className="type-card">{b.label}</span>
+              <span className="text-muted-foreground type-meta">
                 {b.hostname ?? b.target ?? "no address cached yet"}
               </span>
               {b.docker && (
-                <Badge variant="secondary" className="hidden sm:inline-flex">
-                  <Box className="size-3" strokeWidth={1.8} />
-                  {b.docker.installed ? `${b.docker.running} running` : "no docker"}
-                </Badge>
+                <span className="type-meta text-muted-foreground">
+                  {b.docker.installed ? `${b.docker.running} containers running` : "no docker"}
+                </span>
               )}
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
+              <span className="text-muted-foreground ml-auto type-meta">
                 up {duration(b.sample?.uptimeSeconds ?? null)} · read {ago(b.okAt)}
               </span>
             </div>
 
             {b.error && (
-              <p className="text-destructive mt-1 text-[12.5px]">{b.error}</p>
+              <p className="text-bad-ink mt-1 type-meta">{plain(b.error)}</p>
             )}
 
             {b.sample ? (
               <>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <div className="mt-3 grid gap-x-8 gap-y-2.5 sm:grid-cols-2">
                   <MeterBar
                     meter={b.sample.memory}
                     label="memory"
@@ -146,7 +142,7 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
                     <MeterBar meter={b.sample.swap} label="swap" />
                   )}
                 </div>
-                <div className="text-muted-foreground mt-1.5 text-[13px] tabular-nums">
+                <div className="text-muted-foreground mt-1.5 type-small tabular-nums">
                   load {count(b.sample.load.one)} / {count(b.sample.load.five)} /{" "}
                   {count(b.sample.load.fifteen)} ·{" "}
                   {b.sample.loadPerCpu === null
@@ -155,29 +151,29 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
                 </div>
               </>
             ) : (
-              <p className="text-muted-foreground mt-1 text-[13px]">
+              <p className="text-muted-foreground mt-1 type-small">
                 Nothing has been read off this box yet. The credential exists;
                 no collection has reached it.
               </p>
             )}
 
             {!!b.counters.length && (
-              <div className="mt-2 flex flex-col gap-0.5">
+              <div className="mt-3 flex flex-col gap-1">
                 {b.counters.map((counter) => (
                   <div
                     key={counter.label}
-                    className="flex flex-wrap items-baseline gap-2 text-[13px]"
+                    className="flex flex-wrap items-baseline gap-2 type-small"
                   >
                     <span className="text-muted-foreground">{counter.label}</span>
                     <span className="tabular-nums">
-                      {counter.latest ? count(counter.latest.value) : "—"}
+                      {counter.latest ? count(counter.latest.value) : "-"}
                     </span>
                     {counter.note && (
-                      <span className="text-muted-foreground text-[12.5px]">
-                        {counter.note}
+                      <span className="text-muted-foreground type-meta">
+                        {plain(counter.note)}
                       </span>
                     )}
-                    <code className="text-muted-foreground ml-auto truncate font-mono text-[12px]">
+                    <code className="text-muted-foreground type-meta ml-auto max-w-full truncate font-mono">
                       {counter.command}
                     </code>
                   </div>
@@ -186,8 +182,8 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
             )}
 
             {!!b.containers.length && (
-              <p className="text-muted-foreground mt-1.5 truncate font-mono text-[12.5px]">
-                {b.containers.map((ct) => ct.name).join(" · ")}
+              <p className="text-muted-foreground type-meta mt-2 wrap-anywhere">
+                Containers: {b.containers.map((ct) => ct.name).join(", ")}
               </p>
             )}
 
@@ -206,9 +202,9 @@ export function FleetPanel({ onCollected }: { onCollected?: () => void }) {
       <Note>{t.load.note}</Note>
       <Note>
         <b className="text-foreground font-medium">Counters are yours.</b> One
-        line of “label = shell command” in Settings above, run on EVERY box as
+        line of “label = shell command” in Settings above, run on every box as
         the account's ssh user. The value is the first number the command prints
-        and only when it exits zero — a failure is a gap on the chart, never a
+        and only when it exits zero. A failure is a gap on the chart, never a
         nought. Nothing else on this box can send a command to a server: no
         route and no agent action can name one.
       </Note>

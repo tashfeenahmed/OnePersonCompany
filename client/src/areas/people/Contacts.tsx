@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, Loader2, Search, Settings2, Users } from "lucide-react";
-import { PageShell } from "@/components/PageShell";
+import { Check, Search, Settings2, Users } from "lucide-react";
+import { Panel } from "@/components/Panel";
+import { TabBody } from "@/components/studio/TabBody";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PluginSettingsForm } from "@/components/settings/PluginSettingsForm";
 import { useApi } from "@/hooks/useApi";
 import { ago, day } from "@/lib/format";
-import { EmptyState, FilterChips, Problem, SmallPrint } from "@/areas/mailflow/parts";
+import { plain } from "@/lib/plain";
+import { FinePrint, MailLoading } from "@/areas/mailflow/MailTab";
+import { EmptyState, FilterChips, Problem } from "@/areas/mailflow/parts";
 import { humanizeStamps } from "@/lib/mailText";
 import { peopleApi } from "@/lib/api/people";
 import { ContactPanel, ContactRow } from "./parts";
@@ -31,10 +34,8 @@ import { ContactPanel, ContactRow } from "./parts";
  * correspondence here is an arithmetic fact about dates and not a story about
  * a relationship.
  *
- * THE PEOPLE SETTINGS OPEN FROM HERE, behind the Settings button in the
- * action slot — which PageShell keeps when a page is embedded (see
- * components/PageShell.tsx), so the control survived the move onto the Email
- * shell. They live on a page rather than on an Integrations card because
+ * THE PEOPLE SETTINGS OPEN FROM HERE, behind the Settings button at the end of
+ * the line of filters. They live on a page rather than on an Integrations card because
  * `people` has no credential and therefore no card in the catalog — the same
  * position `backups` is in. The form is the shared one, driven entirely by
  * what `GET /api/plugins/people/config` says the server accepts, so a setting
@@ -78,29 +79,11 @@ export function Contacts({ stale }: { stale: boolean }) {
   });
 
   return (
-    <PageShell
-      title={stale ? "Gone quiet" : "People"}
-      wide
-      action={
-        <Button variant="ghost" size="sm" onClick={() => setShowSettings((s) => !s)}>
-          <Settings2 className="size-3.5" strokeWidth={1.6} />
-          Settings
-        </Button>
-      }
-    >
-      {showSettings && (
-        <div className="border-line-soft mb-5 rounded-xl border p-4">
-          <p className="text-muted-foreground mb-3 text-[13px]">
-            How far back to look, how many emails each way make someone a regular contact, and how
-            many silent days count as “gone quiet”.
-          </p>
-          <PluginSettingsForm plugin="people" onSaved={() => doc.reload()} />
-        </div>
-      )}
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+    <TabBody>
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
         <FilterChips
           label="Show"
+          className="-mx-2.5 pb-0"
           value={stale ? "stale" : "everyone"}
           onChange={(k) => navigate(k === "stale" ? "/mail/stale" : "/mail/contacts")}
           chips={[
@@ -114,30 +97,40 @@ export function Contacts({ stale }: { stale: boolean }) {
           ]}
         />
         {d && d.counts.scanned > 0 && (
-          <div className="relative ml-auto w-full sm:w-[260px]">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+          <div className="relative ml-auto w-[260px] max-sm:order-last max-sm:ml-0 max-sm:w-full">
+            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2" strokeWidth={1.7} aria-hidden />
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search people"
               aria-label="Search people"
-              className="h-8 pl-8 text-[13.5px]"
+              className="h-8 pl-8.5"
             />
           </div>
         )}
+        <Button variant="ghost" size="sm" aria-expanded={showSettings} className="max-sm:ml-auto" onClick={() => setShowSettings((s) => !s)}>
+          <Settings2 />
+          Settings
+        </Button>
       </div>
 
-      {doc.error && <Problem>{doc.error}</Problem>}
-      {doc.loading && !d && (
-        <p className="text-muted-foreground text-[14px]">
-          <Loader2 className="mr-1.5 inline size-3.5 animate-spin" /> Loading…
-        </p>
+      {showSettings && (
+        <Panel as="div" className="mb-4">
+          <p className="type-small text-muted-foreground mb-3">
+            How far back to look, how many emails each way make someone a regular contact, and how
+            many silent days count as gone quiet.
+          </p>
+          <PluginSettingsForm plugin="people" onSaved={() => doc.reload()} />
+        </Panel>
       )}
 
+      {doc.error && <Problem>{plain(doc.error)}</Problem>}
+      {doc.loading && !d && <MailLoading />}
+
       {rows.length > 0 && (
-        <div className="border-line-soft divide-line-soft bg-card divide-y overflow-hidden rounded-xl border">
+        <ul className="-mx-2.5 flex flex-col gap-0.5">
           {rows.map((p) => (
-            <div key={`${p.mailbox} ${p.address}`}>
+            <li key={`${p.mailbox} ${p.address}`}>
               <ContactRow
                 p={p}
                 open={open === p.address}
@@ -152,9 +145,9 @@ export function Contacts({ stale }: { stale: boolean }) {
                   loading={person.loading}
                 />
               )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {!doc.loading && !doc.error && !rows.length && d && (
@@ -178,41 +171,35 @@ export function Contacts({ stale }: { stale: boolean }) {
       )}
 
       {d && d.counts.scanned > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-foreground underline"
-            onClick={() => setAll((a) => !a)}
-          >
-            {all ? "Only show regular contacts" : `Show everyone you've emailed (${d.counts.scanned})`}
-          </button>
-        </div>
+        <Button variant="outline" size="sm" className="mt-4" onClick={() => setAll((a) => !a)}>
+          {all ? "Only show regular contacts" : `Show everyone you've emailed (${d.counts.scanned})`}
+        </Button>
       )}
 
       {d && (
-        <SmallPrint summary="How this works" className="mt-6">
+        <FinePrint summary="How this works" className="mt-6">
           <p>
-            Built from email headers only — names, addresses, counts and dates over the last {d.windowDays} days
+            Built from email headers only: names, addresses, counts and dates over the last {d.windowDays} days
             {d.mailboxes.length ? ` of ${d.mailboxes.join(", ")}` : ""}. Nothing here knows what anybody said.
           </p>
           <p>
-            A regular contact is someone with at least {d.minEachWay} emails each way. {d.counts.warm} in touch ·{" "}
-            {d.counts.cooling} cooling off · {d.counts.cold} gone cold · {d.counts.noRhythm} too new to tell.
+            A regular contact is someone with at least {d.minEachWay} emails each way. {d.counts.warm} in touch,{" "}
+            {d.counts.cooling} cooling off, {d.counts.cold} gone cold, {d.counts.noRhythm} too new to tell.
           </p>
           <p>
-            “Cooling off” and “gone cold” compare the silence with how often you usually write to that person. “Gone
-            quiet” is simpler: no email either way for {d.staleDays} days.
+            Cooling off and gone cold compare the silence with how often you usually write to that person. Gone quiet
+            is simpler: no email either way for {d.staleDays} days.
           </p>
           {d.floors && (
-            <p className="text-warn">
+            <p className="text-warn-ink">
               Only emails back to {d.scanFrom ? day(d.scanFrom, { year: true }) : "the scan limit"} were read, so every
               count is a minimum.
             </p>
           )}
           {d.scannedAt && <p>Last updated {ago(d.scannedAt)}.</p>}
-          {d.note && <p>{humanizeStamps(d.note)}</p>}
-        </SmallPrint>
+          {d.note && <p>{plain(humanizeStamps(d.note))}</p>}
+        </FinePrint>
       )}
-    </PageShell>
+    </TabBody>
   );
 }

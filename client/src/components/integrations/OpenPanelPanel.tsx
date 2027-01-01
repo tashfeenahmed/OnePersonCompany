@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
+import { plain } from "@/lib/plain";
 import { ago, count, duration, pct } from "./format";
 import { EntityLinks } from "./EntityLinks";
-import { Note, PanelEmpty, PanelSection, Tiles } from "./Panel";
+import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
 
 /**
  * WHAT OPENPANEL COUNTED, PER PROJECT.
@@ -52,7 +53,7 @@ export function OpenPanelPanel({ onCollected }: { onCollected?: () => void }) {
       onCollect={() => void collect()}
       collecting={collecting}
     >
-      {progress && <p className="text-muted-foreground mb-3 text-[13px]">{progress}</p>}
+      {progress && <p className="text-muted-foreground mb-3 type-small">{plain(progress)}</p>}
       <Tiles
         items={[
           { v: count(w.pageviews), k: `website page views, ${w.days} days` },
@@ -64,20 +65,20 @@ export function OpenPanelPanel({ onCollected }: { onCollected?: () => void }) {
         const rows = d.projects.filter((p) => p.kind === kind);
         if (!rows.length) return null;
         return (
-          <div key={title} className="mb-4">
-            <div className="text-muted-foreground mb-1.5 text-[12.5px]">{title}</div>
-            <div className="flex flex-col gap-1.5">
+          <div key={title} className="mt-5">
+            <h3 className="type-card mb-2">{title}</h3>
+            <Rows>
               {rows.map((p) => (
-                <div key={`${p.accountId}:${p.entity}`} className="bg-card rounded-[14px] px-3.5 py-2.5">
+                <Row key={`${p.accountId}:${p.entity}`}>
                   <div className="flex flex-wrap items-baseline gap-2">
-                    <span className="text-[14px] font-medium">{p.name}</span>
-                    {p.domain && <span className="text-muted-foreground font-mono text-[12.5px]">{p.domain}</span>}
-                    <span className="text-muted-foreground ml-auto text-[12.5px]">
+                    <span className="type-card">{p.name}</span>
+                    {p.domain && <span className="text-muted-foreground type-meta">{p.domain}</span>}
+                    <span className="text-muted-foreground ml-auto type-meta">
                       {p.account}, read {ago(p.window?.seenAt ?? p.seenAt)}
                     </span>
                   </div>
                   {p.window ? (
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
                       <span>{count(p.window.visitors)} visitors</span>
                       <span>{count(p.window.visits)} sessions</span>
                       {p.window.pageviews !== null && <span>{count(p.window.pageviews)} {p.kind === "app" ? "screens" : "views"}</span>}
@@ -86,14 +87,14 @@ export function OpenPanelPanel({ onCollected }: { onCollected?: () => void }) {
                       </span>
                     </div>
                   ) : (
-                    !p.missing && <p className="text-muted-foreground mt-1 text-[13px]">Not measured yet: no visit has been read for this project.</p>
+                    !p.missing && <p className="text-muted-foreground mt-1 type-small">Not measured yet: no visit has been read for this project.</p>
                   )}
-                  {p.missing && <p className="text-muted-foreground mt-1 text-[13px]">{p.missing}</p>}
-                  {p.error && <p className="text-destructive mt-1 text-[12.5px]">{p.error}</p>}
+                  {p.missing && <p className="text-muted-foreground mt-1 type-small">{plain(p.missing)}</p>}
+                  {p.error && <p className="text-bad-ink mt-1 type-meta">{plain(p.error)}</p>}
                   <EntityLinks map={map.data} plugin="openpanel" entity={p.entity} label={p.name} onLinked={() => map.reload()} />
-                </div>
+                </Row>
               ))}
-            </div>
+            </Rows>
           </div>
         );
       })}

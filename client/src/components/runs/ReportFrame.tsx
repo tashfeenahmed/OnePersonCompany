@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FileDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { unfenceHtml } from "@/lib/report";
 import { cn } from "@/lib/utils";
 
@@ -107,6 +109,7 @@ export function ReportFrame({
   title,
   fileName,
   className,
+  exportSlot,
 }: {
   /** The report as the run wrote it. A markdown fence, if the model added
    *  one and the row predates the server taking it off, comes off here. */
@@ -118,6 +121,10 @@ export function ReportFrame({
    *  own <title>, which the analyst writes as the person's name. */
   fileName?: string;
   className?: string;
+  /** Where the page wants the Export button. Left out, it sits above the
+   *  frame. The button stays a part of this component either way, because the
+   *  print call needs the frame's own window. */
+  exportSlot?: HTMLElement | null;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(480);
@@ -173,23 +180,28 @@ export function ReportFrame({
     }
   };
 
+  const exporter = (
+    <span className="flex items-center justify-end gap-2">
+      {refused && (
+        <span role="alert" className="type-small text-bad-ink">
+          The browser would not open the print dialog.
+        </span>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={exportPdf}
+        title="Opens your browser's print dialog. Choose “Save as PDF” as the destination."
+      >
+        <FileDown className="size-3.5" strokeWidth={1.6} />
+        Export PDF
+      </Button>
+    </span>
+  );
+
   return (
     <div className={cn("flex flex-col", className)}>
-      <div className="mb-1.5 flex items-center justify-end gap-2">
-        {refused && (
-          <span className="text-destructive text-[12px]">
-            The browser would not open the print dialog.
-          </span>
-        )}
-        <button
-          onClick={exportPdf}
-          title="Opens your browser's print dialog — choose “Save as PDF” as the destination"
-          className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px]"
-        >
-          <FileDown className="size-3.5" strokeWidth={1.6} />
-          Export PDF
-        </button>
-      </div>
+      {exportSlot === undefined ? <div className="mb-1.5">{exporter}</div> : exportSlot && createPortal(exporter, exportSlot)}
       <iframe
         ref={ref}
         title={title}
@@ -200,7 +212,7 @@ export function ReportFrame({
           if (body) setHeight(Math.max(240, body.scrollHeight + 16));
         }}
         style={{ height }}
-        className="border-line-soft w-full rounded-xl border bg-white"
+        className="w-full rounded-xl bg-white"
       />
     </div>
   );

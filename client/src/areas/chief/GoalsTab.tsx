@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { VentureMark } from "@/components/VentureChrome";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/useApi";
 import { goalsApi, type GoalDoc } from "@/lib/api/chief";
+import { day } from "@/lib/format";
+import { plain } from "@/lib/plain";
+import { useStore } from "@/lib/store";
 
 /**
  * THE GOALS EDITOR — two kinds of box and nothing else.
@@ -26,27 +31,15 @@ import { goalsApi, type GoalDoc } from "@/lib/api/chief";
  */
 export function GoalsTab() {
   const doc = useApi(() => goalsApi.all(), []);
+  const { state } = useStore();
 
-  if (doc.error)
-    return <p className="text-destructive text-[14.5px]">{doc.error}</p>;
-  if (!doc.data)
-    return <p className="text-muted-foreground text-[14.5px]">Reading the goals…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">{plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-body text-muted-foreground">Reading the goals…</p>;
 
   const { global, ventures, summary } = doc.data;
 
   return (
-    <div className="flex flex-col gap-6">
-      <p className="text-muted-foreground text-[13.5px]">
-        These go into the agent's system turn on every conversation — the
-        workspace goals always, a venture's when the chat is filed under it. The
-        agent is told not to rewrite them unasked.{" "}
-        {summary.blank > 0 && (
-          <>
-            {summary.written} of {ventures.length} ventures have goals written.
-          </>
-        )}
-      </p>
-
+    <div className="flex flex-col gap-8">
       {/* KEYED ON WHAT THE SERVER LAST SAID. A save elsewhere on this page
           re-reads the whole document, and a box the owner has typed into must
           not be silently overwritten by that — but a document that has genuinely
@@ -57,35 +50,53 @@ export function GoalsTab() {
       <Editor
         key={global.updatedAt ?? "blank"}
         label="The whole business"
-        hint="What you are doing with the estate. One or two paragraphs; markdown is fine."
+        hint={
+          <>
+            <p>What you are doing with all your ventures. One or two paragraphs, markdown is fine.</p>
+            <p>
+              Goals go into the agent's system turn on every conversation: these ones always, a venture's when the chat is
+              filed under it. The agent is told not to rewrite them unasked.
+            </p>
+          </>
+        }
         doc={global}
         onSave={(text) => goalsApi.setGlobal(text)}
       />
 
-      <div className="flex flex-col gap-4">
-        <h2 className="text-[16px] font-medium">Per venture</h2>
-        {ventures.map((v) => (
-          <Editor
-            key={`${v.ventureId}:${v.updatedAt ?? "blank"}`}
-            label={v.ventureName ?? v.ventureSlug ?? "Venture"}
-            hint={v.tailorTo ? `Advice here is tailored to: ${v.tailorTo}` : undefined}
-            doc={v}
-            onSave={(text) => goalsApi.setVenture(v.ventureSlug ?? v.ventureId!, text)}
-          />
-        ))}
-      </div>
+      <section>
+        <SectionHeading className="mb-2" meta={summary.blank > 0 ? `${summary.written} of ${ventures.length} ventures have goals written.` : undefined}>
+          For each venture
+        </SectionHeading>
+        <div className="grid gap-3 lg:grid-cols-2">
+          {ventures.map((v) => {
+            const venture = state.ventures.find((x) => x.id === v.ventureId);
+            return (
+              <Editor
+                key={`${v.ventureId}:${v.updatedAt ?? "blank"}`}
+                label={v.ventureName ?? v.ventureSlug ?? "Venture"}
+                mark={venture && <VentureMark venture={venture} size={18} />}
+                hint={v.tailorTo ? `Advice here is tailored to: ${plain(v.tailorTo)}` : undefined}
+                doc={v}
+                onSave={(text) => goalsApi.setVenture(v.ventureSlug ?? v.ventureId!, text)}
+              />
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
 
 function Editor({
   label,
+  mark,
   hint,
   doc,
   onSave,
 }: {
   label: string;
-  hint?: string;
+  mark?: React.ReactNode;
+  hint?: React.ReactNode;
   doc: GoalDoc;
   onSave: (text: string) => Promise<GoalDoc>;
 }) {
@@ -98,26 +109,25 @@ function Editor({
   const changed = text.trim() !== savedText.trim();
 
   return (
-    <div className="border-line-soft bg-card rounded-[14px] p-5">
-      <div className="mb-1.5 flex items-baseline gap-2">
-        <span className="text-[14.5px] font-medium">{label}</span>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {/* Null is a real state — nothing has ever been written — and says so
-              rather than showing a date of nothing. */}
-          {savedAt ? `edited ${savedAt.slice(0, 10)}` : "never written"}
-        </span>
-      </div>
-      {hint && (
-        <p className="text-muted-foreground mb-2 text-[12.5px] leading-snug">{hint}</p>
-      )}
+    <Panel className="flex flex-col">
+      <PanelHeader
+        className="mb-2.5"
+        level="h2"
+        infoLabel={`About the goals of ${label}`}
+        title={mark ? <span className="flex items-center gap-2">{mark}{label}</span> : label}
+        info={hint}
+        /* Null is a real state: nothing has ever been written. It says so
+           rather than showing a date of nothing. */
+        meta={savedAt ? `Edited ${day(savedAt, { year: true })}` : "Never written"}
+      />
       <Textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={text.length > 200 ? 8 : 4}
         placeholder="Nothing written. What are you actually trying to do here?"
-        className="text-[14px]"
+        aria-label={`Goals: ${label}`}
       />
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2.5 flex items-center gap-3">
         <Button
           size="sm"
           variant="outline"
@@ -135,11 +145,11 @@ function Editor({
               .finally(() => setSaving(false));
           }}
         >
-          {saving && <Loader2 className="size-3.5 animate-spin" />}
+          {saving && <Loader2 className="animate-spin" />}
           {changed ? "Save" : "Saved"}
         </Button>
-        {failure && <span className="text-destructive text-[12.5px]">{failure}</span>}
+        {failure && <span role="alert" className="type-small text-bad-ink">{plain(failure)}</span>}
       </div>
-    </div>
+    </Panel>
   );
 }

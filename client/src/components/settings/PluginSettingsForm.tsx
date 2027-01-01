@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SaveNote, SettingField } from "@/components/settings/SettingField";
 import { useApi } from "@/hooks/useApi";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 /**
  * THE SETTINGS OF ONE PSEUDO-PLUGIN, RENDERED FROM WHAT THE SERVER SAYS IT
@@ -45,9 +44,9 @@ export function PluginSettingsForm({
 
   if (settings.error)
     return (
-      <p className="text-muted-foreground text-[13.5px]">
+      <p className="type-small text-muted-foreground">
         The API did not answer, so these settings cannot be read or changed.{" "}
-        <span className="text-destructive">{settings.error}</span>
+        <span className="text-bad-ink">{settings.error}</span>
       </p>
     );
   if (!keys.length) return null;
@@ -77,42 +76,25 @@ export function PluginSettingsForm({
 
   return (
     <>
-      <div className="grid max-w-[560px] gap-3.5">
+      <div className={cn("grid gap-x-8 gap-y-5", keys.length > 1 ? "md:grid-cols-2" : "max-w-[520px]")}>
         {keys.map((k) => (
-          <div key={k.key} className="grid gap-1.5">
-            <Label htmlFor={`${plugin}-cfg-${k.key}`}>{k.label}</Label>
-            <Input
-              id={`${plugin}-cfg-${k.key}`}
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={k.ph ?? undefined}
-              value={value(k.key)}
-              onChange={(e) =>
-                setTyped((v) => ({ ...v, [k.key]: e.target.value }))
-              }
-              className="font-mono text-[13.5px]"
-            />
-            <p className="text-muted-foreground text-[12px] leading-relaxed">
-              {k.hint}
-            </p>
-          </div>
+          <SettingField
+            key={k.key}
+            id={`${plugin}-cfg-${k.key}`}
+            label={k.label}
+            hint={k.hint}
+            ph={k.ph}
+            value={value(k.key)}
+            onChange={(next) => setTyped((v) => ({ ...v, [k.key]: next }))}
+          />
         ))}
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button onClick={() => void save()} disabled={saving} variant="outline">
           {saving ? "Saving…" : saveLabel}
         </Button>
-        {saved && !problem && (
-          <span className="text-ok flex items-center gap-1.5 text-[13px]">
-            <Check className="size-3.5" strokeWidth={2} />
-            Saved
-          </span>
-        )}
-        {problem && (
-          <span className="text-destructive text-[13px]">{problem}</span>
-        )}
+        <SaveNote saved={saved} problem={problem} />
       </div>
     </>
   );

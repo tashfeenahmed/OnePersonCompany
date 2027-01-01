@@ -1,12 +1,14 @@
 import { Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ARTIFACTS_HINT, artifactsUrl } from "@/components/runs/artifacts";
 
 export function ArtifactDownload({ runId }: { runId: string }) {
   return (
-    <a href={`/api/runs/${encodeURIComponent(runId)}/artifacts`} download
-      title="Download the report and saved evidence. Papers include the PDF, source, bibliography and figures where available."
-      className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px]">
-      <Download className="size-3.5" strokeWidth={1.6} />
-      All artifacts
-    </a>
+    <Button asChild size="sm" variant="ghost" className="text-muted-foreground font-normal">
+      <a href={artifactsUrl(runId)} download title={ARTIFACTS_HINT}>
+        <Download className="size-3.5" strokeWidth={1.6} />
+        All artifacts
+      </a>
+    </Button>
   );
 }

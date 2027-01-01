@@ -2,6 +2,8 @@ import { appPage } from "../../../../shared/navigation";
 import { useState } from "react";
 import { BookOpen, X } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { PaperFacts, PaperFrame, PaperLinks } from "@/components/runs/PaperView";
 import { useApi } from "@/hooks/useApi";
 import { runsApi } from "@/lib/api/runs";
@@ -64,155 +66,99 @@ export function PaperShelf({
   const entries = library.data?.papers ?? [];
 
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
+    <div className="space-y-7 pt-2">
+      <section>
+        <SectionHeading meta={papers.loading && !papers.data ? "Loading…" : papers.error ? undefined : written.length === 0 ? "Nothing written yet" : `${written.length} ${written.length === 1 ? "paper" : "papers"}`}>
           Written here
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {papers.loading && !papers.data
-            ? "loading…"
-            : papers.error
-              ? papers.error
-              : written.length === 0
-                ? "nothing written yet"
-                : `${written.length} ${written.length === 1 ? "paper" : "papers"}`}
-        </span>
-      </div>
+        </SectionHeading>
+        {papers.error && <p role="alert" className="type-body text-bad-ink">{papers.error}</p>}
 
-      {written.length === 0 ? (
-        <p className="text-muted-foreground mb-7 text-[14px]">
-          No paper has been written{venture ? ` for ${venture.name}` : ""} yet. A
-          run scouts the literature first, then writes against what it found —
-          and every paper after the first has to say something the ones before
-          it did not.
-        </p>
-      ) : (
-        <div className="mb-7 flex flex-col gap-1.5">
-          {written.map((p) => {
-            const open = reading === p.runId;
-            return (
-              <div key={p.runId} className="bg-card rounded-[14px] p-4">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <Link
-                    to={appPage("papers", p.runId)}
-                    className="text-[14px] leading-snug font-medium tracking-tight hover:underline"
-                  >
-                    {p.title}
-                  </Link>
-                  <span className="text-muted-foreground text-[12.5px]">
-                    {p.topic} · {ago(p.ts)}
-                  </span>
+        {written.length === 0 ? (
+          <p className="type-body text-muted-foreground max-w-[76ch]">
+            No paper has been written{venture ? ` for ${venture.name}` : ""} yet. A run reads the
+            literature first, then writes against what it found. Every paper after the first has to
+            say something the ones before it did not.
+          </p>
+        ) : (
+          <div className="mt-2 space-y-3">
+            {written.map((p) => {
+              const open = reading === p.runId;
+              return (
+                <Panel key={p.runId} as="article">
+                  <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                    <div className="min-w-0 flex-1 basis-72">
+                      <h3 className="type-card"><Link to={appPage("papers", p.runId)} className="hover:underline">{p.title}</Link></h3>
+                      <p className="type-small text-muted-foreground mt-0.5">{p.topic} · {ago(p.ts)}</p>
+                      <PaperFacts paper={p} className="block" />
+                    </div>
+                    <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setReading(open ? null : p.runId)}>
+                      {open ? <X className="size-3.5" strokeWidth={1.6} /> : <BookOpen className="size-3.5" strokeWidth={1.6} />}
+                      {open ? "Close" : "Read"}
+                    </Button>
+                  </div>
+                  {p.thesis && <p className="type-body text-muted-foreground mt-2 max-w-[76ch]">{p.thesis}</p>}
+                  {p.contributions.length > 0 && (
+                    <ul className="type-body text-muted-foreground mt-2 max-w-[76ch] list-disc space-y-0.5 pl-4">
+                      {p.contributions.map((c, i) => (
+                        <li key={i}>{c}</li>
+                      ))}
+                    </ul>
+                  )}
                   {/* The url the SERVER hands over, not one built here — and
                       absent rather than dead when there is no PDF, because the
                       links beside it already offer the source and the markdown.
                       `pdfOnDisk` false is a file that has gone missing under
                       the row; the link stays and 404s with the reason, which is
                       more use than hiding it. */}
-                  <span className="ml-auto flex shrink-0 items-center gap-0.5">
-                    <button
-                      onClick={() => setReading(open ? null : p.runId)}
-                      className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px]"
-                    >
-                      {open ? (
-                        <X className="size-3.5" strokeWidth={1.6} />
-                      ) : (
-                        <BookOpen className="size-3.5" strokeWidth={1.6} />
-                      )}
-                      {open ? "Close" : "Read"}
-                    </button>
-                    <PaperLinks paper={p} />
-                  </span>
-                </div>
-                <div className="mt-0.5">
-                  <PaperFacts paper={p} />
-                </div>
-                {p.thesis && (
-                  <p className="text-muted-foreground mt-1 text-[13px] leading-relaxed">
-                    {p.thesis}
-                  </p>
-                )}
-                {p.contributions.length > 0 && (
-                  <ul className="text-muted-foreground mt-1 list-disc pl-4 text-[13px] leading-relaxed">
-                    {p.contributions.map((c, i) => (
-                      <li key={i}>{c}</li>
-                    ))}
-                  </ul>
-                )}
-                {open && (
-                  <div className="mt-2.5">
-                    <PaperFrame paper={p} />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  <div className="mt-2 -mb-1.5 -ml-2.5 flex flex-wrap items-center"><PaperLinks paper={p} /></div>
+                  {open && <div className="dashboard-enter mt-4"><PaperFrame paper={p} /></div>}
+                </Panel>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-      <div className="mb-3 flex flex-wrap items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
+      <section>
+        <SectionHeading
+          info={<p>What the scouts found on OpenAlex and arXiv. These are the only things a paper here may cite.</p>}
+          meta={library.loading && !library.data ? "Loading…" : library.error ? undefined : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
+        >
           The library
-        </div>
-        <span className="text-muted-foreground text-[12.5px]">
-          what the scouts found on OpenAlex and arXiv — the only things a paper
-          here may cite
-        </span>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {library.loading && !library.data
-            ? "loading…"
-            : library.error
-              ? library.error
-              : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
-        </span>
-      </div>
+        </SectionHeading>
+        {library.error && <p role="alert" className="type-body text-bad-ink">{library.error}</p>}
 
-      {entries.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
-          The library is empty{topic.trim() ? ` for “${topic.trim()}”` : ""}. It
-          fills the moment a run scouts.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-px">
-          {entries.map((e) => (
-            <div
-              key={`${e.source}:${e.extId}`}
-              className="-mx-1.5 flex items-baseline gap-2.5 rounded-md px-1.5 py-1"
-            >
-              <span className="min-w-0 flex-1 text-[13.5px] leading-snug">
-                {e.url ? (
-                  <a
-                    href={e.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:underline"
-                  >
-                    {e.title}
-                  </a>
-                ) : (
-                  e.title
-                )}
-                {e.authors.length > 0 && (
-                  <span className="text-muted-foreground">
-                    {" — "}
-                    {e.authors.slice(0, 3).join(", ")}
-                    {e.authors.length > 3 && " et al."}
-                  </span>
-                )}
-              </span>
-              <span className="text-muted-foreground shrink-0 text-[12.5px] tabular-nums">
-                {/* Null is drawn as a dash, never as a year. A record with no
-                    publication date is common on OpenAlex and guessing one
-                    would put a false date in a citation. */}
-                {e.year ?? "—"}
-              </span>
-              <span className="text-muted-foreground w-[62px] shrink-0 text-right text-[12.5px]">
-                {e.source}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </>
+        {entries.length === 0 ? (
+          <p className="type-body text-muted-foreground">
+            The library is empty{topic.trim() ? ` for “${topic.trim()}”` : ""}. It fills as soon as a run looks for papers.
+          </p>
+        ) : (
+          <Panel as="div" className="mt-2 space-y-2.5">
+            {entries.map((e) => (
+              <div key={`${e.source}:${e.extId}`} className="flex items-baseline gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="type-body">
+                    {e.url ? <a href={e.url} target="_blank" rel="noreferrer" className="hover:underline">{e.title}</a> : e.title}
+                  </p>
+                  {e.authors.length > 0 && (
+                    <p className="type-small text-muted-foreground">
+                      {e.authors.slice(0, 3).join(", ")}
+                      {e.authors.length > 3 && " et al."}
+                    </p>
+                  )}
+                </div>
+                <span className="type-small text-muted-foreground w-9 shrink-0 text-right tabular-nums">
+                  {/* Null is drawn as a dash, never as a year. A record with no
+                      publication date is common on OpenAlex and guessing one
+                      would put a false date in a citation. */}
+                  {e.year ?? "-"}
+                </span>
+                <span className="type-small text-muted-foreground w-[62px] shrink-0 text-right">{e.source}</span>
+              </div>
+            ))}
+          </Panel>
+        )}
+      </section>
+    </div>
   );
 }

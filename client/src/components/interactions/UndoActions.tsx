@@ -51,8 +51,8 @@ export function UndoActionsProvider({ children }: { children: ReactNode }) {
     } finally { working(toast.id, false); }
   }
   const notifications = <div className="pointer-events-none fixed inset-x-3 bottom-5 z-[70] mx-auto flex max-h-[45vh] max-w-md flex-col gap-2 overflow-y-auto" aria-label="Recent actions">
-      {toasts.map(t => <div key={t.id} className="dashboard-enter pointer-events-auto flex items-center gap-3 rounded-xl border bg-popover px-4 py-3 text-sm text-popover-foreground shadow-lg">
-        <div className="min-w-0 flex-1" role={t.error ? "alert" : "status"}><p>{t.label}</p>{t.error && <p className="mt-1 text-xs text-destructive">{t.error}</p>}</div>
+      {toasts.map(t => <div key={t.id} className="dashboard-enter pointer-events-auto flex items-center gap-3 rounded-xl bg-overlay px-4 py-3 type-body text-popover-foreground shadow-lg">
+        <div className="min-w-0 flex-1" role={t.error ? "alert" : "status"}><p>{t.label}</p>{t.error && <p className="type-meta mt-1 text-destructive">{t.error}</p>}</div>
         {t.receipt && <button className="shrink-0 rounded px-2 py-1 font-medium underline underline-offset-4 disabled:opacity-40" disabled={busy.has(t.id)} onClick={() => void undo(t)} aria-label={`Undo: ${t.label}`}>Undo</button>}
         <button className="rounded p-1 text-muted-foreground hover:bg-accent" aria-label="Dismiss notification" onClick={() => setToasts(rows => rows.filter(r => r.id !== t.id))}><X className="size-4"/></button>
       </div>)}

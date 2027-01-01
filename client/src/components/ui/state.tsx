@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * THE THREE STATES EVERY DATA PAGE IS IN, AND THE ONE RULE THEY CARRY.
  *
  * `Num` IS THE POINT OF THIS FILE, and the rule it carries is that a figure
- * the server could not give is an em dash and NEVER a zero. A "0" where a
+ * the server could not give is a dash and NEVER a zero. A "0" where a
  * measurement is missing is not a formatting preference; it is the interface
  * asserting something nobody measured, on pages that exist to not do that.
  * Draw a figure through `Num` rather than re-deciding the rounding and the
@@ -18,11 +18,11 @@ import { cn } from "@/lib/utils";
  */
 
 /** Reading something, said as the thing being read rather than as a spinner
- *  alone — "reading reviews…" tells you which of four panels is slow. */
+ *  alone — "Reading reviews…" tells you which of four panels is slow. */
 export function Loading({ what, className }: { what: ReactNode; className?: string }) {
   return (
-    <p className={cn("text-muted-foreground flex items-center gap-2 text-[14px]", className)}>
-      <Loader2 className="size-3.5 animate-spin" strokeWidth={1.6} /> reading {what}…
+    <p className={cn("text-muted-foreground type-body flex items-center gap-2", className)}>
+      <Loader2 className="size-3.5 animate-spin" strokeWidth={1.6} /> Reading {what}…
     </p>
   );
 }
@@ -36,14 +36,14 @@ export function Loading({ what, className }: { what: ReactNode; className?: stri
  */
 export function Failed({ error, className }: { error: ReactNode; className?: string }) {
   return (
-    <p className={cn("text-destructive flex items-start gap-2 text-[14px]", className)}>
+    <p className={cn("text-destructive type-body flex items-start gap-2", className)}>
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.6} /> {error}
     </p>
   );
 }
 
 /**
- * ONE FIGURE, OR AN EM DASH.
+ * ONE FIGURE, OR A DASH.
  *
  * Every number on these pages that could be absent goes through here, so a
  * null is a dash everywhere rather than a zero in the one place somebody
@@ -64,7 +64,7 @@ export function Num({
   className?: string;
 }) {
   if (value === null || value === undefined || !Number.isFinite(value))
-    return <span className={cn("text-muted-foreground", className)}>—</span>;
+    return <span className={cn("text-muted-foreground", className)}>-</span>;
   return (
     <span className={cn("tabular-nums", className)}>
       {value.toLocaleString(undefined, { maximumFractionDigits: digits })}

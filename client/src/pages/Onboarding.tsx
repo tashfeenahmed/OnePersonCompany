@@ -12,8 +12,6 @@ import {
   Search,
   RefreshCw,
   Grid2X2,
-  Sparkles,
-  Bot,
   Loader2,
   CircleAlert,
   LockKeyhole,
@@ -51,6 +49,9 @@ import {
   planDashboards,
   type SetupBoard,
 } from "../../../shared/onboardingPlan";
+import { Segmented } from "@/components/Segmented";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Field } from "@/components/onboarding/Field";
 import {
   businessTypesOf,
@@ -104,8 +105,12 @@ function Mark({ id }: { id: string }) {
     <span
       className="ob-mark"
       style={{
+        /* A letter stands in for a logo nobody drew. Its tint is taken a shade
+           darker, so the white letter reads on every one of them. */
         backgroundColor:
-          colorMark?.background ?? brand?.hex ?? p?.tint ?? "#595953",
+          colorMark?.background ??
+          brand?.hex ??
+          `color-mix(in oklab, ${p?.tint ?? "#595953"}, black 16%)`,
         color: "#ffffff",
       }}
       aria-hidden="true"
@@ -587,12 +592,14 @@ export function Onboarding() {
         aria-busy={transitioning || undefined}
       >
         {snapshot?.completed ? (
-          <section className="ob-stage">
+          <section className="ob-stage ob-stage--done">
             <h1>Your workspace is ready.</h1>
             <p>Manage your connections and preferences in the app.</p>
-            <a className="ob-primary" href="/dashboards/overview">
-              Open workspace <ArrowRight size={16} />
-            </a>
+            <Button asChild size="lg">
+              <a href="/dashboards/overview">
+                Open workspace <ArrowRight />
+              </a>
+            </Button>
           </section>
         ) : showWelcome ? (
           <Welcome
@@ -629,7 +636,7 @@ export function Onboarding() {
                     }
                   >
                     <span />
-                    {name}
+                    <span className="ob-progress-name">{name}</span>
                   </button>
                 ))}
               </nav>
@@ -642,11 +649,14 @@ export function Onboarding() {
                   <div className="ob-eyebrow">
                     {draft.step === 0 ? (
                       <>
-                        Your workspace <span>·</span> {workspaceStep + 1} / 3
+                        Your workspace, {workspaceStep + 1} of 3
                       </>
                     ) : (
                       <>
-                        0{draft.step + 1} <span>/</span> 07
+                        Step {draft.step + 1} of {ONBOARDING_STEPS.length}
+                        <span className="ob-step-name">
+                          : {ONBOARDING_STEPS[draft.step]}
+                        </span>
                       </>
                     )}
                   </div>
@@ -675,7 +685,13 @@ export function Onboarding() {
                   <Loader2 className="animate-spin" />
                   <span>Loading your setup…</span>
                   {error && (
-                    <button onClick={() => void load()}>Try again</button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void load()}
+                    >
+                      Try again
+                    </Button>
                   )}
                 </div>
               ) : (
@@ -877,8 +893,8 @@ export function Onboarding() {
                           </button>
                         ))}
                       </div>
-                      <button
-                        className="ob-text"
+                      <Button
+                        variant="outline" size="sm"
                         onClick={() => {
                           try {
                             addVenture();
@@ -889,7 +905,7 @@ export function Onboarding() {
                         }}
                       >
                         <Plus size={14} /> Add another venture
-                      </button>
+                      </Button>
                     </>
                   )}
                   {draft.step === 2 && (
@@ -989,20 +1005,15 @@ export function Onboarding() {
                     <div className="ob-credentials">
                       <section>
                         <div className="ob-between">
-                          <div className="ob-segment">
-                            <button
-                              aria-pressed={entry === "env"}
-                              onClick={() => switchEntry("env")}
-                            >
-                              Paste together
-                            </button>
-                            <button
-                              aria-pressed={entry === "fields"}
-                              onClick={() => switchEntry("fields")}
-                            >
-                              Individual fields
-                            </button>
-                          </div>
+                          <Segmented
+                            label="How to enter your keys"
+                            value={entry}
+                            onChange={switchEntry}
+                            options={[
+                              { key: "env", label: "Paste together" },
+                              { key: "fields", label: "Individual fields" },
+                            ]}
+                          />
                           <span
                             className="ob-field-error"
                             id="ob-env-error"
@@ -1123,20 +1134,20 @@ export function Onboarding() {
                           </div>
                         )}
                         <div className="ob-between ob-env-actions">
-                          <button
-                            className="ob-text"
+                          <Button
+                            variant="outline" size="sm"
                             onClick={() => file.current?.click()}
                           >
                             <Upload size={14} /> Upload ENV
-                          </button>
-                          <button
-                            className="ob-text"
+                          </Button>
+                          <Button
+                            variant="outline" size="sm"
                             onClick={() =>
                               saveFile("connections.env", template)
                             }
                           >
                             <Download size={14} /> Download template
-                          </button>
+                          </Button>
                         </div>
                         <input
                           ref={file}
@@ -1214,8 +1225,8 @@ export function Onboarding() {
                                 </SelectOption>
                               ))}
                             </SelectField>
-                            <button
-                              className="ob-text"
+                            <Button
+                              variant="outline" size="sm"
                               onClick={() => {
                                 const id = selectedAccountService;
                                 if (!id) return;
@@ -1237,7 +1248,7 @@ export function Onboarding() {
                               }}
                             >
                               <Plus size={14} /> Add account
-                            </button>
+                            </Button>
                           </div>
                         </details>
                         <p className="ob-hint">
@@ -1298,13 +1309,13 @@ export function Onboarding() {
                             ? "Checking read access…"
                             : `${ready} connected · ${attention} need attention`}
                         </small>
-                        <button
-                          className="ob-text"
+                        <Button
+                          variant="outline" size="sm"
                           disabled={busy}
                           onClick={() => void work(() => connect())}
                         >
                           <RefreshCw size={13} /> Check again
-                        </button>
+                        </Button>
                       </div>
                       <div className="ob-status-list">
                         {draft.accounts.map((a) => {
@@ -1317,8 +1328,16 @@ export function Onboarding() {
                                   <strong>{plugin(a.plugin)?.name}</strong>
                                   <small>{a.label}</small>
                                 </div>
-                                <span
-                                  className={`ob-pill ${r?.status === "failed" ? "bad" : r?.status === "limited" ? "limited" : ""}`}
+                                <Badge
+                                  variant={
+                                    checking.includes(a.key)
+                                      ? "muted"
+                                      : r?.status === "connected"
+                                        ? "ok"
+                                        : r?.status === "failed"
+                                          ? "destructive"
+                                          : "muted"
+                                  }
                                 >
                                   {checking.includes(a.key) ? (
                                     <>
@@ -1339,7 +1358,7 @@ export function Onboarding() {
                                   ) : (
                                     "Not connected"
                                   )}
-                                </span>
+                                </Badge>
                               </div>
                               {r?.capabilities.length ? (
                                 <details className="ob-access">
@@ -1360,8 +1379,8 @@ export function Onboarding() {
                                 <p className="ob-connection-error">{r.error}</p>
                               )}
                               {!r || r.status !== "connected" ? (
-                                <button
-                                  className="ob-text ob-fix"
+                                <Button
+                                  variant="outline" size="sm" className="ob-fix"
                                   disabled={busy}
                                   onClick={() =>
                                     void work(async () => {
@@ -1379,7 +1398,7 @@ export function Onboarding() {
                                   }
                                 >
                                   Fix connection <ArrowRight size={12} />
-                                </button>
+                                </Button>
                               ) : null}
                             </section>
                           );
@@ -1433,11 +1452,7 @@ export function Onboarding() {
                             aria-pressed={draft.assistant === id}
                             onClick={() => edit("assistant", id)}
                           >
-                            {id === "hermes" ? (
-                              <Sparkles size={25} />
-                            ) : (
-                              <Bot size={25} />
-                            )}
+                            <Mark id={id} />
                             <div>
                               <strong>
                                 {id === "hermes" ? "Hermes" : "OpenClaw"}
@@ -1450,8 +1465,8 @@ export function Onboarding() {
                       </div>
                       <div className="ob-between ob-label">
                         <span>LLM provider</span>
-                        <button
-                          className="ob-text"
+                        <Button
+                          variant="outline" size="sm"
                           onClick={() =>
                             void work(async () => {
                               setCategory("ai");
@@ -1460,7 +1475,7 @@ export function Onboarding() {
                           }
                         >
                           <Plus size={12} /> Add provider
-                        </button>
+                        </Button>
                       </div>
                       {models.length ? (
                         <div className="ob-models">
@@ -1543,8 +1558,8 @@ export function Onboarding() {
                               </p>
                               <div className="ob-between">
                                 {agent?.state !== "running" && (
-                                  <button
-                                    className="ob-text"
+                                  <Button
+                                    variant="outline" size="sm"
                                     disabled={
                                       busy ||
                                       agentBusy ||
@@ -1570,10 +1585,10 @@ export function Onboarding() {
                                     {agent?.installedAt
                                       ? "Start agent"
                                       : "Install agent here"}
-                                  </button>
+                                  </Button>
                                 )}
-                                <button
-                                  className="ob-text"
+                                <Button
+                                  variant="outline" size="sm"
                                   onClick={() =>
                                     void work(async () => {
                                       const id = draft.assistant;
@@ -1601,7 +1616,7 @@ export function Onboarding() {
                                   }
                                 >
                                   Connect existing <ArrowRight size={13} />
-                                </button>
+                                </Button>
                               </div>
                               {agent?.lastError && (
                                 <p className="ob-connection-error">
@@ -1696,7 +1711,7 @@ export function Onboarding() {
                                 </>
                               ) : (
                                 <div className="ob-mini-card full">
-                                  <Sparkles size={20} />
+                                  <RefreshCw size={18} />
                                   <strong>Ready for your first sync.</strong>
                                   <p>
                                     We’ll add widgets as connected resources
@@ -1716,7 +1731,7 @@ export function Onboarding() {
                                       ? `${draft.ventures.length} ventures`
                                       : w.type === "overview.attention"
                                         ? "Your priorities"
-                                        : "—"}
+                                        : "-"}
                                   </strong>
                                   <p>
                                     {w.type.startsWith("overview.")
@@ -1732,11 +1747,13 @@ export function Onboarding() {
                       <div className="ob-ready-line">
                         <span>
                           <Check size={13} />
-                          {draft.ventures.length} ventures
+                          {draft.ventures.length}{" "}
+                          {draft.ventures.length === 1 ? "venture" : "ventures"}
                         </span>
                         <span>
                           <Check size={13} />
-                          {ready} shared connections
+                          {ready} shared{" "}
+                          {ready === 1 ? "connection" : "connections"}
                         </span>
                         <span>
                           <Check size={13} />
@@ -1805,12 +1822,12 @@ export function Onboarding() {
       {snapshot && !showWelcome && !snapshot.completed && (
         <footer className="ob-actions" aria-label="Setup navigation">
           <div
-            className={`ob-actions-inner ${[2, 3, 6].includes(draft.step) ? "wide" : ""}`}
+            className={`ob-actions-inner ${draft.step === 0 ? "narrow" : [2, 3, 6].includes(draft.step) ? "wide" : ""}`}
           >
             <div>
               {draft.step === 0 && (
-                <button
-                  className="ob-text"
+                <Button
+                  variant="ghost" size="lg" className="px-3"
                   disabled={busy || transitioning}
                   onClick={() =>
                     void work(() =>
@@ -1824,11 +1841,11 @@ export function Onboarding() {
                   }
                 >
                   <ArrowLeft size={14} /> Back
-                </button>
+                </Button>
               )}
               {draft.step > 1 && (
-                <button
-                  className="ob-text"
+                <Button
+                  variant="ghost" size="lg" className="px-3"
                   disabled={busy || transitioning}
                   onClick={() =>
                     void work(async () => {
@@ -1837,11 +1854,11 @@ export function Onboarding() {
                   }
                 >
                   <ArrowLeft size={14} /> Back
-                </button>
+                </Button>
               )}
               {[1, 3, 5].includes(draft.step) && (
-                <button
-                  className="ob-text"
+                <Button
+                  variant="ghost" size="lg" className="px-3"
                   disabled={busy || transitioning}
                   onClick={() =>
                     void work(async () => {
@@ -1858,11 +1875,11 @@ export function Onboarding() {
                   }
                 >
                   Set up later
-                </button>
+                </Button>
               )}
             </div>
-            <button
-              className="ob-primary"
+            <Button
+              size="lg"
               disabled={busy || agentBusy || transitioning}
               type={draft.step === 0 ? "submit" : "button"}
               form={draft.step === 0 ? "ob-workspace-form" : undefined}
@@ -1883,12 +1900,9 @@ export function Onboarding() {
                   <ArrowRight size={16} />
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </footer>
-      )}
-      {(showWelcome || snapshot?.completed) && (
-        <footer className="ob-bottom">One workspace. Your company.</footer>
       )}
     </div>
   );

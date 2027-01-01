@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { CircleCheck, CircleSlash, Loader2, Play } from "lucide-react";
-import { SubTabs } from "@/components/TabStrip";
-import { PageShell } from "@/components/PageShell";
+import { ChevronRight, CircleCheck, CircleSlash, Loader2, Play } from "lucide-react";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { TabBody, ViewSwitch } from "@/components/studio/TabBody";
+import { logLine, sentence } from "@/components/studio/sentence";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StagePill } from "@/components/VentureChrome";
 import { useApi } from "@/hooks/useApi";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import type { VentureStage } from "@/lib/api";
 import { autopilotApi, type AutopilotDoc, type AutopilotEntry } from "@/lib/api/video";
+import { VentureTag } from "@/areas/mailflow/parts";
 import { History, Sources } from "@/areas/socialfeed/Sourcing";
-import { cn } from "@/lib/utils";
 
 /**
  * THE AUTOPILOT PAGE — what is scheduled, what it has done, and why it did
@@ -75,144 +78,127 @@ export function Autopilot() {
   const d = doc.data;
 
   return (
-    <PageShell
-      title="Autopilot"
-      sub={
-        <>
-          Once a day it queues Studio posts and videos for each venture, up to
-          a cadence you set. It never publishes any of it — a post lands in the{" "}
-          <Link to="/social/studio" className="underline decoration-dotted">
-            Studio gallery
-          </Link>{" "}
-          and a video on its{" "}
-          <Link to="/social/video" className="underline decoration-dotted">
-            run page
-          </Link>
-          , for you.
-        </>
-      }
-    >
-      <SubTabs
-        tabs={TABS}
-        activeKey={tab}
-        onSelect={(k) => {
+    <TabBody>
+      <ViewSwitch
+        label="Autopilot view"
+        options={TABS}
+        value={tab}
+        onChange={(k) => {
           const p = new URLSearchParams(params);
           p.set("tab", k);
           setParams(p, { replace: true });
         }}
-        className="mb-4"
+        className="mb-5"
       />
 
       {tab === "sources" && <Sources />}
       {tab === "history" && <History />}
 
       {tab === "schedule" && doc.error && (
-        <p className="text-muted-foreground mb-4 text-[14px]">
-          The autopilot API did not answer.{" "}
-          <span className="text-destructive">{doc.error}</span>
+        <p role="alert" className="type-small bg-bad-bg text-bad-ink mb-4 rounded-lg px-3 py-2">
+          The autopilot API did not answer. {plain(doc.error)}
         </p>
       )}
-      {tab === "schedule" && !d && !doc.error && <p className="text-muted-foreground text-[14px]">Reading the schedule…</p>}
+      {tab === "schedule" && !d && !doc.error && <p role="status" className="type-body text-muted-foreground">Reading the schedule…</p>}
 
       {tab === "schedule" && d && (
         <>
-          <Schedule doc={d} />
+          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <Schedule doc={d} />
 
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <Button disabled={busy} onClick={() => void now()}>
-              {busy ? (
-                <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} />
+            {/* ------------------------------------------- the ventures */}
+            <Panel>
+              <PanelHeader
+                className="mb-2"
+                title="This week, per venture"
+                info={<p>
+                  Counted over the last seven days, rolling, not a calendar week. Only
+                  what the autopilot queued itself is counted: a post you made by hand
+                  does not use up the cadence.
+                </p>}
+              />
+              {d.ventures.length === 0 ? (
+                <p className="type-small text-muted-foreground">
+                  There are no ventures yet, and the autopilot works venture by venture.
+                </p>
               ) : (
-                <Play className="size-[15px]" strokeWidth={1.8} />
+                <ul>
+                  {d.ventures.map((v) => (
+                    <li key={v.id} className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-0.5 py-1">
+                      <span className="flex min-w-32 flex-1 items-center gap-2 [&_span]:text-[13px] [&_span]:text-foreground">
+                        <VentureTag ventureId={v.id} name={v.name} />
+                      </span>
+                      {/* The wire type is a string because the route sends the
+                          column; the three the pill knows are the three the
+                          column is checked against, and anything else is drawn
+                          as plain text rather than as a pill it cannot colour. */}
+                      {isStage(v.stage) ? (
+                        <StagePill stage={v.stage} />
+                      ) : (
+                        <span className="type-meta text-muted-foreground">{v.stage}</span>
+                      )}
+                      {v.quiet ? (
+                        <span className="type-meta text-muted-foreground" title={`“${v.stage}” is on the quiet list`}>
+                          skipped, quiet stage
+                        </span>
+                      ) : (
+                        <span className="type-meta text-muted-foreground flex gap-3 tabular-nums">
+                          <Tally label="posts" made={v.posts.made} cadence={v.posts.cadence} />
+                          <Tally label="videos" made={v.videos.made} cadence={v.videos.cadence} />
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
+            </Panel>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <Button disabled={busy} onClick={() => void now()}>
+              {busy ? <Loader2 className="animate-spin" /> : <Play />}
               Run a pass now
             </Button>
-            <span className="text-muted-foreground text-[13px]">
+            <span className="type-small text-muted-foreground min-w-48 flex-1">
               {busy
                 ? "Writing captions and pictures takes about twenty seconds each."
                 : "Uses the connected generation providers and the same cadence and daily limits as the schedule."}
             </span>
           </div>
-          {said && <p className="mt-2 text-[13.5px]">{said}</p>}
-
-          {/* --------------------------------------------- the ventures */}
-          <div className="mt-7 mb-2 text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-            This week, per venture
-          </div>
-          {d.ventures.length === 0 ? (
-            <p className="text-muted-foreground text-[14px]">
-              There are no ventures yet, and the autopilot works venture by venture.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-px">
-              {d.ventures.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1 text-[13.5px]"
-                >
-                  <span className="min-w-[150px] flex-1 truncate">{v.name}</span>
-                  {/* The wire type is a string because the route sends the
-                      column; the three the pill knows are the three the
-                      column is checked against, and anything else is drawn
-                      as plain text rather than as a pill it cannot colour. */}
-                  {isStage(v.stage) ? (
-                    <StagePill stage={v.stage} />
-                  ) : (
-                    <span className="text-muted-foreground text-[12.5px]">{v.stage}</span>
-                  )}
-                  {v.quiet ? (
-                    <span className="text-muted-foreground text-[12.5px]">
-                      skipped — “{v.stage}” is on the quiet list
-                    </span>
-                  ) : (
-                    <>
-                      <Tally label="posts" made={v.posts.made} cadence={v.posts.cadence} />
-                      <Tally label="videos" made={v.videos.made} cadence={v.videos.cadence} />
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          <p className="text-muted-foreground mt-1.5 text-[12.5px]">
-            Counted over the last seven days, rolling — not a calendar week. Only
-            what the autopilot queued itself is counted: a post you made by hand
-            does not use up the cadence.
-          </p>
+          {said && <p role="status" className="type-small mt-2">{plain(said)}</p>}
 
           {/* -------------------------------------------------- the log */}
-          <div className="mt-7 mb-2 text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
+          <SectionHeading
+            className="mt-9 mb-1.5"
+            info={<>
+              <p>{plain(d.note)}</p>
+              <p className="text-muted-foreground">
+                A post lands in the <Link to="/social/studio" className="text-foreground underline underline-offset-2">Studio</Link> and
+                a video on its <Link to="/social/video" className="text-foreground underline underline-offset-2">run page</Link>.
+              </p>
+            </>}
+          >
             Every decision it has taken
-          </div>
+          </SectionHeading>
           {d.log.length === 0 ? (
-            <p className="text-muted-foreground text-[14px]">
+            <p className="type-body text-muted-foreground">
               It has never run. {d.schedule.enabled ? "The next pass is above." : "It is switched off."}
             </p>
           ) : (
-            <div className="flex flex-col gap-px">
+            <ul className="-mx-2.5">
               {d.log.map((e) => (
                 <LogLine key={e.id} entry={e} />
               ))}
-            </div>
+            </ul>
           )}
-          <p className="text-muted-foreground mt-2 text-[12.5px] leading-relaxed">{d.note}</p>
         </>
       )}
-    </PageShell>
+    </TabBody>
   );
 }
 
 function Tally({ label, made, cadence }: { label: string; made: number; cadence: number }) {
-  return (
-    <span
-      className={cn(
-        "text-[12.5px]",
-        cadence === 0 ? "text-muted-foreground" : made >= cadence ? "text-muted-foreground" : "",
-      )}
-    >
-      {cadence === 0 ? `no ${label}` : `${made}/${cadence} ${label}`}
-    </span>
-  );
+  return <span>{cadence === 0 ? `no ${label}` : `${made}/${cadence} ${label}`}</span>;
 }
 
 function Schedule({ doc }: { doc: AutopilotDoc }) {
@@ -222,7 +208,7 @@ function Schedule({ doc }: { doc: AutopilotDoc }) {
       key: "switch",
       ready: s.enabled,
       title: s.enabled
-        ? `On — ${String(s.hour).padStart(2, "0")}:00 ${s.timezone}`
+        ? `On, ${String(s.hour).padStart(2, "0")}:00 ${s.timezone}`
         : "Switched off",
       note: s.enabled
         ? doc.nextRunAt
@@ -257,36 +243,36 @@ function Schedule({ doc }: { doc: AutopilotDoc }) {
   ];
 
   return (
-    <div className="bg-card grid gap-2.5 rounded-[14px] p-4.5">
+    <Panel className="grid gap-4">
+      <PanelHeader title="Schedule" className="-mb-1" />
       {rows.map((r) => (
         <div key={r.key} className="flex gap-2.5">
           {r.ready ? (
-            <CircleCheck className="text-ok mt-[2px] size-[14px] shrink-0" strokeWidth={1.8} />
+            <CircleCheck className="text-ok-ink mt-0.5 size-4 shrink-0" strokeWidth={1.7} aria-hidden />
           ) : (
-            <CircleSlash className="text-muted-foreground mt-[2px] size-[14px] shrink-0" strokeWidth={1.8} />
+            <CircleSlash className="text-muted-foreground mt-0.5 size-4 shrink-0" strokeWidth={1.7} aria-hidden />
           )}
           <div className="min-w-0 flex-1">
-            <div className="text-[14px]">{r.title}</div>
-            <div className="text-muted-foreground text-[12.5px] leading-relaxed">{r.note}</div>
+            <p className="type-body">{plain(r.title)}</p>
+            <p className="type-small text-muted-foreground">{plain(r.note)}</p>
           </div>
           {r.fix && (
-            <Link
-              to={r.fix.to}
-              className="text-muted-foreground hover:text-foreground shrink-0 text-[12.5px] underline decoration-dotted"
-            >
-              {r.fix.label}
-            </Link>
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to={r.fix.to}>{r.fix.label}</Link>
+            </Button>
           )}
         </div>
       ))}
       {s.quietStages.length > 0 && s.quietStages[0] !== "none" && (
-        <div className="text-muted-foreground text-[12.5px]">
+        <p className="type-small text-muted-foreground">
           Ventures at stage {s.quietStages.join(" or ")} are skipped whatever the cadence says.
-        </div>
+        </p>
       )}
-    </div>
+    </Panel>
   );
 }
+
+const ACTION_TONE: Record<string, "ok" | "destructive" | "muted"> = { queued: "ok", failed: "destructive" };
 
 function LogLine({ entry }: { entry: AutopilotEntry }) {
   const to =
@@ -296,42 +282,23 @@ function LogLine({ entry }: { entry: AutopilotEntry }) {
         ? `/social/studio?open=${encodeURIComponent(`post:${entry.ref}`)}`
         : null;
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-0.5 text-[13px]">
-      <span
-        className={cn(
-          "size-1.5 shrink-0 rounded-full",
-          entry.action === "queued"
-            ? "bg-ok"
-            : entry.action === "failed"
-              ? "bg-destructive"
-              : "bg-line-strong",
-        )}
-      />
-      <span className="text-muted-foreground w-[76px] shrink-0 text-[12.5px]">
-        {ago(entry.ts)}
-      </span>
-      <span className="w-[100px] shrink-0 truncate">{entry.ventureName ?? "—"}</span>
-      <span className="text-muted-foreground w-[52px] shrink-0 text-[12.5px]">{entry.kind}</span>
-      <span
-        className={cn(
-          "w-[58px] shrink-0 text-[12.5px]",
-          entry.action === "failed" ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {entry.action}
-      </span>
-      <span className="text-muted-foreground min-w-0 flex-1 text-[12.5px]">
-        {entry.note}
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-2.5 py-1.5 sm:min-h-10 sm:flex-nowrap">
+      <span className="w-[62px] shrink-0"><Badge variant={ACTION_TONE[entry.action] ?? "muted"}>{sentence(entry.action)}</Badge></span>
+      <p className="type-small min-w-0 flex-1 max-sm:basis-[60%]">{logLine(entry.note ?? "No reason recorded.")}</p>
+      <p className="type-meta text-muted-foreground flex items-center gap-x-3 max-sm:basis-full max-sm:pl-[74px]">
+        <span className="sm:w-28">{entry.ventureName && <VentureTag ventureId={entry.ventureId} name={entry.ventureName} />}</span>
+        <span className="sm:w-10">{entry.kind}</span>
+        <span className="tabular-nums sm:w-14 sm:text-right">{ago(entry.ts)}</span>
+        {to && <Link to={to} className="text-foreground underline underline-offset-2 sm:hidden">Open</Link>}
+      </p>
+      <span className="w-[74px] shrink-0 max-sm:hidden">
         {to && (
-          <>
-            {" "}
-            <Link to={to} className="hover:text-foreground underline decoration-dotted">
-              open
-            </Link>
-          </>
+          <Button asChild variant="ghost" size="sm">
+            <Link to={to}>Open <ChevronRight /></Link>
+          </Button>
         )}
       </span>
-    </div>
+    </li>
   );
 }
 

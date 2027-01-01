@@ -1,11 +1,14 @@
 import { SelectField, SelectOption } from "@/components/ui/select-field";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
+import { InfoHint } from "@/components/InfoHint";
+import { calm } from "@/components/settings/hint";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { VentureSelect } from "@/components/VentureSelect";
 import { useStore } from "@/lib/store";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import {
   alertsApi,
   type AlertRule,
@@ -85,9 +88,6 @@ type Preview = { key: string } & (
   | { state: "ok"; value: number }
   | { state: "bad"; why: string }
 );
-
-const selectClass =
-  "border-input bg-background h-8 rounded-lg border px-2 text-[14px] min-w-0";
 
 export function RuleEditor({
   rule,
@@ -190,6 +190,8 @@ export function RuleEditor({
       ventureId: form.ventureId,
       enabled: form.enabled,
       cooldownMinutes: Number(form.cooldownMinutes ?? 360),
+      forMinutes: Number(form.forMinutes ?? 0),
+      consecutive: Number(form.consecutive ?? 1),
     };
     try {
       if (rule) await alertsApi.update(rule.id, body);
@@ -205,69 +207,76 @@ export function RuleEditor({
   const ventures = useMemo(() => state.ventures, [state.ventures]);
 
   return (
-    <div className="bg-card border-line-soft mt-1 mb-2 rounded-[14px] p-4.5">
-      <div className="grid gap-2.5 sm:grid-cols-2">
+    <div className="grid gap-4">
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
         <Field label="Name" hint="One line. It is what every event this raises is called.">
-          <Input
-            autoFocus
-            value={form.name}
-            placeholder="A payment failed today"
-            onChange={(e) => set("name", e.target.value)}
-          />
+          {(id) => (
+            <Input
+              id={id}
+              autoFocus
+              value={form.name}
+              placeholder="A payment failed today"
+              onChange={(e) => set("name", e.target.value)}
+            />
+          )}
         </Field>
 
-        <Field label="For which venture" hint="A label on the finding, not a filter on the document — the figure still comes from wherever the document takes it from.">
-          <VentureSelect
-            ventures={ventures}
-            value={form.ventureId}
-            onChange={(id) => set("ventureId", id)}
-            none="The whole business"
-          />
+        <Field label="For which venture" hint="A label on the finding, not a filter on the document: the figure still comes from wherever the document takes it from.">
+          {() => (
+            <VentureSelect
+              ventures={ventures}
+              value={form.ventureId}
+              onChange={(id) => set("ventureId", id)}
+              none="The whole business"
+              label="For which venture"
+              className="h-9 w-full"
+            />
+          )}
         </Field>
 
-        <Field label="Which document" hint="From the live skills catalogue — the same list the agent reads.">
-          <SelectField aria-label="Rule document"
-            value={form.skill}
-            onValueChange={(value) => chooseSkill(value)}
-            className={selectClass}
-          >
-            <SelectOption value="">Choose a document…</SelectOption>
-            {skills.map((s) => (
-              <SelectOption key={s.id} value={s.id}>
-                {s.id} — {s.title.split("—")[1]?.trim() ?? s.title}
-              </SelectOption>
-            ))}
-          </SelectField>
+        <Field label="Which document" hint="From the live skills catalogue, the same list the agent reads.">
+          {(id) => (
+            <SelectField id={id} value={form.skill} onValueChange={(value) => chooseSkill(value)} className="w-full">
+              <SelectOption value="">Choose a document…</SelectOption>
+              {skills.map((s) => (
+                <SelectOption key={s.id} value={s.id}>
+                  {s.id}: {s.title.split("—")[1]?.trim() ?? s.title}
+                </SelectOption>
+              ))}
+            </SelectField>
+          )}
         </Field>
 
         <Field label="Which view" hint="Most documents have one. Some are several cuts of the same data.">
-          <SelectField aria-label="Rule view"
-            value={form.view}
-            onValueChange={(value) => setForm((f) => ({ ...f, view: value, params: {} }))}
-            className={selectClass}
-            disabled={!chosen}
-          >
-            {(chosen?.views ?? []).map((v) => (
-              <SelectOption key={v.key} value={v.key}>
-                {v.key}
-              </SelectOption>
-            ))}
-          </SelectField>
-        </Field>
-      </div>
-
-      {/* The view's own parameters, drawn from the catalogue. Each one's
-          `about` carries the clamp the route applies, which is the sentence an
-          owner needs before they type 5000 into a field that means 400. */}
-      {view?.params.length ? (
-        <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
-          {view.params.map((p) => (
-            <Field
-              key={p.name}
-              label={p.name}
-              hint={`${p.about}${p.default !== null ? ` Default ${p.default}.` : ""}`}
+          {(id) => (
+            <SelectField
+              id={id}
+              value={form.view}
+              onValueChange={(value) => setForm((f) => ({ ...f, view: value, params: {} }))}
+              className="w-full"
+              disabled={!chosen}
             >
+              {(chosen?.views ?? []).map((v) => (
+                <SelectOption key={v.key} value={v.key}>
+                  {v.key}
+                </SelectOption>
+              ))}
+            </SelectField>
+          )}
+        </Field>
+
+        {/* The view's own parameters, drawn from the catalogue. Each one's
+            `about` carries the clamp the route applies, which is the sentence an
+            owner needs before they type 5000 into a field that means 400. */}
+        {view?.params.map((p) => (
+          <Field
+            key={p.name}
+            label={p.name[0].toUpperCase() + p.name.slice(1)}
+            hint={`${calm(p.about)}${p.default !== null ? ` Default ${p.default}.` : ""}`}
+          >
+            {(id) => (
               <Input
+                id={id}
                 value={form.params[p.name] ?? ""}
                 placeholder={p.default !== null ? String(p.default) : ""}
                 onChange={(e) =>
@@ -277,60 +286,60 @@ export function RuleEditor({
                   }))
                 }
               />
-            </Field>
-          ))}
-        </div>
-      ) : null}
+            )}
+          </Field>
+        ))}
+      </div>
 
-      <div className="mt-2.5">
+      <div>
         <Field
           label="Path into the document"
           hint="Dots between keys, [0] for an array index, @count(list) for how many items a list has."
         >
-          <Input
-            value={form.path}
-            placeholder="charges[0].failed"
-            onChange={(e) => set("path", e.target.value)}
-            className="font-mono text-[13.5px]"
-          />
+          {(id) => (
+            <Input
+              id={id}
+              value={form.path}
+              placeholder="charges[0].failed"
+              onChange={(e) => set("path", e.target.value)}
+              className="font-mono"
+            />
+          )}
         </Field>
         {/* THE LIVE READING. It is the reason to trust the rule before saving
             it, and the failure sentence is the route's own — it names the keys
             the document really has. */}
-        <div className="mt-1.5 text-[12.5px]">
+        <div role="status" className="type-small mt-1.5">
           {!ready ? (
             <span className="text-muted-foreground">
               Choose a document and type a path to see what it reads right now.
             </span>
           ) : !shown ? (
             <span className="text-muted-foreground inline-flex items-center gap-1.5">
-              <Loader2 className="size-3 animate-spin" strokeWidth={1.6} /> reading…
+              <Loader2 className="size-3 animate-spin" strokeWidth={1.6} aria-hidden /> Reading…
             </span>
           ) : shown.state === "ok" ? (
-            <span className="text-foreground">
-              Reads{" "}
-              <span className="tabular-nums font-medium">{shown.value}</span>{" "}
+            <>
+              Reads <span className="font-medium tabular-nums">{shown.value}</span>{" "}
               <span className="text-muted-foreground">right now.</span>
-            </span>
+            </>
           ) : (
-            <span className="text-destructive">{shown.why}</span>
+            <span className="text-bad-ink wrap-anywhere">{plain(shown.why)}</span>
           )}
         </div>
       </div>
 
-      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-        <Field label="Trips when" hint={opInfo?.about ?? ""}>
-          <SelectField aria-label="Rule operator"
-            value={form.op}
-            onValueChange={(value) => set("op", value as Operator)}
-            className={selectClass}
-          >
-            {operators.map((o) => (
-              <SelectOption key={o.op} value={o.op}>
-                {o.op}
-              </SelectOption>
-            ))}
-          </SelectField>
+      <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+        <Field label="Trips when" hint={opInfo?.about ? calm(opInfo.about) : ""}>
+          {(id) => (
+            <SelectField id={id} value={form.op} onValueChange={(value) => set("op", value as Operator)} className="w-full">
+              {operators.map((o) => (
+                <SelectOption key={o.op} value={o.op}>
+                  {o.op}
+                </SelectOption>
+              ))}
+            </SelectField>
+          )}
         </Field>
 
         {opInfo?.needsThreshold ? (
@@ -342,52 +351,53 @@ export function RuleEditor({
                 : "The number the reading is compared against."
             }
           >
-            <Input
-              type="number"
-              value={form.threshold ?? ""}
-              onChange={(e) => set("threshold", e.target.value === "" ? 0 : Number(e.target.value))}
-            />
+            {(id) => (
+              <Input
+                id={id}
+                type="number"
+                value={form.threshold ?? ""}
+                onChange={(e) => set("threshold", e.target.value === "" ? 0 : Number(e.target.value))}
+              />
+            )}
           </Field>
         ) : (
           <Field label="Threshold" hint="This operator compares with the previous reading, so it takes none.">
-            <div className="text-muted-foreground flex h-8 items-center text-[13.5px]">
-              not used
-            </div>
+            {() => <div className="type-small text-muted-foreground flex h-9 items-center">Not used</div>}
           </Field>
         )}
 
         {opInfo?.needsWindow && (
           <Field label="Window (minutes)" hint="How far back to compare. 1440 is a day, 10080 a week. It waits until a reading that old exists.">
-            <Input type="number" value={form.windowMinutes ?? 10080} onChange={e => set("windowMinutes", Number(e.target.value) || 10080)} />
+            {(id) => <Input id={id} type="number" value={form.windowMinutes ?? 10080} onChange={e => set("windowMinutes", Number(e.target.value) || 10080)} />}
           </Field>
         )}
-      </div>
-      <p className="mt-3 text-xs text-muted-foreground">One incident stays active until a successful check confirms recovery. Acknowledging it marks it as seen. A later failure opens a new incident.</p>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Must persist for (minutes)" hint="Wait until the condition has held this long across successful checks. Zero requires no waiting time.">
-          <Input type="number" min={0} max={43200} value={form.forMinutes} onChange={e => set("forMinutes", Number(e.target.value))} />
+          {(id) => <Input id={id} type="number" min={0} max={43200} value={form.forMinutes} onChange={e => set("forMinutes", Number(e.target.value))} />}
         </Field>
         <Field label="Consecutive failing checks" hint="Both requirements must be met. An unreadable check breaks the streak without clearing an existing incident.">
-          <Input type="number" min={1} max={1000} value={form.consecutive} onChange={e => set("consecutive", Number(e.target.value))} />
+          {(id) => <Input id={id} type="number" min={1} max={1000} value={form.consecutive} onChange={e => set("consecutive", Number(e.target.value))} />}
         </Field>
       </div>
-      {error && <p className="text-destructive mt-2.5 text-[13.5px]">{error}</p>}
 
-      <div className="mt-3 flex items-center gap-2">
+      <p className="type-meta text-muted-foreground max-w-[640px]">
+        One incident stays active until a successful check confirms recovery. Acknowledging it marks it as
+        seen. A later failure opens a new incident.
+      </p>
+
+      {error && <p role="alert" className="type-small text-bad-ink">{plain(error)}</p>}
+
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           onClick={() => void save()}
           disabled={saving || !form.name.trim() || !form.skill || !form.path.trim()}
-          className="h-8 text-[13.5px]"
         >
           {saving ? "Saving…" : rule ? "Save changes" : "Create rule"}
         </Button>
-        <Button variant="ghost" onClick={onCancel} className="h-8 text-[13.5px]">
-          Cancel
-        </Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
         {shown?.state === "bad" && (
-          <span className="text-muted-foreground text-[12.5px]">
-            You can still save it — it will report as unreadable rather than trip.
+          <span className="type-small text-muted-foreground">
+            You can still save it. It will report as unreadable rather than trip.
           </span>
         )}
       </div>
@@ -395,24 +405,16 @@ export function RuleEditor({
   );
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
+/** A label, its explanation behind the "i", and the control that takes the id. */
+function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+  const id = useId();
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-[12px] tracking-[0.04em] uppercase">
-        {label}
-      </span>
-      {children}
-      {hint && (
-        <span className={cn("text-muted-foreground text-[12px] leading-[1.45]")}>{hint}</span>
-      )}
-    </label>
+    <div className="min-w-0">
+      <div className="mb-1 flex min-h-6 items-center gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        {hint && <InfoHint label={`About ${label}`}>{hint}</InfoHint>}
+      </div>
+      {children(id)}
+    </div>
   );
 }

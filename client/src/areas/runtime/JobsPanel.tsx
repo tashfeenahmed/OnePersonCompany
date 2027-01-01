@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { PanelSection, Row, Rows } from "@/components/integrations/Panel";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useApi } from "@/hooks/useApi";
 import { runtimeApi, type NativeJob } from "@/lib/api/runtime";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,7 +29,7 @@ import { cn } from "@/lib/utils";
  * looked in, rather than "no jobs".
  */
 function statusTone(status: string | null | undefined): string {
-  if (!status) return "bg-muted-foreground";
+  if (!status) return "bg-muted-foreground/50";
   if (/fail|error|interrupt|blocked/i.test(status)) return "bg-destructive";
   if (/complete|ok|done/i.test(status)) return "bg-ok";
   return "bg-warn";
@@ -37,39 +38,35 @@ function statusTone(status: string | null | undefined): string {
 function JobRow({ job }: { job: NativeJob }) {
   const seen = job.lastSeen;
   return (
-    <div className="border-line-soft flex flex-col gap-1 border-b py-2.5 last:border-b-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={cn("size-[7px] rounded-[3px]", statusTone(job.lastStatus))} aria-hidden />
-        <span className="text-[14px] font-medium">{job.name ?? job.id}</span>
-        {job.schedule && (
-          <span className="text-muted-foreground text-[12.5px]">{job.schedule}</span>
-        )}
-        {job.enabled === false && (
-          <span className="text-muted-foreground text-[12.5px]">disabled</span>
-        )}
+    <Row>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+        <span className={cn("size-1.5 shrink-0 rounded-full", statusTone(job.lastStatus))} aria-hidden />
+        <span className="type-card">{job.name ?? job.id}</span>
+        {job.schedule && <span className="text-muted-foreground">{job.schedule}</span>}
+        {job.enabled === false && <span className="text-muted-foreground">Disabled</span>}
       </div>
-      <div className="text-muted-foreground text-[12.5px]">
+      <div className="type-meta text-muted-foreground mt-0.5">
         {/* THE RUNTIME'S OWN RECORD. */}
         {job.lastStatus
-          ? `Runtime says: ${job.lastStatus}${job.lastRunAt ? ` · ${job.lastRunAt.slice(0, 16).replace("T", " ")}` : ""}`
+          ? `Runtime says: ${job.lastStatus}${job.lastRunAt ? `, ${job.lastRunAt.slice(0, 16).replace("T", " ")}` : ""}`
           : "Runtime records no run yet"}
-        {job.nextRunAt ? ` · next ${job.nextRunAt.slice(0, 16).replace("T", " ")}` : ""}
+        {job.nextRunAt ? `. Next ${job.nextRunAt.slice(0, 16).replace("T", " ")}` : ""}
       </div>
-      <div className="text-muted-foreground text-[12.5px]">
+      <div className="type-meta text-muted-foreground">
         {/* WHAT THIS BOX READ. */}
         {seen
-          ? `Read here: ${seen.status ?? "unknown"}${seen.at ? ` · ${seen.at.slice(0, 16).replace("T", " ")} UTC` : ""} · ` +
+          ? `Read here: ${seen.status ?? "unknown"}${seen.at ? `, ${seen.at.slice(0, 16).replace("T", " ")} UTC` : ""}, ` +
             (seen.delivered
               ? "relayed"
               : seen.suppressedBy
                 ? `not relayed (${seen.suppressedBy})`
                 : seen.deliveryError
-                  ? `not relayed — ${seen.deliveryError}`
+                  ? `not relayed: ${plain(seen.deliveryError)}`
                   : "waiting to relay")
           : "No output read on this side yet."}
       </div>
-      {job.lastError && <div className="text-destructive text-[12.5px]">{job.lastError}</div>}
-    </div>
+      {job.lastError && <div className="text-bad-ink mt-0.5">{plain(job.lastError)}</div>}
+    </Row>
   );
 }
 
@@ -87,10 +84,10 @@ export function RuntimeJobsPanel({ id }: { id: "hermes" | "openclaw" }) {
     try {
       const r = await runtimeApi.refresh();
       setNote(
-        `${r.found} new result${r.found === 1 ? "" : "s"} found · ${r.delivered} relayed` +
-          (r.deferred ? ` · ${r.deferred} held for quiet hours` : "") +
-          (r.held ? ` · ${r.held} queued for the next pass` : "") +
-          (r.failed ? ` · ${r.failed} could not be sent` : ""),
+        `${r.found} new result${r.found === 1 ? "" : "s"} found, ${r.delivered} relayed` +
+          (r.deferred ? `, ${r.deferred} held for quiet hours` : "") +
+          (r.held ? `, ${r.held} queued for the next pass` : "") +
+          (r.failed ? `, ${r.failed} could not be sent` : ""),
       );
       reload();
     } catch (error) {
@@ -101,66 +98,53 @@ export function RuntimeJobsPanel({ id }: { id: "hermes" | "openclaw" }) {
   }
 
   return (
-    <>
-      <Separator className="my-5" />
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-[14.5px] font-medium">Scheduled jobs</h3>
-        <Button
-          variant="outline"
-          size="sm"
-          className="ml-auto"
-          disabled={busy}
-          onClick={() => void refresh()}
-        >
+    <PanelSection
+      title="Scheduled jobs"
+      info={doc.data && plain(doc.data.scheduling)}
+      actions={
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}>
           {busy ? "Reading…" : "Read now"}
         </Button>
-      </div>
-
-      {doc.error && <p className="text-destructive mt-2 text-[13.5px]">{doc.error}</p>}
-
-      {doc.data && (
-        <p className="text-muted-foreground mt-1.5 text-[12.5px]">{doc.data.scheduling}</p>
-      )}
+      }
+    >
+      {doc.error && <p className="type-small text-bad-ink">{plain(doc.error)}</p>}
 
       {reading && !reading.readable && (
-        <div className="bg-card border-line-soft mt-3 rounded-[14px] p-4.5">
-          <p className="text-[13.5px]">Not readable for this runtime.</p>
-          <p className="text-muted-foreground mt-1 text-[12.5px]">{reading.note}</p>
+        <div className="type-small">
+          <p>Not readable for this runtime.</p>
+          <p className="text-muted-foreground mt-0.5">{plain(reading.note)}</p>
         </div>
       )}
 
       {reading?.readable && (
-        <div className="mt-2">
-          {reading.jobs.length === 0 ? (
-            <p className="text-muted-foreground text-[13.5px]">{reading.note}</p>
-          ) : (
-            <>
-              <p className="text-muted-foreground mb-1 text-[12.5px]">{reading.note}</p>
+        <>
+          <p className="type-small text-muted-foreground mb-2.5">{plain(reading.note)}</p>
+          {!!reading.jobs.length && (
+            <Rows>
               {reading.jobs.map((j) => (
                 <JobRow key={j.id} job={j} />
               ))}
-            </>
+            </Rows>
           )}
-        </div>
+        </>
       )}
 
-      {note && <p className="text-muted-foreground mt-2 text-[12.5px]">{note}</p>}
+      {note && <p role="status" className="type-small mt-2.5">{plain(note)}</p>}
 
       {doc.data && (
-        <p className="text-muted-foreground mt-2 text-[12.5px]">
-          {doc.data.counts.seen} result{doc.data.counts.seen === 1 ? "" : "s"} seen ·{" "}
-          {doc.data.counts.delivered} relayed · {doc.data.counts.pending} waiting ·{" "}
-          {doc.data.counts.suppressed} deliberately not sent · read every{" "}
-          {doc.data.passMinutes} minutes ·{" "}
+        <p className="type-meta text-muted-foreground mt-2.5">
+          {doc.data.counts.seen} result{doc.data.counts.seen === 1 ? "" : "s"} seen,{" "}
+          {doc.data.counts.delivered} relayed, {doc.data.counts.pending} waiting,{" "}
+          {doc.data.counts.suppressed} deliberately not sent. Read every {doc.data.passMinutes}{" "}
+          minutes.{" "}
           {doc.data.settings.relay
-            ? "relay on"
-            : "relay off — results are recorded here and nothing is pushed"}
-          {" · "}
-          <Link className="underline" to="/plugins/runtime">
-            settings
+            ? "Relay on."
+            : "Relay off: results are recorded here and nothing is pushed."}{" "}
+          <Link className="text-foreground underline underline-offset-2" to="/plugins/runtime">
+            Settings
           </Link>
         </p>
       )}
-    </>
+    </PanelSection>
   );
 }

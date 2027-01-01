@@ -11,7 +11,7 @@ import { money } from "../../lib/format.ts";
 import type { Amounts } from "@/lib/api/finance";
 
 /**
- * A price, or an em dash.
+ * A price, or a dash.
  *
  * NULL IS A DASH AND NEVER "0.00". Domain renewals arrive with a date and no
  * price because no registrar API publishes one; drawing those as zero would
@@ -21,13 +21,17 @@ import type { Amounts } from "@/lib/api/finance";
  * amount the same way as the customers tabs and the analytics join. The name
  * stays because it is what this area's twenty-odd call sites read as.
  */
-export const amount = money;
+export const amount = (n: number | null | undefined, currency: string) => money(n, currency, { nullText: "-" });
+
+/** A cost's name. The electricity rows are named by the server with a dash in
+ *  the middle; every other name is the owner's or the provider's and is left. */
+export const costName = (label: string) => label.replace(/^Electricity — /, "Electricity, ");
 
 /** A list of per-currency amounts, side by side and never added. The
  *  separator is a middle dot rather than a plus for exactly that reason. */
 export function currencies(a: Amounts | { currency: string; amount: number }[] | undefined): string {
   const rows = Array.isArray(a) ? a : (a?.amounts ?? []);
-  if (!rows.length) return "—";
+  if (!rows.length) return "-";
   return rows.map((r) => amount(r.amount, r.currency)).join("  ·  ");
 }
 
@@ -70,4 +74,10 @@ export function parseAmount(text: string): { amount: number | null } | { error: 
   if (!Number.isFinite(n) || n < 0)
     return { error: `“${trimmed}” is not an amount. Type a number, or clear the field if you do not know the price.` };
   return { amount: n };
+}
+
+/** "2026-12" as "December 2026". A month a person picks is a name. */
+export function monthName(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, 1)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 }

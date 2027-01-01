@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Check, Copy, LayoutTemplate } from "lucide-react";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { Check, X } from "lucide-react";
+import { PageBody } from "@/components/DataPage";
+import { Disclosure } from "@/components/Disclosure";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { VentureSelect } from "@/components/VentureSelect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { DASHBOARD_PRESETS, SOURCES, WIDGETS, presetWidgetType } from "@/data/widgets";
+import { plain } from "@/lib/plain";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +22,10 @@ import { cn } from "@/lib/utils";
  * see is not a choice; it is a guess followed by a delete. So this is a page:
  * every template is a card that lists the widgets it places, grouped by the
  * plugin they read from, and every existing board is a card that can be
- * copied, wherever it lives. The page has an address, so "make a dashboard
+ * copied, wherever it lives. The widgets of the one that is chosen are listed
+ * in full beside the cards, not on every card: thirty cards of widget names
+ * were a wall, and the cut at "and 9 more" hid the end of every long one. The
+ * page has an address, so "make a dashboard
  * for this venture" is a link the venture page can hand out.
  *
  * ONE CHOICE, TWO KINDS OF THING. A template or a copy — never both, which is
@@ -91,203 +97,155 @@ export function NewDashboard() {
     if (made) navigate(`${basePath}/${made.slug}`, { state: { editing: true } });
   }
 
+  const back = here ? `/ventures/${here.slug}/dashboards` : "/dashboards";
+  const source = copyId ? state.dashboards.find((d) => d.id === copyId) : null;
+  const preset = DASHBOARD_PRESETS.find((p) => p.id === presetId);
+  const chosen = source
+    ? { label: source.name, widgets: source.widgets.map((w) => w.type) }
+    : { label: preset?.label ?? "Blank", widgets: preset?.widgets.map(presetWidgetType) ?? [] };
+
   return (
     <>
-      <TopBar label={here ? here.name : "Dashboards"} />
-      <PageShell
-        wide
+      <PageHeader
         title="New dashboard"
-        sub="Start from a template, or copy a board that already exists. Widgets draw from whatever plugins are connected; a widget for a plugin that is not says so on the board rather than showing a number."
-        action={
-          <Link
-            to={here ? `/ventures/${here.slug}/dashboards` : "/dashboards"}
-            className="text-muted-foreground hover:text-foreground text-[13.5px]"
-          >
-            Back to the boards
-          </Link>
-        }
-      >
-        <div className="flex flex-col gap-7">
-          {/* ------------------------------------------------ name and scope */}
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="grid gap-1.5">
-              <Label htmlFor="board-name">Name</Label>
-              <Input
-                id="board-name"
-                value={name}
-                autoFocus
-                autoComplete="off"
-                placeholder="Morning check"
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && create()}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label>For</Label>
-              {/* A board is either about everything or about one venture,
-                  where it is narrowed to that venture's host. The address it
-                  gets follows from this, so it is chosen before the name is
-                  taken. */}
-              <VentureSelect
-                ventures={state.ventures}
-                value={ventureId}
-                onChange={setVentureId}
-                none="Everything"
-              />
-            </div>
-          </div>
+        meta={here?.name}
+        info={<>
+          <p>Start from a template, or copy a board that already exists.</p>
+          <p>Widgets read from the plugins you have connected. A widget for a plugin that is not connected says so on the board, and shows no number.</p>
+        </>}
+        actions={<>
+          <Button variant="ghost" size="sm" className="max-sm:px-2" asChild><Link to={back} aria-label="Cancel"><X className="sm:hidden" strokeWidth={1.8} /><span className="max-sm:hidden">Cancel</span></Link></Button>
+          <Button size="sm" onClick={create} disabled={!name.trim()}>Create</Button>
+        </>}
+      />
+      <PageBody>
+        <div className="grid items-start gap-x-6 gap-y-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <Panel as="div" className="lg:sticky lg:top-0 lg:order-2">
+            <label htmlFor="board-name" className="type-small text-muted-foreground mb-1 block">Name</label>
+            <Input
+              id="board-name"
+              value={name}
+              autoFocus
+              autoComplete="off"
+              placeholder="Morning check"
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && create()}
+            />
+            {/* A board is either about everything or about one venture,
+                where it is narrowed to that venture's host. The address it
+                gets follows from this, so it is chosen before the name is
+                taken. */}
+            <p className="type-small text-muted-foreground mt-3 mb-1">For</p>
+            <VentureSelect ventures={state.ventures} value={ventureId} onChange={setVentureId} none="Everything" />
 
-          {/* ------------------------------------------------- templates */}
-          <section>
-            <div className="mb-2 flex items-baseline gap-2">
-              <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-                Templates
-              </div>
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
-                {DASHBOARD_PRESETS.length} to start from
-              </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {DASHBOARD_PRESETS.map((p) => (
-                <TemplateCard
-                  key={p.id}
-                  label={p.label}
-                  note={p.note}
-                  widgets={p.widgets.map(presetWidgetType)}
-                  chosen={presetId === p.id}
-                  onChoose={() => setFrom(`preset:${p.id}`)}
-                />
-              ))}
-            </div>
-          </section>
+            <p className="type-small text-muted-foreground mt-4">{source ? "Copy of" : "Starts from"}</p>
+            <p className="type-card" aria-live="polite">{chosen.label}</p>
+            {chosen.widgets.length > 0
+              ? <WidgetList key={from} widgets={chosen.widgets} />
+              : <p className="type-small text-muted-foreground mt-1">Nothing on it yet.</p>}
+            <p className="type-small text-muted-foreground mt-3">The board opens in edit mode, so you can add and remove widgets straight away.</p>
+          </Panel>
 
-          {/* ------------------------------------------------------ copies */}
-          {groups.length > 0 && (
+          <div className="min-w-0 space-y-8">
             <section>
-              <div className="mb-2 flex items-baseline gap-2">
-                <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-                  Copy an existing dashboard
-                </div>
-                <span className="text-muted-foreground ml-auto text-[12.5px]">
-                  the same arrangement, new ids, wherever you put it
-                </span>
-              </div>
-              <div className="flex flex-col gap-4">
-                {groups.map((g) => (
-                  <div key={g.key}>
-                    <div className="text-muted-foreground mb-1.5 text-[12.5px]">{g.name}</div>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {g.boards.map((d) => (
-                        <TemplateCard
-                          key={d.id}
-                          label={d.name}
-                          note={`${d.widgets.length} widget${d.widgets.length === 1 ? "" : "s"}`}
-                          widgets={d.widgets.map((w) => w.type)}
-                          copy
-                          chosen={copyId === d.id}
-                          onChoose={() => {
-                            setFrom(`copy:${d.id}`);
-                            if (!name.trim()) setName(d.name);
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
+              <SectionHeading className="mb-2" meta={`${DASHBOARD_PRESETS.length} to start from`}>Templates</SectionHeading>
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {DASHBOARD_PRESETS.map((p) => (
+                  <Choice
+                    key={p.id}
+                    label={p.label}
+                    note={plain(p.note).replace(/^[a-z]/, (c) => c.toUpperCase())}
+                    count={p.widgets.length}
+                    chosen={presetId === p.id}
+                    onChoose={() => setFrom(`preset:${p.id}`)}
+                  />
                 ))}
               </div>
             </section>
-          )}
 
-          <div className="flex items-center gap-3">
-            <Button onClick={create} disabled={!name.trim()}>
-              Create
-            </Button>
-            <Button variant="ghost" asChild>
-              <Link to={here ? `/ventures/${here.slug}/dashboards` : "/dashboards"}>Cancel</Link>
-            </Button>
-            <span className="text-muted-foreground text-[12.5px]">
-              It opens in edit mode, so widgets can be added or taken off straight away.
-            </span>
+            {groups.length > 0 && (
+              <section>
+                <SectionHeading className="mb-2" info={<p>The copy has the same widgets in the same order. Changes to one do not change the other.</p>}>Copy an existing dashboard</SectionHeading>
+                <div className="space-y-4">
+                  {groups.map((g) => (
+                    <div key={g.key}>
+                      <h3 className="type-small text-muted-foreground mb-1.5">{g.name}</h3>
+                      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        {g.boards.map((d) => (
+                          <Choice
+                            key={d.id}
+                            label={d.name}
+                            count={d.widgets.length}
+                            chosen={copyId === d.id}
+                            onChoose={() => {
+                              setFrom(`copy:${d.id}`);
+                              if (!name.trim()) setName(d.name);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         </div>
-      </PageShell>
+      </PageBody>
     </>
   );
 }
 
-/**
- * ONE THING TO START FROM. The widgets it would place are listed by name,
- * under the plugin each reads — which is the information the old dialog's
- * one-line note could not carry and the reason a person picks one board over
- * another. Long lists are cut with a count rather than scrolled: the card is
- * for choosing, and the board itself is where the full list lives.
- */
-function TemplateCard({
-  label,
-  note,
-  widgets,
-  chosen,
-  copy = false,
-  onChoose,
-}: {
-  label: string;
-  note: string;
-  widgets: string[];
-  chosen: boolean;
-  copy?: boolean;
-  onChoose: () => void;
-}) {
-  const bySource = useMemo(() => {
-    const out = new Map<string, string[]>();
-    for (const type of widgets) {
-      const w = WIDGETS[type];
-      if (!w) continue;
-      const src = SOURCES[w.src]?.name ?? w.src;
-      out.set(src, [...(out.get(src) ?? []), w.name]);
-    }
-    return [...out.entries()];
-  }, [widgets]);
-  const shown = bySource.slice(0, 4);
-  const more = bySource.slice(4).reduce((n, [, names]) => n + names.length, 0);
-  const Icon = copy ? Copy : LayoutTemplate;
-
+/** One thing to start from: what it is called, how much is on it, and what it
+ *  is for. What exactly is on it is listed beside the cards once chosen. */
+function Choice({ label, note, count, chosen, onChoose }: { label: string; note?: string; count: number; chosen: boolean; onChoose: () => void }) {
   return (
     <button
       type="button"
       onClick={onChoose}
       aria-pressed={chosen}
       className={cn(
-        "bg-card hover:bg-card-hover flex flex-col gap-2 rounded-[14px] px-4 py-3.5 text-left transition-colors",
-        chosen && "ring-foreground/60 ring-1",
+        "focus-visible:ring-ring flex flex-col items-start rounded-xl px-3.5 py-3 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
+        chosen ? "bg-control-hover" : "bg-card hover:bg-card-hover",
       )}
     >
-      <span className="flex items-center gap-2">
-        <span className="bg-muted text-foreground grid size-7 shrink-0 place-items-center rounded-lg">
-          {chosen ? (
-            <Check className="size-3.5" strokeWidth={2} />
-          ) : (
-            <Icon className="size-3.5" strokeWidth={1.6} />
-          )}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{label}</span>
-        <span className="text-muted-foreground shrink-0 text-[11.5px]">
-          {widgets.length === 0 ? "empty" : `${widgets.length} widget${widgets.length === 1 ? "" : "s"}`}
-        </span>
+      <span className="flex w-full items-center gap-2">
+        <span className="type-body min-w-0 flex-1 truncate font-medium">{label}</span>
+        <span className="type-meta text-muted-foreground shrink-0">{count === 0 ? "empty" : `${count} widget${count === 1 ? "" : "s"}`}</span>
+        {chosen && <span className="bg-primary text-primary-foreground grid size-4 shrink-0 place-items-center rounded-full"><Check className="size-2.5" strokeWidth={3} aria-hidden /></span>}
       </span>
-      <span className="text-muted-foreground text-[12.5px] leading-relaxed">{note}</span>
-      {shown.length > 0 && (
-        <span className="mt-0.5 flex flex-col gap-1">
-          {shown.map(([src, names]) => (
-            <span key={src} className="text-[12px] leading-snug">
-              <span className="text-foreground">{src}</span>
-              <span className="text-muted-foreground"> · {names.join(", ")}</span>
-            </span>
-          ))}
-          {more > 0 && (
-            <span className="text-muted-foreground text-[12px]">and {more} more</span>
-          )}
-        </span>
-      )}
+      {note && <span className="type-small text-muted-foreground mt-0.5">{note}</span>}
     </button>
+  );
+}
+
+/** Everything a template or a board places, under the plugin each reads. */
+function WidgetList({ widgets }: { widgets: string[] }) {
+  const bySource = useMemo(() => {
+    const out = new Map<string, string[]>();
+    for (const type of widgets) {
+      const w = WIDGETS[type];
+      if (!w) continue;
+      const src = SOURCES[w.src]?.name ?? w.src;
+      out.set(src, [...(out.get(src) ?? []), plain(w.name)]);
+    }
+    return [...out.entries()];
+  }, [widgets]);
+
+  const list = (
+    <dl className="max-h-[46vh] space-y-2 overflow-y-auto">
+      {bySource.map(([src, names]) => (
+        <div key={src}>
+          <dt className="type-small font-medium">{src}</dt>
+          <dd className="type-small text-muted-foreground">{names.join(", ")}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return (
+    <>
+      <div className="mt-2 max-lg:hidden">{list}</div>
+      <Disclosure className="mt-1 lg:hidden" summary={`${widgets.length} widget${widgets.length === 1 ? "" : "s"}`}>{list}</Disclosure>
+    </>
   );
 }

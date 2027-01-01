@@ -3,8 +3,9 @@ import { Loader2, Moon, Power, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
-import { ago, count, durationS, pct } from "@/lib/format";
+import { ago, count, duration, pct } from "@/components/integrations/format";
 import { PanelEmpty, PanelSection, Row, Rows } from "@/components/integrations/Panel";
+import { plain } from "@/lib/plain";
 import { workstationApi, type WorkstationMachine } from "@/lib/api/security";
 
 /**
@@ -35,7 +36,7 @@ function gpuLine(m: WorkstationMachine): string {
         `${g.temperatureC === null ? "" : ` · ${g.temperatureC}°C`}` +
         `${g.memoryUsedMb === null || g.memoryTotalMb === null ? "" : ` · ${count(g.memoryUsedMb)}/${count(g.memoryTotalMb)} MB`}`,
     )
-    .join(" — ");
+    .join("; ");
 }
 
 export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) {
@@ -68,7 +69,7 @@ export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) 
     return (
       <PanelEmpty>
         No machine is connected. One account is one machine: an ssh target, optionally a key, and
-        optionally the MAC address of its WIRED adapter — which is the only thing that makes waking
+        optionally the MAC address of its wired adapter, which is the only thing that makes waking
         it possible.
       </PanelEmpty>
     );
@@ -78,33 +79,33 @@ export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) 
       <Rows>
         {d.machines.map((m, i) => (
           <Row key={m.id} first={i === 0}>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13.5px]">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 type-small">
               <span
                 className={cn(
                   "size-1.5 shrink-0 translate-y-[-1px] rounded-full",
-                  m.reachable ? "bg-ok" : "bg-border",
+                  m.reachable ? "bg-ok" : "bg-muted-foreground/50",
                 )}
               />
-              <span className="font-medium">{m.label}</span>
-              <span className="text-muted-foreground font-mono text-[12.5px]">{m.target}</span>
-              <span className={cn("text-[12.5px]", m.reachable ? "" : "text-muted-foreground")}>
-                {m.reachable ? `awake · up ${durationS(m.uptimeS)}` : "asleep or unreachable"}
+              <span className="type-card">{m.label}</span>
+              <span className="text-muted-foreground type-meta">{m.target}</span>
+              <span className={cn("type-meta", m.reachable ? "" : "text-muted-foreground")}>
+                {m.reachable ? `awake · up ${duration(m.uptimeS)}` : "asleep or unreachable"}
               </span>
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
-                {m.mac ? `MAC ${m.mac}` : "no MAC — cannot be woken"}
+              <span className="text-muted-foreground ml-auto type-meta">
+                {m.mac ? `MAC ${m.mac}` : "no MAC, cannot be woken"}
               </span>
             </div>
 
-            <div className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">
+            <div className="text-muted-foreground mt-1 type-meta">
               GPU: {gpuLine(m)}
-              {!m.gpus && " — this is not a claim that the machine has no GPU."}
+              {!m.gpus && ". This is not a claim that the machine has no GPU."}
             </div>
 
             {!m.reachable && m.error && (
-              <div className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">{m.error}</div>
+              <div className="text-muted-foreground mt-1 type-meta">{plain(m.error)}</div>
             )}
 
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -153,18 +154,18 @@ export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) 
                   Shut down
                 </Button>
               )}
-              <span className="text-muted-foreground text-[12.5px]">
-                Nothing acknowledges a magic packet — after Wake, ask again in half a minute.
+              <span className="text-muted-foreground type-meta">
+                Nothing acknowledges a wake packet. After Wake, ask again in half a minute.
               </span>
             </div>
 
             {m.history.length > 1 && (
-              <div className="mt-2 flex flex-wrap gap-[2px]" title="Reachability, one mark per collection">
+              <div className="mt-3 flex flex-wrap gap-[2px]" title="Reachability, one mark per collection">
                 {m.history.slice(-96).map((h) => (
                   <span
                     key={h.ts}
-                    title={`${h.ts} — ${h.reachable ? "awake" : "asleep"}`}
-                    className={cn("h-2.5 w-[3px] rounded-[1px]", h.reachable ? "bg-ok" : "bg-border")}
+                    title={`${h.ts}, ${h.reachable ? "awake" : "asleep"}`}
+                    className={cn("h-2.5 w-[3px] rounded-[1px]", h.reachable ? "bg-ok" : "bg-muted-foreground/50")}
                   />
                 ))}
               </div>
@@ -173,13 +174,13 @@ export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) 
         ))}
       </Rows>
 
-      {said && <p className="mt-3 text-[13.5px] leading-relaxed">{said}</p>}
-      {problem && <p className="text-destructive mt-2 text-[13.5px] leading-relaxed">{problem}</p>}
+      {said && <p className="mt-3 type-small">{plain(said)}</p>}
+      {problem && <p className="text-bad-ink mt-2 type-small">{plain(problem)}</p>}
 
       {!d.commands.sleep && !d.commands.shutdown && (
-        <p className="text-muted-foreground mt-3 text-[12.5px] leading-relaxed">
+        <p className="text-muted-foreground mt-3 type-meta">
           No power command is set, so there is no Sleep or Shut down button. Type one in Settings
-          above — the documented ones are{" "}
+          above. The documented ones are{" "}
           {Object.entries(d.commands.documented)
             .map(([os, c]) => `${os}: “${c.sleep}” / “${c.shutdown}”`)
             .join(", ")}
@@ -188,7 +189,7 @@ export function WorkstationPanel({ onCollected }: { onCollected?: () => void }) 
         </p>
       )}
 
-      <p className="text-muted-foreground mt-3 text-[12.5px] leading-relaxed">{d.note}</p>
+      <p className="text-muted-foreground mt-3 type-meta">{plain(d.note)}</p>
     </PanelSection>
   );
 }

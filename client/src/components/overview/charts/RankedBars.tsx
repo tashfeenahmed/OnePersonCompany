@@ -2,7 +2,7 @@
 import { ChartTip } from "./ChartTip"
 import { useTip } from "./useTip"
 import { useMeasuredWidth } from "./useMeasuredWidth"
-import { textWidth, usd } from "./scale"
+import { usd } from "./scale"
 
 export type RankedBar = {
   key: string
@@ -35,7 +35,7 @@ export function RankedBars({
   const [ref, w] = useMeasuredWidth<HTMLDivElement>()
   const { tip, show, hide, point, pinned, unpin } = useTip(JSON.stringify(bars))
 
-  const rowH = 46
+  const rowH = 44
   const H = bars.length * rowH
 
   return (
@@ -57,10 +57,6 @@ export function RankedBars({
               const color = b.color ?? "var(--chart-line-1)"
               const bw = b.value === null ? 0 : (b.value / top) * w
               const text = b.value === null ? "" : format(b.value)
-              // "Fits inside" is measured against an estimate that errs wide,
-              // so the failure mode is a label placed outside a bar it would
-              // just have fitted — never a label clipped by its own bar.
-              const inside = bw > textWidth(text, 11.5) + 20
               return (
                 <g
                   key={b.key}
@@ -82,62 +78,26 @@ export function RankedBars({
                     x={0}
                     y={y + 12}
                     fill="var(--foreground)"
-                    fontSize={12.5}
-                    fontWeight={620}
+                    fontSize={13}
+                    fontWeight={500}
                   >
                     {b.label}
                   </text>
-                  {b.sub && (
-                    <text
-                      x={w}
-                      y={y + 12}
-                      textAnchor="end"
-                      fill="var(--muted-foreground)"
-                      fontSize={10.5}
-                      className="tabular-nums"
-                    >
-                      {b.sub}
-                    </text>
-                  )}
-                  {b.value === null ? (
-                    <text
-                      x={0}
-                      y={y + 31}
-                      fill="var(--muted-foreground)"
-                      fontSize={11.5}
-                    >
-                      {b.empty ?? "not reported"}
-                    </text>
-                  ) : (
+                  <text
+                    x={w}
+                    y={y + 12}
+                    textAnchor="end"
+                    fill={b.value === null ? "var(--muted-foreground)" : "var(--foreground)"}
+                    fontSize={12.5}
+                    className="tabular-nums"
+                  >
+                    {b.sub ? `${b.sub} · ` : ""}
+                    {b.value === null ? (b.empty ?? "not reported") : text}
+                  </text>
+                  {b.value !== null && (
                     <>
-                        <rect
-                        x={0}
-                        y={y + 20}
-                        width={w}
-                        height={12}
-                        rx={6}
-                        fill="var(--line-soft)"
-                      />
-                      <rect
-                        x={0}
-                        y={y + 20}
-                        width={Math.max(bw, 3)}
-                        height={12}
-                        rx={6}
-                        fill={color}
-                      />
-                      <text
-                        x={inside ? bw - 9 : bw + 9}
-                        y={y + 30}
-                        textAnchor={inside ? "end" : "start"}
-
-                        fill={inside ? "var(--primary-foreground)" : "var(--foreground)"}
-                        fontSize={11.5}
-                        fontWeight={620}
-                        className="tabular-nums"
-                      >
-                        {text}
-                      </text>
+                      <rect x={0} y={y + 21} width={w} height={6} rx={3} fill="var(--control)" />
+                      <rect x={0} y={y + 21} width={Math.max(bw, 3)} height={6} rx={3} fill={color} />
                     </>
                   )}
                 </g>

@@ -1,14 +1,21 @@
 import { appPage } from "../../../../shared/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ChevronDown, Loader2, Play, Plus } from "lucide-react";
+import { ChevronDown, Loader2, Play, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/ui/state";
 import { Textarea } from "@/components/ui/textarea";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { Segmented } from "@/components/Segmented";
 import { VentureSelect } from "@/components/VentureSelect";
 import { ShapePicker } from "@/components/studio/ShapePicker";
 import { ASPECT_OPTIONS } from "@/data/mediaShapes";
 import { RunReport } from "@/components/runs/RunReport";
+import { RunRailContext } from "@/components/runs/rail";
 import {
   backendPhrase,
   ordinal,
@@ -18,11 +25,13 @@ import {
 import { useApi } from "@/hooks/useApi";
 import { useStore, type Venture } from "@/lib/store";
 import { ago, duration } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import {
   isLive,
   runsApi,
   type KindInfo,
+  type RunInput,
   type RunSummary,
 } from "@/lib/api/runs";
 
@@ -57,8 +66,8 @@ import {
  * THE BRIEF FOLDS. It is the form for starting a run, and on a page whose
  * job is mostly reading, a form on top of every visit is furniture. It is
  * open when there is nothing to read — no runs for this venture, no report
- * open — and one press away otherwise. Nothing typed into it is lost by
- * folding it.
+ * open — and one press of "New run" away otherwise. Nothing typed into it is
+ * lost by folding it.
  *
  * WHICH VENTURE IS THE ADDRESS. The Outputs page's rail writes `?venture=`
  * and this reads it: a slug or an id filters the list to that venture and
@@ -386,331 +395,256 @@ export function RunApp({
     : filter === "missing" ? `“${asked}”, which is not a venture here`
     : "every venture";
 
+  const side = useContext(RunRailContext);
+  const scroller = useRef<HTMLDivElement>(null);
+  const toggleBrief = () => {
+    setComposing(!composeOpen);
+    if (!composeOpen) scroller.current?.scrollTo({ top: 0 });
+  };
+  const what = plain(info?.what ?? (list.error
+    ? "The runs API did not answer, so nothing can start here at the moment."
+    : "Reading what this kind of run does…"));
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-16">
-      <div className="mx-auto w-full max-w-[940px]">
-        <div className="mt-2 mb-5">
-          <h1 className="mb-1 text-[27px] font-normal tracking-[-0.025em]">
-            {info?.name ?? name}
-            {narrow ? (
-              <span className="text-muted-foreground"> · {narrow.label}</span>
-            ) : filter === "venture" && (
-              <span className="text-muted-foreground"> · {filterVenture!.name}</span>
-            )}
-          </h1>
-          <p className="text-muted-foreground text-[14.5px]">
-            {info?.what ??
-              (list.error
-                ? "The runs API did not answer, so nothing can be started here right now."
-                : "Reading what this kind of run does…")}
-          </p>
-        </div>
-
-        {list.error && (
-          <p className="text-muted-foreground mb-4 text-[14px]">
-            <span className="text-destructive">{list.error}</span>
-          </p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title={side?.title ?? info?.name ?? name}
+        info={<>{side && info && info.name !== side.title && <p className="font-medium">{info.name}</p>}<p>{what}</p></>}
+        /* With a rail, the rail and its field already say whose runs these are. */
+        meta={side ? undefined : narrow ? narrow.label : filter === "venture" ? filterVenture!.name : undefined}
+        actions={info && (
+          <Button size="sm" variant={composeOpen ? "outline" : "default"} aria-expanded={composeOpen} onClick={toggleBrief}>
+            {busyHere ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />
+              : composeOpen ? <X className="size-3.5" strokeWidth={1.8} /> : <Plus className="size-3.5" strokeWidth={1.8} />}
+            {composeOpen ? "Close" : "New run"}
+          </Button>
         )}
+      >
+        {side?.filter && <div className="mt-2 md:hidden">{side.filter}</div>}
+      </PageHeader>
 
-        {/* ------------------------------------------------------ the brief */}
-        {/* ------------------------------------------ tabs + new run (compact) */}
-        {compact && (
-          <div className="mb-3 flex items-center gap-3">
-            <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
-              {shown.length === 0 ? (
-                <span className="text-muted-foreground py-1.5 text-[13.5px]">
-                  {list.loading && !list.data
-                    ? "Reading the history…"
-                    : list.data
-                      ? `No runs for ${scopeWord} yet.`
-                      : ""}
-                </span>
-              ) : (
-                shown.map((r) => (
-                  <RunTab
-                    key={r.id}
-                    run={r}
-                    open={r.id === runId}
-                    showVenture={filter !== "venture"}
-                    onOpen={() => navigate(here(r.id))}
-                  />
-                ))
-              )}
-            </div>
-            {info && (
-              <Button
-                size="sm"
-                variant={composeOpen ? "secondary" : "outline"}
-                aria-expanded={composeOpen}
-                onClick={() => setComposing(!composeOpen)}
-                className="shrink-0"
-              >
-                {busyHere ? (
-                  <Loader2 className="size-[14px] animate-spin" strokeWidth={1.8} />
-                ) : (
-                  <Plus className="size-[14px]" strokeWidth={1.8} />
-                )}
-                New run
-              </Button>
-            )}
-          </div>
-        )}
+      <div className="flex min-h-0 flex-1">
+        {side?.rail}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {compact && shown.length > 0 && (
+            <RunStrip runs={shown} openId={runId ?? null} showVenture={filter !== "venture"} onOpen={(id) => navigate(here(id))} className={side ? "md:pl-3" : undefined} />
+          )}
+          <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7", side && "md:pl-3")}>
+            <div className="w-full max-w-[1000px] space-y-5">
+              {list.error && <p role="alert" className="type-body text-bad-ink">{list.error}</p>}
+              {refused && !composeOpen && <p role="alert" className="type-body text-bad-ink">{refused}</p>}
 
-        {info && (!compact || composeOpen) && (
-          <div className={cn("bg-card rounded-[14px]", compact && "mb-4 pt-4")}>
-            {!compact && <button
-              type="button"
-              aria-expanded={composeOpen}
-              onClick={() => setComposing(!composeOpen)}
-              className="flex w-full items-center gap-2 px-4.5 py-3 text-left"
-            >
-              {composeOpen ? (
-                <ChevronDown className="text-muted-foreground size-4 shrink-0" strokeWidth={1.7} />
-              ) : (
-                <Plus className="text-muted-foreground size-4 shrink-0" strokeWidth={1.7} />
-              )}
-              <span className="text-[14px] font-medium tracking-tight">
-                {busyHere ? "A run is in progress" : "New run"}
-              </span>
-              {!composeOpen && venture && (
-                <span className="text-muted-foreground text-[12.5px]">for {venture.name}</span>
-              )}
-            </button>}
-            {composeOpen && (
-              <div className="grid gap-3.5 px-4.5 pb-4.5">
-                <div className="grid gap-1.5">
-                  <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-                    {needsVenture ? "For which venture" : "About which venture"}
-                  </div>
-                  {ventures.length === 0 ? (
-                    <p className="text-muted-foreground text-[13.5px]">
-                      There are no ventures yet, and this run is made out of one —
-                      the name, the sentence you wrote, the stage, the site. Add a
-                      venture first.
-                    </p>
-                  ) : filter === "venture" ? (
-                    /* The rail chose. Changing it here would start a run for a
-                       venture whose list you are not looking at, which is how a
-                       report ends up "missing". Pick another venture in the rail. */
-                    <p className="text-[13.5px]">{filterVenture!.name}</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      <VentureSelect
-                        ventures={ventures}
-                        value={venture?.id ?? null}
-                        onChange={setPicked}
-                        none={needsVenture ? null : "No venture"}
-                        className="w-72"
-                      />
-                    </div>
-                  )}
-                  {!needsVenture && filter !== "venture" && (
-                    <p className="text-muted-foreground text-[12.5px]">
-                      Optional here. Without one the run is about whatever you type
-                      below and is filed under no venture.
-                    </p>
-                  )}
-                </div>
-
-                {info.inputs.map((f) => (
-                  <div key={f.key} className="grid gap-1.5">
-                    <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-                      {f.label}
-                      {!f.required && (
-                        <span className="ml-1.5 tracking-normal normal-case">
-                          optional
-                        </span>
+              {info && composeOpen && (
+                <Panel className="dashboard-enter">
+                  <PanelHeader className="mb-3" level="h2" title={busyHere ? "A run is in progress" : "New run"}
+                    info={<><p>{what}</p><p>A run takes minutes, not seconds. It runs on the server, and it carries on if you close the tab.</p></>} />
+                  <div className="space-y-4">
+                    <div>
+                      <p className="type-small text-muted-foreground mb-1.5 flex items-center gap-0.5">
+                        {needsVenture ? "For which venture" : "About which venture"}
+                        {!needsVenture && filter !== "venture" && (
+                          <InfoHint label="About the venture" className="-my-1"><p>A venture is optional here. Without one, the run is about what you type below, and it belongs to no venture.</p></InfoHint>
+                        )}
+                      </p>
+                      {ventures.length === 0 ? (
+                        <p className="type-body text-muted-foreground max-w-[68ch]">
+                          There are no ventures yet, and a run needs one: its name, description, stage and site. Add a venture first.
+                        </p>
+                      ) : filter === "venture" ? (
+                        /* The rail chose. Changing it here would start a run for a
+                           venture whose list you are not looking at, which is how a
+                           report ends up "missing". Pick another venture in the rail. */
+                        <p className="type-body">{filterVenture!.name}</p>
+                      ) : (
+                        <VentureSelect
+                          ventures={ventures}
+                          value={venture?.id ?? null}
+                          onChange={setPicked}
+                          none={needsVenture ? null : "No venture"}
+                          className="w-72"
+                        />
                       )}
                     </div>
-                    {/* A CLOSED LIST WHERE THE SERVER PUBLISHED ONE. Buttons
-                        rather than a <select> because there are two or three of
-                        them and the hint under each one is worth reading — and
-                        because everything else on this page is a chip. A `select`
-                        with no options falls through to the text input below,
-                        which is the honest fallback for a field this client does
-                        not understand. */}
-                    {f.kind === "select" && f.key === "aspect" && f.options?.length && f.options.every((o) => ASPECT_OPTIONS.some((a) => a.key === o.value)) ? (
-                      <div className="max-w-sm">
-                        <ShapePicker
-                          label={f.label}
-                          value={valueOf(f)}
-                          onChange={(value) => setValues((v) => ({ ...v, [f.key]: value }))}
-                          options={f.options.map((o) => ASPECT_OPTIONS.find((a) => a.key === o.value)!)}
-                        />
-                      </div>
-                    ) : f.kind === "select" && f.options?.length ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {f.options.map((o) => (
-                          <button
-                            key={o.value}
-                            onClick={() =>
-                              setValues((v) => ({ ...v, [f.key]: o.value }))
-                            }
-                            className={cn(
-                              "rounded-[12px] border px-2.5 py-1.5 text-[13.5px] transition-colors",
-                              valueOf(f) === o.value
-                                ? "border-foreground"
-                                : "hover:border-line-strong",
-                            )}
-                          >
-                            {o.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : f.kind === "textarea" ? (
-                      <Textarea
-                        value={valueOf(f)}
-                        onChange={(e) =>
-                          setValues((v) => ({ ...v, [f.key]: e.target.value }))
-                        }
-                        rows={3}
-                        maxLength={4000}
-                        placeholder={f.hint}
-                        className="text-[14.5px]"
-                      />
-                    ) : (
-                      <Input
-                        type={f.kind === "number" ? "number" : "text"}
-                        value={valueOf(f)}
-                        onChange={(e) =>
-                          setValues((v) => ({ ...v, [f.key]: e.target.value }))
-                        }
-                        placeholder={f.hint}
-                        className="text-[14.5px]"
-                      />
-                    )}
+
+                    {info.inputs.map((f) => (
+                      <BriefField key={f.key} field={f} value={valueOf(f)} onChange={(value) => setValues((v) => ({ ...v, [f.key]: value }))} />
+                    ))}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <Button disabled={!canStart || busyHere} onClick={() => void start()}>
+                        {starting || busyHere
+                          ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />
+                          : <Play className="size-4" strokeWidth={1.8} />}
+                        {busyHere
+                          ? detail?.status === "queued"
+                            ? position === null
+                              ? "Queued"
+                              : position === 1
+                                ? "Next in the queue"
+                                : `${ordinal(position)} in the queue`
+                            : "Working…"
+                          : starting
+                            ? "Starting…"
+                            : "Start the run"}
+                      </Button>
+                      <span className="type-small text-muted-foreground">
+                        {busyHere && detail?.status === "queued" && running
+                          ? `One run works at a time. “${plain(running.title)}” is working now.`
+                          : busyHere
+                            ? "It carries on if you close the tab."
+                            : needsVenture && !venture
+                              ? "Pick a venture first."
+                              : missing.length
+                                ? `Fill in ${missing.map((f) => f.label.toLowerCase()).join(" and ")} first.`
+                                : "This takes minutes. You can close the tab."}
+                      </span>
+                    </div>
+
+                    {refused && <p role="alert" className="type-body text-bad-ink">{refused}</p>}
                   </div>
-                ))}
+                </Panel>
+              )}
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    disabled={!canStart || busyHere}
-                    onClick={() => void start()}
-                  >
-                    {starting || busyHere ? (
-                      <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} />
-                    ) : (
-                      <Play className="size-[15px]" strokeWidth={1.8} />
-                    )}
-                    {busyHere
-                      ? detail?.status === "queued"
-                        ? position === null
-                          ? "Queued"
-                          : position === 1
-                            ? "Next in the queue"
-                            : `${ordinal(position)} in the queue`
-                        : "Working…"
-                      : starting
-                        ? "Starting…"
-                        : "Start the run"}
-                  </Button>
-                  <span className="text-muted-foreground text-[13px]">
-                    {busyHere && detail?.status === "queued" && running
-                      ? `One run at a time on this box — ${running.title} is working.`
-                      : busyHere
-                        ? "It carries on if you close the tab. Come back to this address."
-                        : needsVenture && !venture
-                          ? "Pick a venture first."
-                          : missing.length
-                            ? `${missing.map((f) => f.label).join(" and ")} still to fill in.`
-                            : "Minutes, not seconds. It runs on the server and survives the tab closing."}
-                  </span>
-                </div>
+              {/* ------------------------------------------------- the runs */}
+              {shown.length === 0 && !runId && (
+                <p className="type-body text-muted-foreground">
+                  {list.loading && !list.data ? "Reading the history…"
+                    : !list.data ? ""
+                    : filter === "missing" ? "No venture has that name, so there is nothing to list."
+                    : filter === "none" ? "Nothing has run without a venture."
+                    : filter === "venture" || narrow ? `Nothing has run for ${scopeWord} yet.`
+                    : "Nothing has run yet."}
+                </p>
+              )}
+              {!compact && shown.length > 0 && (
+                <section>
+                  <SectionHeading className="mb-1.5" meta={info
+                    ? `${info.counts.done} finished, ${info.counts.failed} failed${info.counts.running + info.counts.queued > 0 ? `, ${info.counts.running + info.counts.queued} in progress` : ""} across every venture`
+                    : undefined}>Runs</SectionHeading>
+                  <Panel as="div" className="p-2! sm:p-2!">
+                    {shown.map((r) => (
+                      <HistoryRow
+                        key={r.id}
+                        run={r}
+                        open={r.id === runId}
+                        showVenture={filter !== "venture"}
+                        onOpen={() => navigate(r.id === runId ? here() : here(r.id))}
+                      />
+                    ))}
+                  </Panel>
+                </section>
+              )}
 
-                {refused && (
-                  <p className="text-destructive text-[13.5px] leading-relaxed">
-                    {refused}
-                  </p>
-                )}
-              </div>
-            )}
+              {/* --------------------------------------------- the open run */}
+              {runId && (
+                open.error ? (
+                  <p className="type-body text-muted-foreground">No run at this address. <span className="text-bad-ink">{open.error}</span></p>
+                ) : detail ? (
+                  <RunReport
+                    key={detail.id}
+                    run={detail}
+                    busy={busyRun}
+                    onCancel={() => void cancel()}
+                    onDelete={() => void remove()}
+                    onRetry={() => void restart(false)}
+                    onResume={() => void restart(true)}
+                  />
+                ) : (
+                  <Loading what="the run" />
+                )
+              )}
+
+              {/* ------------------------------------------------ the extras */}
+              {extras?.({ venture, input: resolved, settled })}
+            </div>
           </div>
-        )}
-
-        {/* ------------------------------------------------------- the runs */}
-        {!compact && <>
-        <div className="mt-6 mb-2 flex flex-wrap items-baseline gap-2">
-          <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-            Runs
-          </div>
-          <span className="text-muted-foreground text-[12.5px]">for {scopeWord}</span>
-          <span className="text-muted-foreground ml-auto text-[12.5px]">
-            {info
-              ? `${info.counts.done} finished · ${info.counts.failed} failed${
-                  info.counts.running + info.counts.queued > 0
-                    ? ` · ${info.counts.running + info.counts.queued} in flight`
-                    : ""
-                } across every venture`
-              : list.loading
-                ? "loading…"
-                : ""}
-          </span>
         </div>
-
-        {shown.length === 0 ? (
-          <p className="text-muted-foreground text-[14px]">
-            {list.loading && !list.data
-              ? "Reading the history…"
-              : narrow
-                ? `Nothing has been run for ${narrow.label} yet.`
-              : filter === "venture"
-                ? `Nothing has been run for ${filterVenture!.name} yet.`
-                : filter === "none"
-                  ? "Nothing has been run without a venture."
-                  : filter === "missing"
-                    ? "No venture by that name, so there is nothing to list."
-                    : "Nothing has been run here yet."}
-          </p>
-        ) : (
-          <div className="flex flex-col gap-px">
-            {shown.map((r) => (
-              <HistoryRow
-                key={r.id}
-                run={r}
-                open={r.id === runId}
-                showVenture={filter !== "venture"}
-                onOpen={() => navigate(r.id === runId ? here() : here(r.id))}
-              />
-            ))}
-          </div>
-        )}
-        </>}
-
-        {/* ---------------------------------------------------- the open run */}
-        {runId && (
-          <div className={cn("border-line-soft border-t pt-5", !compact && "mt-6")}>
-            {open.error ? (
-              <p className="text-muted-foreground text-[14px]">
-                No run at this address.{" "}
-                <span className="text-destructive">{open.error}</span>
-              </p>
-            ) : detail ? (
-              <RunReport
-                run={detail}
-                busy={busyRun}
-                onCancel={() => void cancel()}
-                onDelete={() => void remove()}
-                onRetry={() => void restart(false)}
-                onResume={() => void restart(true)}
-              />
-            ) : (
-              <p className="text-muted-foreground text-[14px]">Reading the run…</p>
-            )}
-          </div>
-        )}
-
-        {/* ------------------------------------------------------- the extras */}
-        {extras && (
-          <div className="mt-7">
-            {extras({ venture, input: resolved, settled })}
-          </div>
-        )}
       </div>
     </div>
   );
 }
 
-/** One run as a tab: the dot, a clipped title, and when. */
+/** One question of the brief, drawn as the kind of answer it takes. */
+function BriefField({ field: f, value, onChange }: { field: RunInput; value: string; onChange: (value: string) => void }) {
+  const label = <>{f.label}{!f.required && <span className="opacity-90"> (optional)</span>}</>;
+  const shapes = f.kind === "select" && f.key === "aspect" && f.options?.length && f.options.every((o) => ASPECT_OPTIONS.some((a) => a.key === o.value));
+  /* A CLOSED LIST WHERE THE SERVER PUBLISHED ONE. Buttons rather than a menu
+     because there are two or three of them. A `select` with no options falls
+     through to the text input below, which is the honest fallback for a field
+     this client does not understand. */
+  if (f.kind === "select" && f.options?.length)
+    return (
+      <div>
+        <p className="type-small text-muted-foreground mb-1.5">{label}</p>
+        {shapes ? (
+          <div className="max-w-sm">
+            <ShapePicker label={f.label} value={value} onChange={onChange} options={f.options.map((o) => ASPECT_OPTIONS.find((a) => a.key === o.value)!)} />
+          </div>
+        ) : f.options.length <= 4 && f.options.every((o) => o.label.length < 18) ? (
+          <Segmented className="max-sm:h-auto max-sm:flex-wrap" label={f.label} value={value} onChange={onChange} options={f.options.map((o) => ({ key: o.value, label: o.label }))} />
+        ) : (
+          <div role="group" aria-label={f.label} className="flex flex-wrap gap-1.5">
+            {f.options.map((o) => (
+              <Button key={o.value} type="button" size="sm" variant={value === o.value ? "default" : "outline"} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>{o.label}</Button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  /* A hint longer than the field is cut off in it, so it goes underneath. */
+  const hint = plain(f.hint ?? "");
+  const under = f.kind !== "textarea" && hint.length > 60;
+  return (
+    <label className="block">
+      <span className="type-small text-muted-foreground mb-1.5 block">{label}</span>
+      {f.kind === "textarea"
+        ? <Textarea value={value} onChange={(e) => onChange(e.target.value)} rows={3} maxLength={4000} placeholder={hint} />
+        : <Input type={f.kind === "number" ? "number" : "text"} value={value} onChange={(e) => onChange(e.target.value)} placeholder={under ? undefined : hint} />}
+      {under && <span className="type-small text-muted-foreground mt-1.5 block max-w-[84ch]">{hint}</span>}
+    </label>
+  );
+}
+
+/**
+ * THE RUNS, AS A ROW THAT STAYS PUT over the report. The newest few are one
+ * press each; "All runs" opens the whole list with the titles, which is the
+ * only way to reach the far end of a long row without a sideways wheel.
+ */
+function RunStrip({ runs, openId, showVenture, onOpen, className }: {
+  runs: RunSummary[];
+  openId: string | null;
+  showVenture: boolean;
+  onOpen: (id: string) => void;
+  className?: string;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    row.current?.querySelector("[aria-current='page']")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [openId, runs.length]);
+  return (
+    <div className={cn("flex shrink-0 items-center gap-1 px-4 pt-1 pb-1.5 md:px-7", className)}>
+      <div ref={row} role="group" aria-label="Runs" className="no-scrollbar flex min-w-0 flex-1 gap-0.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] pr-7">
+        {runs.map((r) => <RunTab key={r.id} run={r} open={r.id === openId} showVenture={showVenture} onOpen={() => onOpen(r.id)} />)}
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" className="shrink-0">{runs.length} run{runs.length === 1 ? "" : "s"} <ChevronDown className="size-3.5" strokeWidth={1.7} /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-[60vh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto">
+          {runs.map((r) => (
+            <DropdownMenuItem key={r.id} onSelect={() => onOpen(r.id)} className={cn(r.id === openId && "bg-control")}>
+              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(r.status))} />
+              <span className="min-w-0 flex-1 truncate">{plain(r.title)}</span>
+              <span className="type-meta text-muted-foreground shrink-0">{r.status === "done" ? ago(r.finishedAt ?? r.queuedAt) : statusWord(r.status)}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/** One run as a tab: the dot, whose it is, and when. */
 function RunTab({
   run,
   open,
@@ -728,15 +662,16 @@ function RunTab({
       type="button"
       onClick={onOpen}
       aria-current={open ? "page" : undefined}
-      title={`${run.title}${run.ventureName ? ` · ${run.ventureName}` : ""} · ${statusWord(run.status)}`}
+      title={`${plain(run.title)}, ${statusWord(run.status)}`}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12.5px] whitespace-nowrap transition-colors",
-        open ? "border-foreground bg-accent" : "hover:bg-accent border-transparent",
+        "type-small focus-visible:ring-ring flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+        open ? "bg-control font-medium" : "text-muted-foreground hover:bg-control hover:text-foreground",
       )}
     >
-      <span className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
-      {showVenture && run.ventureName && <span className="max-w-[120px] truncate">{run.ventureName}</span>}
-      <span className="text-muted-foreground">{when}</span>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
+      {showVenture && <span className="max-w-[140px] truncate">{run.ventureName ?? plain(run.title).replace(/^(dossier|paper)[:,]\s*/i, "")}</span>}
+      <span className="text-muted-foreground font-normal">{when}</span>
+      {run.status !== "done" && !isLive(run.status) && <span className="sr-only">, {statusWord(run.status)}</span>}
     </button>
   );
 }
@@ -760,27 +695,20 @@ function HistoryRow({
   const took = duration(run.ms, { nullText: "" });
   return (
     <button
+      type="button"
       onClick={onOpen}
       aria-expanded={open}
       className={cn(
-        "hover:bg-accent -mx-1.5 flex items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left transition-colors",
-        open && "bg-accent",
+        "hover:bg-control/60 focus-visible:ring-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 outline-none focus-visible:ring-2",
+        open && "bg-control hover:bg-control",
       )}
     >
-      <span
-        className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))}
-      />
-      <span className="min-w-0 flex-1 truncate text-[13.5px]">{run.title}</span>
-      {showVenture && run.ventureName && (
-        <span className="text-muted-foreground hidden shrink-0 text-[12.5px] sm:block">
-          {run.ventureName}
-        </span>
-      )}
-      <span className="text-muted-foreground hidden w-[152px] shrink-0 truncate text-right text-[12.5px] lg:block">
-        {backendPhrase(run)}
-      </span>
-      <span className="text-muted-foreground w-[124px] shrink-0 text-right text-[12.5px]">
-        {isLive(run.status)
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
+      <span className="type-body min-w-0 flex-1 truncate">{plain(run.title)}</span>
+      {showVenture && run.ventureName && <span className="type-small text-muted-foreground hidden shrink-0 sm:block">{run.ventureName}</span>}
+      <span className="type-small text-muted-foreground hidden max-w-[200px] shrink-0 truncate lg:block">{backendPhrase(run)}</span>
+      <span className="type-small text-muted-foreground shrink-0 text-right tabular-nums">
+        {isLive(run.status) || run.status === "failed"
           ? statusWord(run.status)
           : `${took ? `${took} · ` : ""}${ago(run.finishedAt ?? run.queuedAt)}`}
       </span>

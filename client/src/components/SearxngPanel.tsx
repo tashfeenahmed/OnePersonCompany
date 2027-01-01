@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Check, Download, Play, Square } from "lucide-react";
+import { Download, Play, Square } from "lucide-react";
+import { Facts, LogLines, StateWord, type Tone } from "@/components/integrations/Instance";
+import { PanelSection } from "@/components/integrations/Panel";
+import { Panel } from "@/components/Panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { useApi } from "@/hooks/useApi";
 import { api, type SearxngInstance } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 
 /**
  * THE TWO WAYS TO HAVE A SEARCH NODE, SIDE BY SIDE, because they are a choice
@@ -103,103 +105,67 @@ export function SearxngPanel({
   const remote = !!endpoint && !/^https?:\/\/(127\.0\.0\.1|localhost|\[?::1\]?)[:/]/i.test(endpoint);
 
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-        Where the searches go
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
+    <PanelSection
+      title="Where the searches go"
+      info={
+        <>
+          The local instance is a child of the API process: it stops when the API stops, comes back
+          if it was running when the API last did, and is restarted if it crashes. It is installed
+          into {inst.dir} and binds to 127.0.0.1 only.
+        </>
+      }
+    >
+      <div className="grid items-start gap-3 lg:grid-cols-2">
         {/* ---------------------------------------------------- the remote node */}
-        <div
-          className={cn(
-            "bg-card rounded-[14px] p-4.5",
-            remote && !inst.inUse && "border-line-strong",
-          )}
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-[14px] font-medium">Add a URL and a key</span>
-            {!inst.inUse && remote && (
-              <Badge variant="secondary" className="bg-ok-bg text-ok border-transparent">
-                In use
-              </Badge>
-            )}
+        <Panel>
+          <div className="flex min-h-7 items-center gap-2">
+            <h3 className="type-card">Add a URL and a key</h3>
+            {!inst.inUse && remote && <Badge variant="ok">In use</Badge>}
           </div>
-          <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
-            A node you already run. Put its address in the search endpoint
-            setting below and its API key in the credentials above — the key
-            travels as an <span className="font-mono">x-api-key</span> header,
-            because that is what the proxy in front of a public instance
-            expects.
+          <p className="type-small text-muted-foreground mt-1">
+            A node you already run. Put its address in the search endpoint setting below and its API
+            key in the credentials. The key travels as an x-api-key header, because that is what the
+            proxy in front of a public instance expects.
           </p>
-          {endpoint && (
-            <p className="text-muted-foreground mt-2 font-mono text-[12px] break-all">
-              {endpoint}
-            </p>
-          )}
-        </div>
+          {endpoint && <Facts items={[["Search endpoint", endpoint]]} className="mt-4" />}
+        </Panel>
 
         {/* --------------------------------------------------- the local one */}
-        <div
-          className={cn(
-            "bg-card rounded-[14px] p-4.5",
-            inst.inUse && "border-line-strong",
-          )}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-medium">Install here</span>
-            <StateBadge inst={inst} />
-            {inst.inUse && inst.state === "running" && (
-              <Badge variant="secondary" className="bg-ok-bg text-ok border-transparent">
-                In use
-              </Badge>
-            )}
+        <Panel>
+          <div className="flex min-h-7 flex-wrap items-center gap-2">
+            <h3 className="type-card">Install here</h3>
+            {inst.inUse && inst.state === "running" && <Badge variant="ok">In use</Badge>}
+            <StateWord tone={TONE[inst.state]} className="ml-auto">{WORD[inst.state]}</StateWord>
           </div>
 
-          <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
+          <p className="type-small text-muted-foreground mt-1">
             {SENTENCE[inst.state]}
+            {inst.state === "running" && inst.inUse && " Connected automatically, with no key, because it is loopback."}
+            {inst.state === "running" && !inst.inUse && ` The searches still go to the endpoint beside this. Set the search endpoint to ${inst.url} to use this one.`}
           </p>
 
-          {/* The address it serves, which is also the whole of its access
-              control: nothing off this machine can open a loopback port, so
-              there is no key to invent and none to paste. */}
-          <p className="text-muted-foreground mt-2 font-mono text-[12px]">
-            {inst.url}
-          </p>
+          {/* WHAT IS ON DISK. The commit is the version: SearXNG publishes no
+              release this could name instead, and the Python is here because
+              it is the dependency that decides whether the build works. The
+              address is also the whole of its access control: nothing off this
+              machine can open a loopback port. */}
+          <Facts
+            className="mt-4"
+            items={[
+              ["Address", inst.url],
+              ...(inst.commit
+                ? ([
+                    ["Commit", inst.commit.slice(0, 12)],
+                    inst.python && ["Python", inst.python.version],
+                    inst.installSeconds !== null && ["Installed in", `${inst.installSeconds}s`],
+                    inst.pid !== null && ["Process", `pid ${inst.pid}`],
+                    !!inst.restarts && ["Restarts", String(inst.restarts)],
+                  ].filter(Boolean) as [string, string][])
+                : []),
+            ]}
+          />
 
-          {inst.state === "running" && inst.inUse && (
-            <p className="text-ok mt-2 flex items-center gap-1.5 text-[13px]">
-              <Check className="size-3.5" strokeWidth={2} />
-              Connected automatically — no key, because it is loopback
-            </p>
-          )}
-          {inst.state === "running" && !inst.inUse && (
-            <p className="text-muted-foreground mt-2 text-[13px]">
-              Running, but the searches still go to the endpoint above. Set the
-              search endpoint to {inst.url} to use this one.
-            </p>
-          )}
-
-          {/* WHAT IS ON DISK. The commit is the version — SearXNG publishes no
-              release this could name instead — and the Python is here because
-              it is the dependency that decides whether the build works at all. */}
-          {inst.commit && (
-            <div className="text-muted-foreground mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
-              <span className="font-mono">{inst.commit.slice(0, 12)}</span>
-              {inst.python && <span>python {inst.python.version}</span>}
-              {inst.installSeconds !== null && (
-                <span>installed in {inst.installSeconds}s</span>
-              )}
-              {inst.pid !== null && <span>pid {inst.pid}</span>}
-              {!!inst.restarts && (
-                <span>
-                  {inst.restarts} restart{inst.restarts === 1 ? "" : "s"}
-                </span>
-              )}
-            </div>
-          )}
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {inst.state === "absent" && (
               <Button
                 size="sm"
@@ -238,8 +204,8 @@ export function SearxngPanel({
               </Button>
             )}
             {inst.autostart && inst.state !== "running" && (
-              <span className="text-muted-foreground text-[12.5px]">
-                set to come back when the API restarts
+              <span className="type-meta text-muted-foreground">
+                Set to come back when the API restarts
               </span>
             )}
           </div>
@@ -250,65 +216,39 @@ export function SearxngPanel({
               indistinguishable from a hang. */}
           {(moving || inst.state === "failed") && (
             <div className="mt-3">
-              {inst.step && (
-                <div className="text-[13px]">
-                  <span className="font-medium">{inst.step}</span>
-                </div>
-              )}
+              {inst.step && <p className="type-small font-medium">{plain(inst.step)}</p>}
               {inst.lastError && (
-                <p className="text-destructive mt-1 text-[12.5px] leading-snug">
-                  {inst.lastError}
-                </p>
+                <p className="type-small text-bad-ink mt-1">{plain(inst.lastError)}</p>
               )}
-              {!!inst.log.length && (
-                <pre className="bg-muted/40 text-muted-foreground mt-2 max-h-40 overflow-auto rounded-[11px] p-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap">
-                  {inst.log.slice(-12).join("\n")}
-                </pre>
-              )}
+              <LogLines lines={inst.log.slice(-12)} open />
             </div>
           )}
 
-          {problem && (
-            <p className="text-destructive mt-2 text-[13px]">{problem}</p>
-          )}
-        </div>
+          {problem && <p role="alert" className="type-small text-bad-ink mt-2">{plain(problem)}</p>}
+        </Panel>
       </div>
-
-      <p className="text-muted-foreground mt-3 text-[12.5px]">
-        The local instance is a child of the API process: it stops when the API
-        stops, comes back if it was running when the API last did, and is
-        restarted if it crashes. It is installed into{" "}
-        <span className="font-mono">{inst.dir}</span> and binds to 127.0.0.1
-        only.
-      </p>
-    </>
+    </PanelSection>
   );
 }
 
-/** One word per state, and the badge's colour is the only opinion it has:
- *  amber for something in flight, red for a failure, green for running. */
-function StateBadge({ inst }: { inst: SearxngInstance }) {
-  const tone =
-    inst.state === "running"
-      ? "bg-ok-bg text-ok border-transparent"
-      : inst.state === "failed"
-        ? "text-destructive border-transparent"
-        : undefined;
-  return (
-    <Badge variant="secondary" className={cn(tone)}>
-      {WORD[inst.state]}
-    </Badge>
-  );
-}
+const TONE: Record<SearxngInstance["state"], Tone> = {
+  absent: "idle",
+  installing: "warn",
+  installed: "idle",
+  starting: "warn",
+  running: "ok",
+  stopped: "idle",
+  failed: "bad",
+};
 
 const WORD: Record<SearxngInstance["state"], string> = {
-  absent: "not installed",
-  installing: "installing",
-  installed: "installed",
-  starting: "starting",
-  running: "running",
-  stopped: "stopped",
-  failed: "failed",
+  absent: "Not installed",
+  installing: "Installing",
+  installed: "Installed",
+  starting: "Starting",
+  running: "Running",
+  stopped: "Stopped",
+  failed: "Failed",
 };
 
 /**
@@ -321,11 +261,11 @@ const WORD: Record<SearxngInstance["state"], string> = {
  */
 const SENTENCE: Record<SearxngInstance["state"], string> = {
   absent:
-    "Nothing installed yet. This clones SearXNG, builds it into its own virtualenv with uv and runs it on this machine — a few minutes, and no Docker needed.",
+    "Nothing installed yet. This clones SearXNG, builds it into its own virtualenv with uv and runs it on this machine. It takes a few minutes and needs no Docker.",
   installing:
     "Cloning and building. The compiled dependencies (lxml, msgspec, curl_cffi) are the slow part; the log below is what is actually happening.",
   installed:
-    "Installed and not running. Start it and the plugin connects itself — there is no key to paste, because a loopback bind is the whole of the access control.",
+    "Installed and not running. Start it and it connects itself. There is no key to paste, because a loopback bind is the whole of the access control.",
   starting:
     "Started, waiting for it to answer /healthz. A first boot loads every engine definition, so it is a second or two behind the process existing.",
   running:
@@ -333,5 +273,5 @@ const SENTENCE: Record<SearxngInstance["state"], string> = {
   stopped:
     "Stopped. Nothing is listening on the port and it will not come back on its own at the next API restart.",
   failed:
-    "It did not come up. The reason is below — the usual ones are a port already taken and a dependency that would not build.",
+    "It did not come up. The reason is below. The usual ones are a port already taken and a dependency that would not build.",
 };

@@ -25,10 +25,13 @@
  */
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Separator } from "@/components/ui/separator";
+import { StateWord } from "@/components/integrations/Instance";
+import { Note, PanelSection, Row, Rows } from "@/components/integrations/Panel";
+import { Panel } from "@/components/Panel";
+import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { api, type ModelProvider, type ProviderId } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { GATE_POLL_MS, GateReadout, PolicyControls } from "@/components/ModelPolicy";
 
 /** The providers document, re-read on a timer so the gate figures move. Shared
@@ -55,30 +58,23 @@ function DefaultLine({
   chosen: ProviderId | null;
   onChoose: () => void;
 }) {
-  if (provider.default)
-    return (
-      <p className="mt-4 text-[13.5px]">
-        <span className="font-medium">This is the default provider.</span>{" "}
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p className="type-small min-w-0 flex-1 basis-72">
+        <span className="font-medium">
+          {provider.default ? "This is the default provider." : "Connected, not the default."}
+        </span>{" "}
         <span className="text-muted-foreground">
-          Every agent spawned here is pointed at it, and a chat with no agent in
-          front of it talks to it directly.
+          {provider.default
+            ? "Every agent started here is pointed at it, and a chat with no agent in front of it talks to it directly."
+            : chosen
+              ? `${chosen} is what completes at the moment. One provider is the default at a time.`
+              : "No provider is the default, so nothing completes until one is chosen."}
         </span>
       </p>
-    );
-  return (
-    <div className="mt-4 text-[13.5px]">
-      <span className="font-medium">Connected, not the default.</span>{" "}
-      <span className="text-muted-foreground">
-        {chosen
-          ? `${chosen} is what completes at the moment — one provider is the default at a time.`
-          : "No provider is the default, so nothing completes until one is chosen."}
-      </span>
-      <button
-        onClick={onChoose}
-        className="hover:bg-accent border-line-strong mt-2 block rounded-lg border px-2.5 py-1 text-[13.5px]"
-      >
-        Make this the default provider
-      </button>
+      {!provider.default && (
+        <Button variant="outline" size="sm" onClick={onChoose}>Make this the default provider</Button>
+      )}
     </div>
   );
 }
@@ -97,109 +93,80 @@ export function LocalModelsPanel() {
 
   return (
     <>
-      <Separator className="mt-7 mb-5" />
-      <div className="mb-3 flex items-center gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Endpoints
-        </div>
-        <span className="ml-auto">
-          <GateReadout provider={local} />
-        </span>
-      </div>
+      <PanelSection title="Endpoints" meta={<GateReadout provider={local} />}>
+        {models.error && <p className="type-small text-bad-ink">{plain(models.error)}</p>}
 
-      {models.error && (
-        <p className="text-destructive text-[13px]">{models.error}</p>
-      )}
+        {!!models.data?.endpoints.length && (
+          <Rows>
+            {models.data.endpoints.map((e) => {
+              const inFlight =
+                local.gate.byEndpoint.find((g) => g.baseUrl === e.baseUrl)?.inFlight ?? 0;
+              return (
+                <Row key={e.accountId}>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    <span className="type-card">{e.label}</span>
+                    <span className="text-muted-foreground min-w-0 wrap-anywhere">{e.baseUrl}</span>
+                    <StateWord tone={e.error ? "bad" : inFlight ? "ok" : "idle"} className="ml-auto">
+                      {/* A key or no key, never the key. A loopback runner with
+                          no auth is the ordinary case and worth being able to
+                          see without opening the vault. */}
+                      {e.error ? "Failed, " : ""}
+                      {e.hasKey ? (e.error ? "key sent" : "Key sent") : e.error ? "no key" : "No key"}
+                      {inFlight ? `, ${inFlight} in flight` : ""}
+                    </StateWord>
+                  </div>
 
-      <div className="flex flex-col gap-2">
-        {(models.data?.endpoints ?? []).map((e) => {
-          const inFlight =
-            local.gate.byEndpoint.find((g) => g.baseUrl === e.baseUrl)?.inFlight ?? 0;
-          return (
-            <div key={e.accountId} className="bg-card rounded-[14px] p-4.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <i
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    e.error ? "bg-destructive" : inFlight ? "bg-ok" : "bg-border",
-                  )}
-                />
-                <span className="text-[14px] font-medium">{e.label}</span>
-                <span className="text-muted-foreground font-mono text-[12.5px]">
-                  {e.baseUrl}
-                </span>
-                <span className="text-muted-foreground ml-auto text-[12.5px]">
-                  {/* A key or no key, never the key. A loopback runner with no
-                      auth is the ordinary case and worth being able to see
-                      without opening the vault. */}
-                  {e.hasKey ? "bearer sent" : "no key"}
-                  {inFlight ? ` · ${inFlight} in flight` : ""}
-                </span>
-              </div>
-
-              {e.error ? (
-                <p className="text-destructive mt-2 text-[12.5px] leading-snug">
-                  {e.error}
-                </p>
-              ) : (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {e.models.length ? (
-                    e.models.map((m) => (
-                      <span
-                        key={m}
-                        className={cn(
-                          "rounded-[8px] border px-1.5 py-0.5 font-mono text-[12px]",
-                          m === models.data?.model
-                            ? "border-foreground"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {m}
-                      </span>
-                    ))
+                  {e.error ? (
+                    <p className="text-bad-ink mt-1">{plain(e.error)}</p>
+                  ) : e.models.length ? (
+                    <ul className="text-muted-foreground mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                      {e.models.map((m) => (
+                        <li
+                          key={m}
+                          aria-current={m === models.data?.model || undefined}
+                          className={m === models.data?.model ? "text-foreground font-medium wrap-anywhere" : "wrap-anywhere"}
+                        >
+                          {m}
+                          {m === models.data?.model && <span className="type-meta font-normal"> (asked for)</span>}
+                        </li>
+                      ))}
+                    </ul>
                   ) : (
-                    <span className="text-muted-foreground text-[12.5px]">
-                      This endpoint answered and listed no models.
-                    </span>
+                    <p className="text-muted-foreground mt-1">This endpoint answered and listed no models.</p>
                   )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                </Row>
+              );
+            })}
+          </Rows>
+        )}
 
-      <p className="text-muted-foreground mt-3 text-[12.5px]">
-        {models.data?.model
-          ? `Asking for ${models.data.model} — set under Settings above, and it has to exist on whichever endpoint takes the call.`
-          : "No model named, so each endpoint is asked for whichever it lists first. That is a real answer read from the endpoint rather than a guess — name one under Settings above to pin it."}
-      </p>
+        <Note>
+          {models.data?.model
+            ? `Asking for ${models.data.model}. You set it under Settings above, and it has to exist on whichever endpoint takes the call.`
+            : "No model named, so each endpoint is asked for whichever it lists first. That is a real answer read from the endpoint rather than a guess. Name one under Settings above to pin it."}
+        </Note>
+      </PanelSection>
 
-      <Separator className="mt-7 mb-5" />
-      <div className="mb-3 flex items-center gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Policy
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {local.endpoints} endpoint{local.endpoints === 1 ? "" : "s"}
-        </span>
-      </div>
-
-      <div className="max-w-[560px]">
-        <PolicyControls provider={local} onChanged={() => providers.reload()} />
-        <DefaultLine
-          provider={local}
-          chosen={providers.data?.chosen ?? null}
-          onChoose={() => void choose("local")}
-        />
-        <p className="text-muted-foreground mt-3 text-[12.5px]">
+      <PanelSection
+        title="Policy"
+        meta={`${local.endpoints} endpoint${local.endpoints === 1 ? "" : "s"}`}
+      >
+        <Panel>
+          <PolicyControls provider={local} onChanged={() => providers.reload()} />
+          <DefaultLine
+            provider={local}
+            chosen={providers.data?.chosen ?? null}
+            onChoose={() => void choose("local")}
+          />
+        </Panel>
+        <Note>
           Every provider has its own policy, and they are all on{" "}
-          <Link to="/settings" className="underline underline-offset-2">
+          <Link to="/settings?tab=models" className="text-foreground underline underline-offset-2">
             Settings → Models
           </Link>
           .
-        </p>
-      </div>
+        </Note>
+      </PanelSection>
     </>
   );
 }
@@ -225,31 +192,19 @@ export function ProviderPolicyPanel({ id }: { id: ProviderId }) {
   };
 
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="mb-3 flex items-center gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          As a model provider
-        </div>
-        <span className="ml-auto">
-          <GateReadout provider={provider} />
-        </span>
-      </div>
-
-      <p className="text-muted-foreground mb-4 max-w-[560px] text-[13.5px]">
-        The inference key is stored, so this can answer completions as well as
-        report its bill. The two keys are separate on purpose and neither can do
-        the other's job — see the credentials above.
-      </p>
-
-      <div className="max-w-[560px]">
+    <PanelSection
+      title="As a model provider"
+      meta={<GateReadout provider={provider} />}
+      info="The inference key is stored, so this can answer completions as well as report its bill. The two keys are separate on purpose and neither can do the other's job. See the credentials above."
+    >
+      <Panel>
         <PolicyControls provider={provider} onChanged={() => providers.reload()} />
         <DefaultLine
           provider={provider}
           chosen={providers.data?.chosen ?? null}
           onChoose={() => void choose()}
         />
-      </div>
-    </>
+      </Panel>
+    </PanelSection>
   );
 }

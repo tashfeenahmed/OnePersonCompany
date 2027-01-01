@@ -1,32 +1,41 @@
+import type { ReactNode } from "react";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel } from "@/components/Panel";
+import { cn } from "@/lib/utils";
+
 /**
- * A titled block with one line of context, repeated down every Settings tab.
+ * A titled block, repeated down every Settings tab.
  *
- * IT LIVES IN ITS OWN FILE BECAUSE FOUR FILES DRAW ONE NOW. It was local to
- * Settings.tsx while the page was the only thing with sections in it; the
- * backups, capture and studio blocks are components of their own and each
- * needs the same heading, and a second copy of eight lines of layout is the
- * copy that drifts by two pixels and never gets noticed.
+ * `hint` is the one line worth reading before the control under it. `info` is
+ * everything else, one press away. The block is the surface, so nothing inside
+ * it may draw a second one.
  */
 export function Section({
   title,
   hint,
+  info,
+  actions,
+  className,
   children,
 }: {
   title: string;
-  hint?: React.ReactNode;
-  children: React.ReactNode;
+  hint?: ReactNode;
+  info?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  children: ReactNode;
 }) {
   return (
-    <div className="grid gap-2.5 py-5">
+    <Panel className={cn("flex flex-col gap-4", className)}>
       <div>
-        <div className="text-[14px] font-medium tracking-tight">{title}</div>
-        {hint && (
-          <p className="text-muted-foreground mt-0.5 max-w-[560px] text-[13.5px]">
-            {hint}
-          </p>
-        )}
+        <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+          <h2 className="type-card">{title}</h2>
+          {info && <InfoHint label={`About ${title}`}>{info}</InfoHint>}
+          {actions && <div className="ml-auto flex items-center gap-1">{actions}</div>}
+        </div>
+        {hint && <p className="type-small text-muted-foreground mt-0.5 max-w-[640px]">{hint}</p>}
       </div>
       {children}
-    </div>
+    </Panel>
   );
 }

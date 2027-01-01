@@ -1,6 +1,8 @@
 import { ArtifactDownload } from "@/components/runs/ArtifactDownload";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Problem } from "@/components/ventures/PageBody";
 import { ArrowUpRight, Loader2, Square, TriangleAlert } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { ExportPdf } from "@/components/runs/ExportPdf";
@@ -201,36 +203,37 @@ export function RunChat({
     : [];
 
   if (run && !runBelongsToWorker(run, worker))
-    return <p className="text-muted-foreground pb-2 text-[14px]">This run does not belong to this sub-agent. Choose a conversation from their history.</p>;
+    return <p className="type-body text-muted-foreground pb-2">This run does not belong to this sub-agent. Choose a conversation from their history.</p>;
   if (open.error)
     return (
-      <p className="text-muted-foreground pb-2 text-[14px]">
-        No run at this address. <span className="text-destructive">{open.error}</span>
-      </p>
+      <div className="space-y-2 pb-2">
+        <p className="type-body text-muted-foreground">No run at this address.</p>
+        <Problem>{open.error}</Problem>
+      </div>
     );
   if (!run && !brief)
-    return <p className="text-muted-foreground pb-2 text-[14px]">Reading the run…</p>;
+    return <p className="type-body text-muted-foreground pb-2">Reading the run…</p>;
 
   return (
-    <div className="flex flex-col gap-3 pb-2">
+    <div className="flex flex-col gap-6 pb-4">
       {/* ------------------------------------------------- the brief, right */}
       <div className="flex flex-col items-end">
-        <div className="bg-card max-w-[85%] rounded-[16px] px-4.5 py-3 text-[14.5px] whitespace-pre-wrap">
+        <div className="surface max-w-[85%] px-4 py-2.5 text-[15px] leading-[1.55] break-words whitespace-pre-wrap">
           {brief || (
-            <span className="text-muted-foreground italic">
-              No brief — the run was started with the field left empty.
+            <span className="text-muted-foreground">
+              No brief. The run was started with the field left empty.
             </span>
           )}
         </div>
-        <p className="text-muted-foreground mt-1 text-[12.5px]">
+        <p className="type-meta text-muted-foreground mt-1.5">
           {run ? ago(run.queuedAt) : "just now"}
-          {origin && ` · ${origin}`}
+          {origin && `, ${origin}`}
           {sent?.parentSessionId && sent.parentSessionId !== "rounds" && (
             <>
               {" "}
               <Link
                 to={`/chat/${encodeURIComponent(sent.parentSessionId)}`}
-                className="hover:text-foreground underline"
+                className="hover:text-foreground underline underline-offset-2"
               >
                 in this chat
               </Link>
@@ -238,7 +241,7 @@ export function RunChat({
           )}
           {/* Said once, quietly: these are not the owner's words but the form
               the run was started from, with the standing instructions on it. */}
-          {briefIsStored && " · the run's own input"}
+          {briefIsStored && ", the run's own input"}
         </p>
       </div>
 
@@ -246,59 +249,47 @@ export function RunChat({
       {run && (
         <div>
           {run.status === "queued" && (
-            <p className="text-muted-foreground text-[14px]">
+            <p className="type-body text-muted-foreground">
               {worker.name} is waiting its turn
               {run.queuePosition ? `, ${ordinal(run.queuePosition)} in the queue` : ""}.
-              One run at a time on this box — it starts when the one before it
-              finishes, and carries on with this tab shut.
+              One run goes at a time. It starts when the one before it finishes,
+              and carries on with this tab shut.
             </p>
           )}
 
-          {run.error && (
-            <p className="text-destructive mb-2 text-[13.5px] leading-relaxed">
-              {run.error}
-            </p>
-          )}
+          {run.error && <Problem className="mb-3">{run.error}</Problem>}
 
           {/* WHAT IT DID, BEFORE WHAT IT WROTE. In order, and unfolded. */}
           <RunSteps steps={run.steps} />
 
           {/* ------------------------------------------------- the paper */}
           {run.paper && (
-            <div className="mb-4">
+            <div className="mb-5">
               <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-[15px] leading-snug font-medium tracking-tight">
-                  {run.paper.title}
-                </span>
+                <span className="type-section">{run.paper.title}</span>
                 <PaperFacts paper={run.paper} />
               </div>
               {run.paper.thesis && (
-                <p className="text-muted-foreground mb-2 text-[13.5px] leading-relaxed">
-                  {run.paper.thesis}
-                </p>
+                <p className="type-body text-muted-foreground mb-2">{run.paper.thesis}</p>
               )}
               {run.paper.contributions.length > 0 && (
-                <ul className="text-muted-foreground mb-2.5 list-disc pl-4 text-[13.5px] leading-relaxed">
+                <ul className="type-body text-muted-foreground mb-3 list-disc pl-4">
                   {run.paper.contributions.map((c, i) => (
                     <li key={i}>{c}</li>
                   ))}
                 </ul>
               )}
               <PaperFrame paper={run.paper} />
-              {text && (
-                <div className="text-muted-foreground mt-3 mb-1 text-[12px] tracking-[0.06em] uppercase">
-                  How it was made
-                </div>
-              )}
+              {text && <h3 className="type-card mt-5 mb-1">How it was made</h3>}
             </div>
           )}
 
           {text ? (
             <>
               {run.partial && (
-                <div className="text-muted-foreground mb-2 flex items-center gap-2 text-[12.5px]">
-                  <Loader2 className="size-3 animate-spin" strokeWidth={1.8} />
-                  Still being written — this is the report so far.
+                <div className="type-small text-muted-foreground mb-2 flex items-center gap-2">
+                  <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
+                  Still being written. This is the report so far.
                 </div>
               )}
               {html ? (
@@ -310,20 +301,20 @@ export function RunChat({
               )}
             </>
           ) : run.status === "running" ? (
-            <p className="text-muted-foreground flex items-center gap-2 text-[14px]">
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
+            <p className="type-body text-muted-foreground flex items-center gap-2">
+              <Loader2 className="size-3.5 shrink-0 animate-spin" strokeWidth={1.8} />
               {worker.name} is working
-              {since(run.startedAt) ? ` — ${since(run.startedAt)} so far` : ""}. Nothing
+              {since(run.startedAt) ? `, ${since(run.startedAt)} so far` : ""}. Nothing
               has been written yet.
             </p>
           ) : run.status === "queued" ? null : (
-            <p className="text-muted-foreground text-[14px]">Nothing was written.</p>
+            <p className="type-body text-muted-foreground">Nothing was written.</p>
           )}
 
           {run.status === "failed" && text && (
-            <p className="text-muted-foreground mt-1.5 text-[12.5px]">
-              <TriangleAlert className="mr-1 inline size-3 align-[-1px]" strokeWidth={1.8} />
-              Stopped before it finished — this is what it had written.
+            <p className="type-small text-muted-foreground mt-2">
+              <TriangleAlert className="text-warn-ink mr-1.5 inline size-3.5 align-[-2px]" strokeWidth={1.8} aria-hidden />
+              Stopped before it finished. This is what it had written.
             </p>
           )}
 
@@ -335,8 +326,8 @@ export function RunChat({
             agent. Export and Outputs are on the end of the line rather than up
             beside a heading: this is where the document finishes.
           */}
-          <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px]">
-            <span className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
+          <div className="type-meta text-muted-foreground mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
             <span className="min-w-0">
               {live
                 ? [
@@ -358,16 +349,12 @@ export function RunChat({
                     cards: cards.length,
                   }).join(" · ")}
             </span>
-            <span className="ml-auto flex shrink-0 items-center gap-0.5">
+            <span className="ml-auto flex shrink-0 flex-wrap items-center gap-0.5">
               {live && (
-                <button
-                  onClick={() => onStop(run.id)}
-                  disabled={stopping}
-                  className="hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] disabled:opacity-50"
-                >
-                  <Square className="size-3.5" strokeWidth={1.6} />
+                <Button variant="ghost" size="xs" onClick={() => onStop(run.id)} disabled={stopping}>
+                  <Square className="size-3.5" strokeWidth={1.7} />
                   Stop
-                </button>
+                </Button>
               )}
               {/* THE HTML REPORT CARRIES ITS OWN EXPORT, above the frame: the
                   print call needs the frame's window, so it can only live
@@ -388,14 +375,15 @@ export function RunChat({
                   disabled={live || !text}
                 />
               ) : null}
-              <Link
-                to={runAddress(run)}
-                title="The same run on the Outputs page, where it can be retried or deleted"
-                className="hover:bg-accent hover:text-foreground flex items-center gap-1 rounded-lg px-2 py-1 text-[13px]"
-              >
-                Outputs
-                <ArrowUpRight className="size-3" strokeWidth={1.8} />
-              </Link>
+              <Button variant="ghost" size="xs" asChild>
+                <Link
+                  to={runAddress(run)}
+                  title="The same run on the Outputs page, where it can be retried or deleted"
+                >
+                  Outputs
+                  <ArrowUpRight className="size-3.5" strokeWidth={1.7} />
+                </Link>
+              </Button>
             </span>
           </div>
 

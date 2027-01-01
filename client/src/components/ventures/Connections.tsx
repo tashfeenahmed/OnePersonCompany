@@ -4,9 +4,14 @@ import { Check, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BrandTile } from "@/components/BrandTile";
+import { Disclosure } from "@/components/Disclosure";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { Choice, PageBody, Problem, Quiet, StateDot } from "@/components/ventures/PageBody";
 import { byPluginName, pluginLook } from "@/components/ventures/pluginLook";
 import { useApi } from "@/hooks/useApi";
 import { ventureApi, type VentureLinks } from "@/lib/api/ventures";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -92,260 +97,209 @@ export function Connections({
     }
   }
 
-  if (error)
-    return (
-      <Body>
-        <p className="text-destructive text-[13.5px]">{error}</p>
-      </Body>
-    );
+  if (error) return <PageBody><Problem>{error}</Problem></PageBody>;
   if (!doc)
-    return (
-      <Body>
-        <p className="text-muted-foreground text-[13.5px]">
-          {loading ? "Reading the connection table…" : "Nothing came back."}
-        </p>
-      </Body>
-    );
+    return <PageBody><Quiet>{loading ? "Reading the connection table…" : "Nothing came back."}</Quiet></PageBody>;
+
+  const failedSources = doc.sources.filter((s) => !s.ok).length;
 
   return (
-    <Body>
-      {failed && <p className="text-destructive text-[13.5px]">{failed}</p>}
+    <PageBody>
+      {failed && <Problem>{failed}</Problem>}
 
-      {/* ------------------------------------------------------- linked */}
-      <section>
-        <div className="mb-2 flex items-center gap-2">
-          <h2 className="text-[14px] font-medium">
-            Linked{doc.links.length ? ` · ${doc.links.length}` : ""}
-          </h2>
-          <button
-            onClick={() => setAdding((v) => !v)}
-            className="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1.5 text-[12.5px]"
-          >
-            <Plus className="size-3.5" strokeWidth={1.6} />
-            {adding ? "Close" : "Add link"}
-          </button>
-        </div>
-        <p className="text-muted-foreground mb-2 text-[12.5px]">
-          Each row is the owner’s own statement that this thing belongs to this
-          business. Nothing here was inferred when the page loaded.
-        </p>
-
-        {adding && (
-          <AddLink
-            slug={slug}
-            linked={linked}
-            busy={busy}
-            onAdd={(plugin, entity, label) =>
-              run(`add ${plugin} ${entity}`, () =>
-                ventureApi.link(slug, plugin, entity, label),
-              )
+      <div className="grid items-start gap-x-4 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]">
+        {/* ------------------------------------------------------- linked */}
+        <section className="min-w-0">
+          <SectionHeading
+            className="mb-3"
+            meta={doc.links.length ? <span className="tabular-nums">{doc.links.length}</span> : undefined}
+            info={
+              <>
+                <p>Each row is your own statement that this thing belongs to this business. Nothing here was inferred when the page loaded.</p>
+                <p className="text-muted-foreground">“By hand” means somebody looked at that one thing and said yes. “In bulk” came in with Accept all; linking it by hand promotes it.</p>
+              </>
             }
-          />
-        )}
+            actions={
+              <Button variant="ghost" size="sm" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+                {adding ? <X className="size-3.5" strokeWidth={1.7} /> : <Plus className="size-3.5" strokeWidth={1.7} />}
+                {adding ? "Close" : "Add link"}
+              </Button>
+            }
+          >
+            Linked
+          </SectionHeading>
 
-        {groups.length ? (
-          <div className="flex flex-col gap-3">
-            {groups.map(([plugin, links]) => {
-              const look = pluginLook(plugin);
-              return (
-                <div key={plugin} className="flex gap-3">
-                  <BrandTile
-                    icon={look.icon}
-                    name={look.name}
-                    mono={look.mono}
-                    tint={look.tint}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      {look.known ? (
-                        <Link
-                          to={`/integrations/${look.id}`}
-                          className="text-[13.5px] font-medium hover:underline"
-                        >
-                          {look.name}
-                        </Link>
-                      ) : (
-                        <span
-                          title="No integration card carries this id — the link still works, and unlinking it still works."
-                          className="text-[13.5px] font-medium"
-                        >
-                          {look.name}
-                        </span>
-                      )}
-                      <span className="text-muted-foreground text-[12.5px]">
-                        {links.length}
-                      </span>
+          {adding && (
+            <AddLink
+              slug={slug}
+              linked={linked}
+              busy={busy}
+              onAdd={(plugin, entity, label) =>
+                run(`add ${plugin} ${entity}`, () => ventureApi.link(slug, plugin, entity, label))
+              }
+            />
+          )}
+
+          {groups.length ? (
+            <div className="gap-4 lg:columns-2 [&>*]:mb-4 [&>*]:break-inside-avoid">
+              {groups.map(([plugin, links]) => {
+                const look = pluginLook(plugin);
+                return (
+                  <Panel key={plugin} as="div" className="p-4 sm:p-4">
+                    <div className="flex items-center gap-2.5">
+                      <BrandTile
+                        icon={look.icon}
+                        name={look.name}
+                        mono={look.mono}
+                        tint={look.tint}
+                        className="size-6 rounded-[7px]"
+                        glyphClassName="size-[13px] text-[12px]"
+                      />
+                      <h3 className="type-card min-w-0 truncate">
+                        {look.known ? (
+                          <Link to={`/integrations/${look.id}`} className="underline-offset-2 hover:underline">{look.name}</Link>
+                        ) : (
+                          <span title="No integration card carries this id. The link still works, and unlinking it still works.">{look.name}</span>
+                        )}
+                      </h3>
+                      <span className="type-meta text-muted-foreground ml-auto tabular-nums">{links.length}</span>
                     </div>
-                    <div className="mt-1 flex flex-col gap-px">
+                    <ul className="mt-1.5">
                       {links.map((l) => {
                         const key = `${l.plugin} ${l.entity}`;
                         return (
-                          <div
-                            key={key}
-                            className="group hover:bg-accent -mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 text-[13.5px]"
-                          >
-                            <span className="truncate">
-                              {l.label ?? l.entity}
+                          <li key={key} className="group type-small flex min-h-8 items-center gap-2 py-1">
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate" title={l.label ?? l.entity}>{l.label ?? l.entity}</span>
+                              {l.label && l.label !== l.entity && (
+                                <span
+                                  title="The integration's own identifier for it, which is what the link is stored against."
+                                  className="type-meta text-muted-foreground block truncate"
+                                >
+                                  {l.entity}
+                                </span>
+                              )}
                             </span>
-                            {l.label && l.label !== l.entity && (
-                              <span
-                                title="The integration's own identifier for it — what the link is stored against."
-                                className="text-muted-foreground truncate text-[12px]"
-                              >
-                                {l.entity}
-                              </span>
-                            )}
-                            <span
-                              title={
-                                l.source === "owner"
-                                  ? "Linked one at a time — somebody looked at this and said yes."
-                                  : "Came in with “Accept all”. Linking it by hand promotes it."
-                              }
-                              className="text-muted-foreground ml-auto shrink-0 text-[12px]"
-                            >
+                            <span className="type-meta text-muted-foreground shrink-0">
                               {l.source === "owner" ? "by hand" : "in bulk"}
                             </span>
                             <button
-                              onClick={() =>
-                                void run(key, () =>
-                                  ventureApi.unlink(slug, l.plugin, l.entity),
-                                )
-                              }
+                              type="button"
+                              onClick={() => void run(key, () => ventureApi.unlink(slug, l.plugin, l.entity))}
                               disabled={busy === key}
                               title={`Unlink ${l.entity}`}
-                              className="text-muted-foreground hover:text-destructive shrink-0 opacity-0 transition-opacity group-hover:opacity-100 disabled:opacity-40"
+                              aria-label={`Unlink ${l.label ?? l.entity}`}
+                              className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink focus-visible:ring-ring -mr-1.5 grid size-7 shrink-0 place-items-center rounded-full opacity-0 transition-opacity outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 disabled:opacity-40 [@media(hover:none)]:opacity-100"
                             >
-                              <X className="size-3.5" strokeWidth={1.6} />
+                              <X className="size-3.5" strokeWidth={1.8} aria-hidden />
                             </button>
-                          </div>
+                          </li>
                         );
                       })}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-[13.5px]">
-            Nothing linked yet, so this venture’s boards are narrowed by its
-            hostname alone.
-          </p>
-        )}
-      </section>
-
-      {/* --------------------------------------------------- suggestions */}
-      <section>
-        <div className="mb-2 flex items-center gap-2">
-          <h2 className="text-[14px] font-medium">
-            Suggested{suggestions.length ? ` · ${suggestions.length}` : ""}
-          </h2>
-          {bulk > 1 && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto"
-              disabled={busy === "accept-all"}
-              onClick={() =>
-                void run("accept-all", () => ventureApi.acceptAll(slug))
-              }
-            >
-              {busy === "accept-all"
-                ? "Accepting…"
-                : bulk < suggestions.length
-                  ? `Accept ${bulk} sure ones`
-                  : `Accept all ${bulk}`}
-            </Button>
-          )}
-        </div>
-        <p className="text-muted-foreground mb-2 text-[12.5px]">{doc.note}</p>
-
-        {suggestions.length ? (
-          <div className="flex flex-col gap-1.5">
-            {suggestions.map((s) => {
-              const key = `${s.plugin} ${s.entity}`;
-              const look = pluginLook(s.plugin);
-              return (
-                <div
-                  key={key}
-                  className="flex items-start gap-2.5 rounded-[14px] bg-card px-3 py-2.5"
-                >
-                  <BrandTile
-                    icon={look.icon}
-                    name={look.name}
-                    mono={look.mono}
-                    tint={look.tint}
-                    className="size-[22px] rounded-[8px]"
-                    glyphClassName="size-[12px] text-[11px]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13.5px]">{s.label}</div>
-                    {/* The server's sentence, quoted. It is the whole reason
-                        this row can be accepted without opening anything. */}
-                    <p className="text-muted-foreground mt-0.5 text-[12.5px] leading-snug">
-                      {s.why}
-                    </p>
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="shrink-0"
-                    disabled={busy === key}
-                    onClick={() =>
-                      void run(key, () =>
-                        ventureApi.link(slug, s.plugin, s.entity, s.label),
-                      )
-                    }
-                  >
-                    <Check className="size-3.5" strokeWidth={1.6} />
-                    Accept
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-[13.5px]">
-            Nothing left to propose. Anything else that belongs to this venture
-            has to be linked by hand — a name that does not match a hostname is
-            not evidence.
-          </p>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------- sources */}
-      <section>
-        <h2 className="mb-2 text-[14px] font-medium">Where the list came from</h2>
-        <p className="text-muted-foreground mb-2 text-[12.5px]">
-          Every listing that was asked, and what it said. “Nothing from Umami”
-          and “Umami was never asked” are different answers.
-        </p>
-        <div className="flex flex-col gap-px">
-          {doc.sources.map((s) => (
-            <div
-              key={s.plugin}
-              className="flex items-baseline gap-2 py-1 text-[13.5px]"
-            >
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 translate-y-[-1px] rounded-full",
-                  s.ok ? "bg-ok" : "bg-destructive",
-                )}
-              />
-              <span className="shrink-0">{s.plugin}</span>
-              <span className="text-muted-foreground shrink-0 text-[12.5px]">
-                {s.entities} {s.entities === 1 ? "thing" : "things"}
-              </span>
-              {s.note && (
-                <span className="text-muted-foreground truncate text-[12.5px]">
-                  {s.note}
-                </span>
-              )}
+                    </ul>
+                  </Panel>
+                );
+              })}
             </div>
-          ))}
-        </div>
-      </section>
-    </Body>
+          ) : (
+            <Quiet>Nothing linked yet, so this venture’s boards are narrowed by its hostname alone.</Quiet>
+          )}
+        </section>
+
+        {/* --------------------------------------------------- suggestions */}
+        <section className="min-w-0">
+          <SectionHeading
+            className="mb-3"
+            meta={suggestions.length ? <span className="tabular-nums">{suggestions.length}</span> : undefined}
+            info={<p>{plain(doc.note)}</p>}
+            actions={bulk > 1 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy === "accept-all"}
+                onClick={() => void run("accept-all", () => ventureApi.acceptAll(slug))}
+              >
+                {busy === "accept-all"
+                  ? "Accepting…"
+                  : bulk < suggestions.length
+                    ? `Accept ${bulk} sure ones`
+                    : `Accept all ${bulk}`}
+              </Button>
+            )}
+          >
+            Suggested
+          </SectionHeading>
+
+          {suggestions.length ? (
+            <Panel as="div" className="flex flex-col gap-4">
+              {suggestions.map((s) => {
+                const key = `${s.plugin} ${s.entity}`;
+                const look = pluginLook(s.plugin);
+                return (
+                  <div key={key} className="flex items-start gap-2.5">
+                    <BrandTile
+                      icon={look.icon}
+                      name={look.name}
+                      mono={look.mono}
+                      tint={look.tint}
+                      className="size-6 rounded-[7px]"
+                      glyphClassName="size-[13px] text-[12px]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="type-card truncate">{s.label}</p>
+                      {/* The server's sentence, quoted. It is the whole reason
+                          this row can be accepted without opening anything. */}
+                      <p className="type-meta text-muted-foreground mt-0.5">{plain(s.why)}</p>
+                    </div>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      aria-label={`Accept ${s.label} from ${look.name}`}
+                      disabled={busy === key}
+                      onClick={() => void run(key, () => ventureApi.link(slug, s.plugin, s.entity, s.label))}
+                    >
+                      <Check className="size-3.5" strokeWidth={1.8} />
+                      Accept
+                    </Button>
+                  </div>
+                );
+              })}
+            </Panel>
+          ) : (
+            <Quiet>
+              Nothing left to propose. Anything else that belongs to this venture has to be linked by hand: a name that
+              does not match a hostname is not evidence.
+            </Quiet>
+          )}
+
+          {/* ------------------------------------------------------- sources */}
+          <div className="mt-4 flex items-start gap-1">
+            <Disclosure
+              className="min-w-0 flex-1"
+              summary={`Where the list came from${failedSources ? `, ${failedSources} failed` : ""}`}
+            >
+              <ul className="space-y-1.5">
+                {doc.sources.map((s) => (
+                  <li key={s.plugin} className="type-small flex items-baseline gap-2">
+                    <StateDot state={s.ok ? "ok" : "bad"} className="-translate-y-px" />
+                    <span className="min-w-0">
+                      {s.plugin}{" "}
+                      <span className="type-meta text-muted-foreground tabular-nums">
+                        {s.entities} {s.entities === 1 ? "thing" : "things"}{!s.ok && ", did not answer"}
+                      </span>
+                      {s.note && <span className="type-meta text-muted-foreground block">{plain(s.note)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+            <InfoHint label="About these sources" align="end">
+              <p>Every listing that was asked, and what it said. “Nothing from Umami” and “Umami was never asked” are different answers.</p>
+            </InfoHint>
+          </div>
+        </section>
+      </div>
+    </PageBody>
   );
 }
 
@@ -414,56 +368,46 @@ function AddLink({
   }, [map, plugin, q]);
 
   return (
-    <div className="mb-3 rounded-[14px] bg-card p-3">
-      {error && <p className="text-destructive text-[13.5px]">{error}</p>}
-      {!map && !error && (
-        <p className="text-muted-foreground text-[13.5px]">
-          {loading ? "Reading every integration’s things…" : "Nothing came back."}
-        </p>
-      )}
+    <Panel as="div" className="mb-4">
+      {error && <Problem>{error}</Problem>}
+      {!map && !error && <Quiet>{loading ? "Reading every integration’s things…" : "Nothing came back."}</Quiet>}
 
       {map && (
         <>
-          <div className="text-muted-foreground mb-1.5 text-[12.5px]">
-            Which integration?
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {plugins.map((p) => {
-              const look = pluginLook(p);
-              return (
-                <button
-                  key={p}
-                  onClick={() => {
-                    setPlugin(p === plugin ? null : p);
-                    setQ("");
-                  }}
-                  aria-pressed={p === plugin}
-                  className={cn(
-                    "hover:border-line-strong rounded-lg border px-2 py-1 text-[13px]",
-                    p === plugin && "bg-accent border-line-strong",
-                  )}
-                >
-                  {look.name}
-                  <span className="text-muted-foreground ml-1.5 text-[12px]">
-                    {map.entities.filter((e) => e.plugin === p).length}
-                  </span>
-                </button>
-              );
-            })}
+          <PanelHeader title="Which integration?" />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {plugins.map((p) => (
+              <Choice
+                key={p}
+                on={p === plugin}
+                onClick={() => {
+                  setPlugin(p === plugin ? null : p);
+                  setQ("");
+                }}
+                className="type-small h-8 items-center gap-1.5 rounded-lg px-2.5"
+              >
+                {p === plugin && <Check className="size-3.5" strokeWidth={2} aria-hidden />}
+                {pluginLook(p).name}
+                <span className="type-meta text-muted-foreground tabular-nums">
+                  {map.entities.filter((e) => e.plugin === p).length}
+                </span>
+              </Choice>
+            ))}
           </div>
 
           {plugin && (
-            <div className="mt-3">
-              <div className="relative mb-1.5">
-                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+            <div className="mt-4">
+              <div className="relative mb-2">
+                <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2" aria-hidden />
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
+                  aria-label={`Filter ${pluginLook(plugin).name}`}
                   placeholder={`Filter ${pluginLook(plugin).name}…`}
-                  className="h-8 pl-8 text-[13.5px]"
+                  className="pl-8.5"
                 />
               </div>
-              <div className="flex max-h-[260px] flex-col gap-px overflow-y-auto">
+              <div className="-mx-2 flex max-h-[260px] flex-col overflow-y-auto">
                 {rows.map((e) => {
                   const key = `${e.plugin} ${e.entity}`;
                   const elsewhere = owners.get(key);
@@ -471,49 +415,36 @@ function AddLink({
                   return (
                     <button
                       key={key}
+                      type="button"
                       disabled={already || busy === `add ${key}`}
                       onClick={() => onAdd(e.plugin, e.entity, e.label)}
-                      className="hover:bg-accent flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13.5px] disabled:opacity-45"
+                      className={cn(
+                        "type-small focus-visible:ring-ring flex min-h-8 shrink-0 items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                        already ? "text-muted-foreground" : "hover:bg-control",
+                      )}
                     >
                       <span className="truncate">{e.label}</span>
                       {e.host && e.host !== e.label && (
-                        <span className="text-muted-foreground truncate text-[12px]">
-                          {e.host}
-                        </span>
+                        <span className="type-meta text-muted-foreground truncate">{e.host}</span>
                       )}
-                      <span className="text-muted-foreground ml-auto shrink-0 text-[12px]">
-                        {already
-                          ? "already linked"
-                          : elsewhere
-                            ? `also ${elsewhere.join(", ")}’s`
-                            : ""}
+                      <span className="type-meta text-muted-foreground ml-auto shrink-0">
+                        {already ? "already linked" : elsewhere ? `also ${elsewhere.join(", ")}’s` : ""}
                       </span>
                     </button>
                   );
                 })}
                 {!rows.length && (
-                  <p className="text-muted-foreground py-2 text-[13px]">
+                  <Quiet className="px-2 py-1">
                     {q
                       ? "Nothing matches that."
                       : "That integration reports nothing at the moment. It can still be linked by hand from the map."}
-                  </p>
+                  </Quiet>
                 )}
               </div>
             </div>
           )}
         </>
       )}
-    </div>
-  );
-}
-
-/** The tab's own scroller, the same width the overview uses. */
-function Body({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16">
-      <div className="mx-auto flex w-full max-w-[940px] flex-col gap-6">
-        {children}
-      </div>
-    </div>
+    </Panel>
   );
 }

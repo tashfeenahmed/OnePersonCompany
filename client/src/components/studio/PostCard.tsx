@@ -2,8 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy, ImageOff, Loader2, RefreshCw, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/Disclosure";
+import { InfoHint } from "@/components/InfoHint";
 import { SocialPlatformLabel } from "@/components/SocialPlatform";
 import { when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { studioApi, type StudioPost } from "@/lib/api/studio";
 import { publishingApi } from "@/areas/publishing/api";
@@ -35,38 +38,6 @@ import { publishingApi } from "@/areas/publishing/api";
 function swatches(prompt: string | null): string[] {
   if (!prompt) return [];
   return [...prompt.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0]);
-}
-
-/**
- * The prompt, folded into one grey line — the same weight ToolCallLine gives a
- * tool call, and for the same reason. It is not what the post SAYS; it is what
- * was said to the model in order to get it, so it belongs present, skippable
- * and one line tall. The whole line is the toggle and carries `aria-expanded`;
- * there is no chevron, because the chevron would be a second control for the
- * only thing that can be done here.
- */
-function PromptLine({ prompt }: { prompt: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="mt-1">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-accent -mx-1.5 flex w-[calc(100%+0.75rem)] items-baseline rounded-[9px] px-1.5 py-0.5 text-left text-[13.5px] leading-[1.6] transition-colors"
-      >
-        <span className="min-w-0 truncate">
-          The image was asked for like this
-        </span>
-        <span className="shrink-0">{" · "}{prompt.length} characters</span>
-      </button>
-      {open && (
-        <p className="text-muted-foreground border-line-soft mt-1 ml-1.5 border-l pl-3 text-[13.5px] leading-[1.6] break-words whitespace-pre-wrap">
-          {prompt}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export function PostCard({
@@ -165,18 +136,18 @@ export function PostCard({
   }
 
   return (
-    <div className="bg-card overflow-hidden rounded-[14px]">
-      {/* The picture, on the muted ground rather than the card's own, so a
-          PNG with a white background does not bleed into the card edge. */}
+    <article>
+      {/* The picture, on the quiet ground rather than the page's own, so a
+          PNG with a white background does not bleed into the page. */}
       {post.image ? (
         <img
           src={`${post.image}?v=${post.ms ?? 0}-${version}`}
           alt={`The image made for: ${post.brief}`}
-          className="bg-muted max-h-[420px] w-full object-contain"
+          className="bg-control max-h-[460px] w-full rounded-2xl object-contain"
         />
       ) : (
-        <div className="bg-muted text-muted-foreground flex items-center gap-2 px-3.5 py-6 text-[13.5px]">
-          <ImageOff className="size-4 shrink-0" strokeWidth={1.6} />
+        <div className="surface type-small text-muted-foreground flex items-center justify-center gap-2 px-4 py-12">
+          <ImageOff className="size-4 shrink-0" strokeWidth={1.6} aria-hidden />
           <span>
             {busy === "image"
               ? "Creating your image…"
@@ -185,34 +156,8 @@ export function PostCard({
         </div>
       )}
 
-      <div className="grid gap-2 px-3.5 py-3">
-        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
-          <span>{when(post.ts)}</span>
-          <span>·</span>
-          <span>{post.format}</span>
-          {post.platform && (
-            <>
-              <span>·</span>
-              <SocialPlatformLabel platform={post.platform} />
-            </>
-          )}
-          {post.model && (
-            <>
-              <span>·</span>
-              <span className="min-w-0 truncate">{post.model}</span>
-            </>
-          )}
-          {post.ms !== null && (
-            <>
-              <span>·</span>
-              <span title="Time taken to generate. See your provider for usage and cost.">
-                {(post.ms / 1000).toFixed(1)}s
-              </span>
-            </>
-          )}
-        </div>
-
-        <p className="text-[14.5px] leading-relaxed break-words whitespace-pre-wrap">
+      <div className="mt-5 grid gap-3">
+        <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
           {post.caption ?? (
             <span className="text-muted-foreground">
               The model answered with no caption.
@@ -221,122 +166,119 @@ export function PostCard({
         </p>
 
         {post.hashtags.length > 0 && (
-          <p className="text-muted-foreground text-[13.5px] break-words">
+          <p className="type-body text-muted-foreground break-words">
             {post.hashtags.join(" ")}
           </p>
         )}
 
-        {colours.length > 0 && (
-          <div className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
-            <span className="flex gap-1">
+        <div className="type-small text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1">
+          {post.platform && <SocialPlatformLabel platform={post.platform} className="[&_svg]:size-3.5" />}
+          <span>{[post.format, when(post.ts, { nullText: "-" }), post.model].filter(Boolean).join(", ")}</span>
+          {post.ms !== null && (
+            <span title="Time taken to generate. See your provider for usage and cost.">
+              made in {(post.ms / 1000).toFixed(1)}s
+            </span>
+          )}
+          {colours.length > 0 && (
+            <InfoHint
+              label="Colours of this post"
+              text={
+                <span className="flex items-center gap-1 py-1">
+                  <span className="sr-only">Colours</span>
+                  {colours.slice(0, 4).map((hex, i) => (
+                    <span key={`${hex}-${i}`} aria-hidden className="size-3 rounded-[4px]" style={{ background: hex }} />
+                  ))}
+                </span>
+              }
+            >
               {colours.slice(0, 4).map((hex, i) => (
-                <span
-                  key={`${hex}-${i}`}
-                  title={hex}
-                  className="border-line-soft size-[13px] rounded-[4px] border"
-                  style={{ background: hex }}
-                />
+                <p key={`${hex}-${i}`} className="flex items-center gap-2">
+                  <span aria-hidden className="size-4 rounded-[5px]" style={{ background: hex }} />
+                  <span className="tabular-nums">{hex}</span>
+                </p>
               ))}
-            </span>
-            <span>
-              {fromPrompt
-                ? "the colours this was made with"
-                : "the venture's colours as they read now — this post's prompt named none"}
-            </span>
-          </div>
-        )}
-
-        {post.imagePrompt && <PromptLine prompt={post.imagePrompt} />}
+              <p className="text-muted-foreground">
+                {fromPrompt
+                  ? "The colours this was made with."
+                  : "The venture's colours as they read now. This post's prompt named none."}
+              </p>
+            </InfoHint>
+          )}
+        </div>
 
         {/* THE SERVER'S OWN SENTENCE, not a status word. It is one string
             covering both halves because that is how the server joins it. */}
         {post.error && (
-          <p className="text-warn text-[13.5px] leading-relaxed">{post.error}</p>
+          <p className="type-small bg-warn-bg text-warn-ink rounded-lg px-3 py-2">{plain(post.error)}</p>
         )}
         {refused && (
-          <p className="text-destructive text-[13.5px] leading-relaxed">
-            {refused}
-          </p>
+          <p role="alert" className="type-small bg-bad-bg text-bad-ink rounded-lg px-3 py-2">{plain(refused)}</p>
         )}
         {sent && (
-          <p className="text-muted-foreground text-[13.5px] leading-relaxed">
-            {sent}{" "}
-            <Link to="/social/publishing" className="underline decoration-dotted">
+          <p role="status" className="type-small text-muted-foreground">
+            {plain(sent)}{" "}
+            <Link to="/social/publishing" className="text-foreground underline underline-offset-2">
               Open the queue
             </Link>
             .
           </p>
         )}
 
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => void copy()}>
-            {copied ? (
-              <Check className="size-3.5" strokeWidth={2} />
-            ) : (
-              <Copy className="size-3.5" strokeWidth={1.8} />
-            )}
-            {copied ? "Copied" : "Copy caption"}
-          </Button>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <Button
-            variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void regenerate("caption")}
-          >
-            {busy === "caption" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <RefreshCw className="size-3.5" strokeWidth={1.8} />
-            )}
-            Regenerate caption
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void regenerate("image")}
-          >
-            {busy === "image" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <RefreshCw className="size-3.5" strokeWidth={1.8} />
-            )}
-            Regenerate image
-          </Button>
-          <Button
-            variant="outline"
             size="sm"
             disabled={busy !== null}
             onClick={() => void sendToPublishing()}
           >
-            {busy === "send" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <Send className="size-3.5" strokeWidth={1.8} />
-            )}
+            {busy === "send" ? <Loader2 className="animate-spin" /> : <Send />}
             Send to publishing
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => void copy()}>
+            {copied ? <Check /> : <Copy />}
+            {copied ? "Copied" : "Copy caption"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => void regenerate("caption")}
+          >
+            {busy === "caption" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            Regenerate caption
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy !== null}
+            onClick={() => void regenerate("image")}
+          >
+            {busy === "image" ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            Regenerate image
           </Button>
           {/* Two clicks, no dialog. The picture is gone off the disk with the
               row, so it is worth arming — and a modal for one line of text is
               furniture. */}
           <Button
-            variant="ghost"
+            variant={armed ? "destructive" : "ghost"}
             size="sm"
             disabled={busy !== null}
             onClick={() => (armed ? void remove() : setArmed(true))}
             onBlur={() => setArmed(false)}
-            className={cn(
-              "ml-auto",
-              armed
-                ? "text-destructive hover:text-destructive hover:bg-destructive/10"
-                : "text-muted-foreground",
-            )}
+            className={cn("sm:ml-auto", !armed && "text-muted-foreground")}
           >
-            <Trash2 className="size-3.5" strokeWidth={1.8} />
+            <Trash2 />
             {armed ? "Delete it and the picture" : "Delete"}
           </Button>
         </div>
+
+        {/* What was SAID to the model rather than what the post says, so it is
+            present and folded. */}
+        {post.imagePrompt && (
+          <Disclosure summary={`The image was asked for like this (${post.imagePrompt.length} characters)`}>
+            <p className="type-small text-muted-foreground max-w-[72ch] break-words whitespace-pre-wrap">{post.imagePrompt}</p>
+          </Disclosure>
+        )}
       </div>
-    </div>
+    </article>
   );
 }

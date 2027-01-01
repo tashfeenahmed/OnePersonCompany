@@ -4,7 +4,12 @@ import { useState } from "react";
 import { AlertTriangle, Check, ExternalLink, Loader2, Pencil, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { Textarea } from "@/components/ui/textarea";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader } from "@/components/Panel";
+import { Segmented } from "@/components/Segmented";
+import { PageBody, Problem, Quiet } from "@/components/ventures/PageBody";
 import { useApi } from "@/hooks/useApi";
 import { day } from "@/lib/format";
 import {
@@ -13,6 +18,7 @@ import {
   type FactTier,
   type RefreshResult,
 } from "@/lib/api/knowledge";
+import { plain } from "@/lib/plain";
 
 /**
  * WHAT THIS PRODUCT IS, WITH THE EVIDENCE BESIDE EVERY SENTENCE.
@@ -23,10 +29,10 @@ import {
  * quotes to a customer. A tiered list with a date and a file:line under each
  * line is something a person can check.
  *
- * THE TIER CHIP IS THE PRIMARY COLOUR ON THE PAGE. Owner is solid, repo is
- * outlined, measured is muted, and a proposal is drawn in the warning colour
- * with the word UNCONFIRMED in it — because the one failure mode that matters
- * here is a reader skimming a proposal as a fact.
+ * THE TIER IS SAID ON EVERY ROW. Owner is solid, repo and measured are quiet
+ * fills, and a proposal is drawn in the warning colour with the word
+ * Unconfirmed in it, because the one failure mode that matters here is a
+ * reader skimming a proposal as a fact.
  *
  * CORRECTING IS A TEXTAREA IN PLACE AND NOT A DIALOG. The owner is reading a
  * sentence that is wrong; the shortest path from noticing to fixing is the
@@ -42,19 +48,26 @@ import {
 
 const TIER_STYLE: Record<FactTier, ComponentProps<typeof Badge>["variant"]> = {
   owner: "default",
-  repo: "outline",
-  measured: "secondary",
+  repo: "secondary",
+  measured: "muted",
   proposed: "warn",
 };
 
+const TIER_LABEL: Record<FactTier, string> = {
+  owner: "Owner",
+  repo: "Repo",
+  measured: "Measured",
+  proposed: "Unconfirmed",
+};
+
 const KIND_LABEL: Record<FactKind, string> = {
-  capability: "capability",
-  pricing: "pricing",
-  audience: "audience",
-  integration: "integration",
-  limitation: "limitation",
-  metric: "metric",
-  claim: "claim",
+  capability: "Capability",
+  pricing: "Pricing",
+  audience: "Audience",
+  integration: "Integration",
+  limitation: "Limitation",
+  metric: "Metric",
+  claim: "Claim",
 };
 
 function ago(days: number): string {
@@ -131,368 +144,325 @@ export function KnowledgeTab({ slug }: { slug: string }) {
     });
   };
 
-  if (doc.error) return <p className="text-destructive p-4 text-[14.5px]">{doc.error}</p>;
-  if (!doc.data)
-    return <p className="text-muted-foreground p-4 text-[14.5px]">Reading what is known…</p>;
+  if (doc.error) return <PageBody><Problem>{doc.error}</Problem></PageBody>;
+  if (!doc.data) return <PageBody><Quiet>Reading what is known…</Quiet></PageBody>;
 
   const { facts, kinds, tiers, tierSays, repo, total, limits } = doc.data;
   const unresolved = clashes.data?.contradictions.filter((c) => !c.resolved) ?? [];
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-    <div className="flex flex-col gap-5 p-4.5 pb-16">
-      <p className="text-muted-foreground max-w-3xl text-[13.5px]">
-        What this product IS, as opposed to what it measures. Every line carries
-        the tier it came from and the date it was observed. For what the product
-        does, the owner beats the repository beats a connected account; for a
-        number, the measurement beats everything. The agent is given this list on
-        every conversation about this venture — minus the proposals, which are
-        never handed to a model as context.
-      </p>
+    <PageBody className="gap-4">
+      {/* ------------------------------------------------------------ filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          label="Where it came from"
+          className="no-scrollbar overflow-x-auto"
+          value={tier}
+          onChange={setTier}
+          options={[
+            { key: "", label: "All" },
+            ...tiers.map((t) => ({ key: t, label: TIER_LABEL[t], title: plain(tierSays[t] ?? "") })),
+          ]}
+        />
+        <SelectField aria-label="Kind" value={kind} onValueChange={(v) => setKind(v as FactKind | "")}>
+          <SelectOption value="">All kinds</SelectOption>
+          {kinds.map((k) => <SelectOption key={k} value={k}>{KIND_LABEL[k]}</SelectOption>)}
+        </SelectField>
+        <span className="type-small text-muted-foreground tabular-nums">{facts.length} shown of {total} on file</span>
+        <InfoHint label="About this list" wide className="-ml-1">
+          <p>What this product is, as opposed to what it measures. Every line carries where it came from and the date it was observed.</p>
+          <p>For what the product does, the owner beats the repository beats a connected account. For a number, the measurement beats everything.</p>
+          <p className="text-muted-foreground">The agent is given this list on every conversation about this venture, minus the unconfirmed lines, which are never handed to a model.</p>
+          {tiers.map((t) => <p key={t} className="text-muted-foreground"><span className="text-foreground">{TIER_LABEL[t]}.</span> {plain(tierSays[t] ?? "")}</p>)}
+        </InfoHint>
+      </div>
 
-      {/* ------------------------------------------------------ the repository */}
-      <div className="border-line-soft bg-card flex flex-wrap items-center gap-2 rounded-[14px] p-4">
-        {repoDraft === null ? (
-          <>
-            <span className="text-[14px]">
-              {repo?.repo ? (
+      {failure && <Problem>{failure}</Problem>}
+      {said && <p role="status" className="surface type-small rounded-xl px-4 py-2.5">{plain(said)}</p>}
+
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* ------------------------------------------------ contradictions */}
+          {unresolved.length > 0 && (
+            <div className="bg-warn-bg rounded-2xl p-4 sm:p-5">
+              <p className="type-card text-warn-ink flex items-center gap-2">
+                <AlertTriangle className="size-4" strokeWidth={1.7} aria-hidden />
+                {unresolved.length} {unresolved.length === 1 ? "pair of facts disagrees" : "pairs of facts disagree"}
+              </p>
+              <ul className="mt-3 flex flex-col gap-4">
+                {unresolved.map((c, i) => (
+                  <li key={i} className="type-small">
+                    <span className="text-muted-foreground">{plain(c.reason)}</span>
+                    {[c.a, c.b].map((side, n) => (
+                      <p key={n} className="mt-1.5 flex items-start gap-2">
+                        <TierChip tier={side.tier} /> <span className="min-w-0 pt-px">{side.statement}</span>
+                      </p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* ---------------------------------------------------- the facts */}
+          {facts.length === 0 ? (
+            <Quiet>
+              Nothing on file under this filter. That is an absence of evidence, not evidence that the product is simple.
+            </Quiet>
+          ) : (
+            <Panel as="div">
+              <ul className="flex flex-col gap-4">
+                {facts.map((f) => (
+                  <li key={f.id} className="group">
+                    {editing === f.id ? (
+                      <div className="flex flex-col gap-2">
+                        <Textarea
+                          aria-label="Correct this sentence"
+                          autoFocus
+                          value={draft}
+                          onChange={(e) => setDraft(e.target.value)}
+                          rows={2}
+                          maxLength={limits.maxStatement}
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            disabled={busy !== null || !draft.trim()}
+                            onClick={() => {
+                              run("correct", knowledgeApi.correct(f.id, draft.trim()), (out) =>
+                                (out as { inPlace?: boolean; note?: string }).note ?? null,
+                              );
+                              setEditing(null);
+                            }}
+                          >
+                            Save as the owner's
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                            Cancel
+                          </Button>
+                          <span className="type-meta text-muted-foreground">
+                            The old sentence is kept and marked corrected, pointing at this one.
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="type-body">{f.statement}</p>
+                          <div className="type-meta text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <TierChip tier={f.tier} />
+                            <span>{KIND_LABEL[f.kind]}</span>
+                            <span>seen {ago(f.ageDays)}</span>
+                            {f.source.url ? (
+                              <a
+                                href={f.source.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="hover:text-foreground decoration-foreground/25 inline-flex min-w-0 items-center gap-1 underline underline-offset-[3px]"
+                              >
+                                <span className="truncate">{f.source.ref}</span>
+                                <ExternalLink className="size-3 shrink-0" strokeWidth={1.7} aria-hidden />
+                              </a>
+                            ) : (
+                              <span>{plain(f.source.ref)}</span>
+                            )}
+                            {f.source.commit && <span>at {f.source.commit.slice(0, 7)}</span>}
+                            {f.stale && <span className="text-warn-ink">past its refresh date</span>}
+                          </div>
+                        </div>
+                        {retiring === f.id ? (
+                          <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                            <Button
+                              size="xs"
+                              variant="destructive"
+                              disabled={busy !== null}
+                              onClick={() => {
+                                run("retire", knowledgeApi.retire(f.id, "retired by the owner"));
+                                setRetiring(null);
+                              }}
+                            >
+                              Retire for good
+                            </Button>
+                            <Button size="xs" variant="ghost" onClick={() => setRetiring(null)}>
+                              Keep it
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="-my-0.5 flex shrink-0 items-center gap-0.5">
+                            {f.tier === "proposed" && (
+                              <Button size="xs" variant="outline" disabled={busy !== null} onClick={() => run("confirm", knowledgeApi.confirm(f.id))}>
+                                <Check className="size-3.5" strokeWidth={1.8} />
+                                Confirm
+                              </Button>
+                            )}
+                            <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                              <Button
+                                size="icon-xs"
+                                variant="ghost"
+                                title="Correct"
+                                aria-label={`Correct: ${f.statement}`}
+                                disabled={busy !== null}
+                                onClick={() => {
+                                  setEditing(f.id);
+                                  setDraft(f.statement);
+                                }}
+                              >
+                                <Pencil className="size-3.5" strokeWidth={1.7} />
+                              </Button>
+                              <Button
+                                size="icon-xs"
+                                variant="ghost"
+                                title="Retire"
+                                aria-label={`Retire: ${f.statement}`}
+                                disabled={busy !== null}
+                                onClick={() => setRetiring(f.id)}
+                              >
+                                <X className="size-3.5" strokeWidth={1.7} />
+                              </Button>
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* ------------------------------------------------ the repository */}
+          <Panel as="div">
+            <PanelHeader
+              title="Repository"
+              info={
+                <p>
+                  “owner/name” reads it through GitHub; a path starting with “/” reads a checkout on this machine. Nothing
+                  from either is ever executed.
+                </p>
+              }
+              actions={repoDraft === null && (
+                <Button size="xs" variant="ghost" onClick={() => setRepoDraft(repo?.repo ?? "")}>
+                  <Pencil className="size-3.5" strokeWidth={1.7} />
+                  {repo?.repo ? "Change" : "Set one"}
+                </Button>
+              )}
+            />
+            {repoDraft === null ? (
+              <>
+                {repo?.repo ? (
+                  <p className="type-small mt-1 break-all">
+                    {repo.repo}
+                    {repo.kind === "local" && <span className="text-muted-foreground"> (a checkout on this machine)</span>}
+                  </p>
+                ) : (
+                  <Quiet className="mt-1">
+                    No repository is mapped to this venture, so there are no facts read out of its source.
+                  </Quiet>
+                )}
+                {repo?.repo && (
+                  <p className="type-meta text-muted-foreground mt-0.5">
+                    {repo.head
+                      ? `Read at ${repo.head.slice(0, 7)}${repo.extractedAt ? `, ${day(repo.extractedAt)}` : ""}`
+                      : "Never read"}
+                    {repo.via ? ` · ${plain(repo.via)}` : ""}
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  <Button size="sm" variant="outline" disabled={busy !== null || !repo?.repo} onClick={() => refresh(false)}>
+                    {busy === "refresh" ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="size-3.5" strokeWidth={1.7} />
+                    )}
+                    Refresh from repo
+                  </Button>
+                  {/* Only after a skip, which is the only moment it means
+                      anything. A permanent "force" button beside a cheap one is
+                      two buttons that look the same and cost differently. */}
+                  {unchanged && (
+                    <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => refresh(true)}>
+                      Read it anyway
+                    </Button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="mt-2">
+                <Input
+                  aria-label="Repository"
+                  autoFocus
+                  value={repoDraft}
+                  onChange={(e) => setRepoDraft(e.target.value)}
+                  placeholder="owner/name, or an absolute path"
+                />
+                <div className="mt-2 flex gap-1.5">
+                  <Button
+                    size="sm"
+                    disabled={busy !== null || !repoDraft.trim()}
+                    onClick={() => {
+                      run("repo", knowledgeApi.setRepo(slug, repoDraft.trim()));
+                      setRepoDraft(null);
+                    }}
+                  >
+                    Save
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRepoDraft(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+            {repo?.error && <Problem className="mt-3">{repo.error}</Problem>}
+          </Panel>
+
+          {/* ------------------------------------------------ the owner's own */}
+          <Panel as="div">
+            <PanelHeader
+              title="Write one yourself"
+              info={
                 <>
-                  Repository <span className="font-medium">{repo.repo}</span>
-                  <span className="text-muted-foreground">
-                    {repo.kind === "local" ? " (a checkout on this machine)" : ""}
-                  </span>
+                  <p>Your own line beats everything the machine read.</p>
+                  <p className="text-muted-foreground">
+                    Nothing here is ever deleted. Retiring and correcting keep the old sentence with the date it stopped
+                    being current.
+                  </p>
                 </>
-              ) : (
-                <span className="text-muted-foreground">
-                  No repository is mapped to this venture, so there are no facts read
-                  out of its source.
-                </span>
-              )}
-            </span>
-            <Button size="sm" variant="ghost" onClick={() => setRepoDraft(repo?.repo ?? "")}>
-              <Pencil className="size-3.5" strokeWidth={1.6} />
-              {repo?.repo ? "Change" : "Set one"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy !== null || !repo?.repo}
-              onClick={() => refresh(false)}
-            >
-              {busy === "refresh" ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3.5" strokeWidth={1.6} />
-              )}
-              Refresh from repo
-            </Button>
-            {/* Only after a skip, which is the only moment it means anything.
-                A permanent "force" button beside a cheap one is two buttons
-                that look the same and cost differently. */}
-            {unchanged && (
+              }
+            />
+            <Textarea
+              aria-label="One sentence about the product"
+              value={newText}
+              onChange={(e) => setNewText(e.target.value)}
+              rows={3}
+              maxLength={limits.maxStatement}
+              placeholder="One sentence: what it does, what it costs, what it cannot do."
+              className="mt-2 min-h-20"
+            />
+            <div className="mt-2 flex items-center gap-1.5">
+              <SelectField aria-label="Kind of fact" value={newKind} onValueChange={(v) => setNewKind(v as FactKind)}>
+                {kinds.map((k) => <SelectOption key={k} value={k}>{KIND_LABEL[k]}</SelectOption>)}
+              </SelectField>
               <Button
                 size="sm"
-                variant="ghost"
-                disabled={busy !== null}
-                onClick={() => refresh(true)}
+                className="ml-auto"
+                disabled={busy !== null || !newText.trim()}
+                onClick={() => {
+                  run("add", knowledgeApi.add(slug, newKind, newText.trim()));
+                  setNewText("");
+                }}
               >
-                Read it anyway
+                Record it
               </Button>
-            )}
-            <span className="text-muted-foreground text-[12.5px]">
-              {repo?.head
-                ? `read at ${repo.head.slice(0, 7)}${
-                    repo.extractedAt ? `, ${day(repo.extractedAt)}` : ""
-                  }`
-                : repo?.repo
-                  ? "never read"
-                  : ""}
-              {repo?.via ? ` · ${repo.via}` : ""}
-            </span>
-          </>
-        ) : (
-          <>
-            <Input
-              value={repoDraft}
-              onChange={(e) => setRepoDraft(e.target.value)}
-              placeholder="owner/name, or an absolute path on this machine"
-              className="h-8 max-w-md text-[14px]"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy !== null || !repoDraft.trim()}
-              onClick={() => {
-                run("repo", knowledgeApi.setRepo(slug, repoDraft.trim()));
-                setRepoDraft(null);
-              }}
-            >
-              Save
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRepoDraft(null)}>
-              Cancel
-            </Button>
-            <span className="text-muted-foreground text-[12.5px]">
-              “owner/name” reads it through GitHub; a path starting with “/” reads a
-              checkout on this machine. Nothing from either is ever executed.
-            </span>
-          </>
-        )}
-      </div>
-
-      {repo?.error && (
-        <p className="text-destructive text-[13.5px]">{repo.error}</p>
-      )}
-      {failure && <p className="text-destructive text-[13.5px]">{failure}</p>}
-      {said && <p className="text-muted-foreground text-[13.5px]">{said}</p>}
-
-      {/* ---------------------------------------------------- contradictions */}
-      {unresolved.length > 0 && (
-        <div className="border-warn/40 bg-warn/10 rounded-[14px] border p-3">
-          <p className="flex items-center gap-1.5 text-[14px] font-medium">
-            <AlertTriangle className="size-3.5" strokeWidth={1.6} />
-            {unresolved.length} pair{unresolved.length === 1 ? "" : "s"} of facts disagree
-          </p>
-          <ul className="mt-2 flex flex-col gap-2">
-            {unresolved.map((c, i) => (
-              <li key={i} className="text-[13.5px]">
-                <span className="text-muted-foreground">{c.reason}</span>
-                <div className="mt-1 flex flex-col gap-0.5">
-                  <span>
-                    <TierChip tier={c.a.tier} /> {c.a.statement}
-                  </span>
-                  <span>
-                    <TierChip tier={c.b.tier} /> {c.b.statement}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------ filters */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Chip on={tier === ""} onClick={() => setTier("")}>
-          All tiers
-        </Chip>
-        {tiers.map((t) => (
-          <Chip key={t} on={tier === t} onClick={() => setTier(t)} title={tierSays[t]}>
-            {t}
-          </Chip>
-        ))}
-        <span className="mx-1.5" />
-        <Chip on={kind === ""} onClick={() => setKind("")}>
-          All kinds
-        </Chip>
-        {kinds.map((k) => (
-          <Chip key={k} on={kind === k} onClick={() => setKind(k)}>
-            {KIND_LABEL[k]}
-          </Chip>
-        ))}
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {facts.length} shown of {total} on file
-        </span>
-      </div>
-
-      {/* -------------------------------------------------------- the facts */}
-      {facts.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
-          Nothing on file under this filter. That is an absence of evidence, not
-          evidence that the product is simple.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {facts.map((f) => (
-            <li key={f.id} className="border-line-soft bg-card rounded-[14px] p-4">
-              {editing === f.id ? (
-                <div className="flex flex-col gap-2">
-                  <Textarea
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    rows={2}
-                    maxLength={limits.maxStatement}
-                    className="text-[14px]"
-                  />
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy !== null || !draft.trim()}
-                      onClick={() => {
-                        run("correct", knowledgeApi.correct(f.id, draft.trim()), (out) =>
-                          (out as { inPlace?: boolean; note?: string }).note ?? null,
-                        );
-                        setEditing(null);
-                      }}
-                    >
-                      Save as the owner's
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
-                      Cancel
-                    </Button>
-                    <span className="text-muted-foreground text-[12.5px]">
-                      The old sentence is kept and marked corrected, pointing at this one.
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-start gap-2">
-                    <TierChip tier={f.tier} />
-                    <span className="text-[14.5px]">{f.statement}</span>
-                  </div>
-                  <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]">
-                    <span>{KIND_LABEL[f.kind]}</span>
-                    <span>·</span>
-                    <span>observed {ago(f.ageDays)}</span>
-                    <span>·</span>
-                    {f.source.url ? (
-                      <a
-                        href={f.source.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="hover:text-foreground inline-flex items-center gap-1 underline underline-offset-2"
-                      >
-                        {f.source.ref}
-                        <ExternalLink className="size-3" strokeWidth={1.6} />
-                      </a>
-                    ) : (
-                      <span>{f.source.ref}</span>
-                    )}
-                    {f.source.commit && <span>· at {f.source.commit.slice(0, 7)}</span>}
-                    {f.stale && <span className="text-warn">· past its refresh date</span>}
-                    <span className="ml-auto flex items-center gap-1">
-                      {f.tier === "proposed" && (
-                        <button
-                          disabled={busy !== null}
-                          onClick={() => run("confirm", knowledgeApi.confirm(f.id))}
-                          className="hover:text-foreground inline-flex items-center gap-1"
-                        >
-                          <Check className="size-3.5" strokeWidth={1.6} />
-                          Confirm
-                        </button>
-                      )}
-                      <button
-                        disabled={busy !== null}
-                        onClick={() => {
-                          setEditing(f.id);
-                          setDraft(f.statement);
-                        }}
-                        className="hover:text-foreground inline-flex items-center gap-1"
-                      >
-                        <Pencil className="size-3.5" strokeWidth={1.6} />
-                        Correct
-                      </button>
-                      {retiring === f.id ? (
-                        <>
-                          <button
-                            disabled={busy !== null}
-                            onClick={() => {
-                              run("retire", knowledgeApi.retire(f.id, "retired by the owner"));
-                              setRetiring(null);
-                            }}
-                            className="text-destructive inline-flex items-center gap-1"
-                          >
-                            <X className="size-3.5" strokeWidth={1.6} />
-                            Retire for good
-                          </button>
-                          <button
-                            onClick={() => setRetiring(null)}
-                            className="hover:text-foreground inline-flex items-center gap-1"
-                          >
-                            Keep it
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          disabled={busy !== null}
-                          onClick={() => setRetiring(f.id)}
-                          className="hover:text-destructive inline-flex items-center gap-1"
-                        >
-                          <X className="size-3.5" strokeWidth={1.6} />
-                          Retire
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* ------------------------------------------------------ the owner's own */}
-      <div className="border-line-soft bg-card rounded-[14px] p-5">
-        <p className="mb-2 text-[14px] font-medium">Write one yourself</p>
-        <div className="flex flex-wrap items-center gap-1.5 pb-2">
-          {kinds.map((k) => (
-            <Chip key={k} on={newKind === k} onClick={() => setNewKind(k)}>
-              {KIND_LABEL[k]}
-            </Chip>
-          ))}
-        </div>
-        <Textarea
-          value={newText}
-          onChange={(e) => setNewText(e.target.value)}
-          rows={2}
-          maxLength={limits.maxStatement}
-          placeholder="One sentence about the product — what it does, what it costs, what it cannot do. The owner's tier beats everything the machine read."
-          className="text-[14px]"
-        />
-        <div className="mt-2 flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy !== null || !newText.trim()}
-            onClick={() => {
-              run("add", knowledgeApi.add(slug, newKind, newText.trim()));
-              setNewText("");
-            }}
-          >
-            Record it
-          </Button>
-          <span className="text-muted-foreground text-[12.5px]">
-            Nothing here is ever deleted; retiring and correcting keep the old
-            sentence with the date it stopped being current.
-          </span>
+            </div>
+          </Panel>
         </div>
       </div>
-
-    </div>
-    </div>
+    </PageBody>
   );
 }
 
 function TierChip({ tier }: { tier: FactTier }) {
-  return (
-    <Badge variant={TIER_STYLE[tier]} className="text-[11.5px] tracking-wide uppercase">
-      {tier === "proposed" ? "unconfirmed" : tier}
-    </Badge>
-  );
-}
-
-function Chip({
-  on,
-  onClick,
-  title,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  title?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={`rounded-full px-2 py-0.5 text-[12.5px] ${
-        on ? "bg-foreground text-background" : "border-line-soft text-muted-foreground hover:text-foreground border"
-      }`}
-    >
-      {children}
-    </button>
-  );
+  return <Badge variant={TIER_STYLE[tier]}>{TIER_LABEL[tier]}</Badge>;
 }

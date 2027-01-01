@@ -48,12 +48,12 @@ export function Meters({
 
   return (
     <div
-      className={`grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 ${className ?? ""}`}
+      className={`grid gap-x-7 gap-y-5 sm:grid-cols-2 ${className ?? ""}`}
     >
       {hosts.map((host) => {
         const tile = (
-          <div className="rounded-xl border border-border bg-muted/60 p-3 transition hover:border-foreground/15 hover:shadow-raise">
-            <div className="mb-2 flex items-center gap-1.5">
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5">
               {host.dot && (
                 <span
                   aria-hidden="true"
@@ -62,13 +62,13 @@ export function Meters({
                 />
               )}
               <span
-                className="truncate text-xs font-semibold"
+                className="type-small truncate font-medium"
                 title={host.title ?? host.name}
               >
                 {host.name}
               </span>
               {host.meta && (
-                <span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+                <span className="type-meta ml-auto shrink-0 text-muted-foreground tabular-nums">
                   {host.meta}
                 </span>
               )}
@@ -78,9 +78,9 @@ export function Meters({
               return (
                 <div
                   key={mm.label}
-                  className="mt-1.5 grid grid-cols-[30px_1fr_34px] items-center gap-2"
+                  className="grid h-6 grid-cols-[34px_1fr_36px] items-center gap-2"
                 >
-                  <span className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+                  <span className="type-meta text-muted-foreground">
                     {mm.label}
                   </span>
                   <div
@@ -110,8 +110,8 @@ export function Meters({
                       />
                     ))}
                   </div>
-                  <span className="text-right font-mono text-[10.5px] font-semibold text-muted-foreground tabular-nums">
-                    {mm.value === null ? "—" : `${Math.round(mm.value)}%`}
+                  <span className={`type-meta text-right tabular-nums ${c !== null && mm.value !== null && severity(mm.value) !== "ok" ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+                    {mm.value === null ? "-" : `${Math.round(mm.value)}%`}
                   </span>
                 </div>
               )

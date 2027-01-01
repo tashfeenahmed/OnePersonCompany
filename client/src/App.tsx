@@ -5,7 +5,8 @@ const ActionInbox = lazy(() => import("@/pages/ActionInbox").then(m => ({ defaul
 import { lazy, Suspense } from "react";
 import { OnboardingGate } from "@/components/OnboardingGate";
 import { NavigationShell } from "@/components/NavigationShell";
-import { Link, useLocation } from "react-router-dom";
+import { NotFound } from "@/components/NotFound";
+import { useLocation } from "react-router-dom";
 import { appPage } from "../../shared/navigation";
 import {
   BrowserRouter,
@@ -378,7 +379,7 @@ function WorkspaceApplication() {
                     <Route path="/finance/:tab" element={<Finance />} />
                     <Route path="/workflows" element={<Workflows />} />
                     <Route path="/workflows/:tab" element={<Workflows />} />
-                    <Route path="*" element={<div className="p-8"><h1 className="text-2xl mb-3">Page not found</h1><p>This address does not match a page.</p><Link className="underline" to="/">Go to your workspace</Link></div>} />
+                    <Route path="*" element={<NotFound to="/" action="Go to your workspace">This address does not match a page.</NotFound>} />
                   </Routes>
                 </Suspense>
               </NavigationShell></DetailDrawerProvider></UndoActionsProvider>

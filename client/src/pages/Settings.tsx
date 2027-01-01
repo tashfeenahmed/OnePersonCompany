@@ -1,15 +1,14 @@
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Check, Download, Monitor, Moon, Sun, Upload } from "lucide-react";
-import { Tiles } from "@/components/integrations/Panel";
+import { Download, FolderClosed, Monitor, Moon, Sun, Upload } from "lucide-react";
 import { BudgetSettings } from "@/components/settings/BudgetSettings";
+import { Choice } from "@/components/settings/Choice";
 import { SetupChecklist } from "@/components/settings/SetupChecklist";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { PageHeader } from "@/components/PageHeader";
+import { SubTabs } from "@/components/TabStrip";
 import { cn } from "@/lib/utils";
 import { isStoreState, useStore, type StoreState } from "@/lib/store";
 import { useTheme, type Theme } from "@/lib/theme";
@@ -25,20 +24,204 @@ import { MigrationSettings } from "@/areas/migrate/MigrationSettings";
 import { DeploymentSettings } from "@/areas/deploy/DeploymentSettings";
 
 const THEMES: { id: Theme; label: string; note: string; icon: typeof Sun }[] = [
-  { id: "light", label: "Light", note: "Always the paper palette", icon: Sun },
-  { id: "dark", label: "Dark", note: "Always the dark palette", icon: Moon },
-  {
-    id: "system",
-    label: "System",
-    note: "Follows the OS setting",
-    icon: Monitor,
-  },
+  { id: "light", label: "Light", note: "Always light", icon: Sun },
+  { id: "dark", label: "Dark", note: "Always dark", icon: Moon },
+  { id: "system", label: "System", note: "Follows your computer", icon: Monitor },
 ];
 
+/**
+ * NINE TABS, AND WHY SOME OF THEM ARE NOT ONE.
+ *
+ * Models is not under General: which provider completes is the one setting
+ * here that changes what the server DOES. Server is what the machine does with
+ * its own disk: backups, the screenshot browser, the image model. Security is
+ * the lock on the API itself, and it is the page somebody looks for by name.
+ * Deployment is whether the machine runs this app when nobody is watching.
+ * Migration is data arriving from ANOTHER application. Data is this browser's
+ * own preferences, as a file.
+ */
+const TABS = [
+  { key: "general", label: "General" },
+  { key: "models", label: "Models" },
+  { key: "budgets", label: "Usage limits" },
+  { key: "appearance", label: "Appearance" },
+  { key: "server", label: "Server" },
+  { key: "security", label: "Security" },
+  { key: "deployment", label: "Deployment" },
+  { key: "migration", label: "Migration" },
+  { key: "data", label: "Data" },
+].map((t) => ({ ...t, to: `/settings?tab=${t.key}` }));
+
+/** Two columns of blocks on a wide screen, one on a phone. */
+const COLUMNS = "grid items-start gap-4 xl:grid-cols-2";
+
 export function Settings() {
-  const { state, setWorkspace, importState, reset } = useStore();
-  const [query, setQuery] = useSearchParams();
+  const [query] = useSearchParams();
+  const asked = query.get("tab");
+  const tab = TABS.some((t) => t.key === asked) ? asked! : "general";
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        title="Settings"
+        info={
+          <>
+            <p>Your workspace, appearance, models, backups and security.</p>
+            <p>
+              Credentials and integrations are not here. Each one lives on{" "}
+              <Link to="/integrations" className="text-foreground underline underline-offset-2">
+                Integrations
+              </Link>
+              , beside the service it belongs to.
+            </p>
+          </>
+        }
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/integrations">Integrations</Link>
+          </Button>
+        }
+      >
+        <SubTabs tabs={TABS} activeKey={tab} className="mt-1.5 mb-0 -ml-2.5" />
+      </PageHeader>
+
+      <div key={tab} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+        <div className="w-full max-w-[1440px]">
+          {tab === "general" && <GeneralSettings />}
+          {tab === "models" && <ModelsSettings />}
+          {tab === "budgets" && <BudgetSettings />}
+          {tab === "appearance" && <AppearanceSettings />}
+          {tab === "server" && (
+            /* Backups first: it is the only one of the three whose absence
+               can cost anything that cannot be made again. */
+            <div className={COLUMNS}>
+              <BackupsSettings />
+              <div className="grid min-w-0 gap-4">
+                <CaptureSettings />
+                <StudioSettings />
+              </div>
+            </div>
+          )}
+          {tab === "security" && <SecuritySettings />}
+          {tab === "deployment" && <DeploymentSettings />}
+          {tab === "migration" && <MigrationSettings />}
+          {tab === "data" && <DataSettings />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------------- general */
+
+function GeneralSettings() {
+  const { state, setWorkspace } = useStore();
+  const ventures = [{ id: null, name: "No venture", color: null }, ...state.ventures];
+  return (
+    <div className={COLUMNS}>
+      <SetupChecklist />
+
+      <div className="grid min-w-0 gap-4">
+        <Section title="Workspace" hint="Your name, and the name shown for your workspace.">
+          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="owner">Your name</Label>
+              <Input
+                id="owner"
+                value={state.workspace.owner}
+                onChange={(e) => setWorkspace({ owner: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="ws-name">Workspace</Label>
+              <Input
+                id="ws-name"
+                value={state.workspace.name}
+                onChange={(e) => setWorkspace({ name: e.target.value })}
+              />
+            </div>
+          </div>
+        </Section>
+
+        <CurrencySettings />
+
+        <Section title="New chats" hint="The venture a new chat starts with.">
+          <div role="group" aria-label="Default venture" className="flex flex-wrap gap-1.5">
+            {ventures.map((v) => {
+              const chosen = state.workspace.defaultVentureId === v.id;
+              return (
+                <button
+                  key={v.id ?? "none"}
+                  type="button"
+                  aria-pressed={chosen}
+                  onClick={() => setWorkspace({ defaultVentureId: v.id })}
+                  className={cn(
+                    "type-small focus-visible:ring-ring flex h-8 items-center gap-2 rounded-lg px-2.5 transition-colors outline-none focus-visible:ring-2",
+                    chosen ? "bg-foreground text-background font-medium" : "bg-control hover:bg-control-hover",
+                  )}
+                >
+                  {v.color ? (
+                    <span className="size-2 shrink-0 rounded-[3px]" style={{ background: v.color }} aria-hidden />
+                  ) : (
+                    <FolderClosed className="size-3.5" strokeWidth={1.6} aria-hidden />
+                  )}
+                  {v.name}
+                </button>
+              );
+            })}
+          </div>
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- appearance */
+
+function AppearanceSettings() {
   const { theme, setTheme } = useTheme();
+  return (
+    <div className="grid gap-4">
+      <Section
+        title="Theme"
+        info="System follows your computer and keeps following it, so a machine that switches at sunset switches this too."
+      >
+        <div className="-mx-3 grid gap-1 sm:grid-cols-3">
+          {THEMES.map(({ id, label, note, icon: Icon }) => (
+            <Choice
+              key={id}
+              selected={theme === id}
+              onClick={() => setTheme(id)}
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <Icon className="size-4" strokeWidth={1.6} aria-hidden />
+                  {label}
+                </span>
+              }
+              note={note}
+            />
+          ))}
+        </div>
+      </Section>
+
+      <PaletteSettings />
+
+      <Section title="Type and density" hint="The interface uses one type scale and one spacing everywhere.">
+        <ul className="type-small text-muted-foreground flex flex-wrap gap-x-5 gap-y-1">
+          <li>Body 14px</li>
+          <li>Small text 13px</li>
+          <li>Page title 22px</li>
+          <li>Corner radius 10px</li>
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- data */
+
+function DataSettings() {
+  const { state, importState, reset } = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -77,312 +260,121 @@ export function Settings() {
     }
   }
 
+  function resetAll() {
+    if (!window.confirm("Reset workspace preferences and dashboard layouts? A recovery copy will be saved first.")) return;
+    try {
+      reset();
+      setNote("Workspace reset to defaults.");
+    } catch {
+      setNote("The recovery copy could not be saved. Free browser storage space before resetting; your preferences have been kept.");
+    }
+  }
+
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("opc-workspace-recovery") || "null");
+      if (!isStoreState(saved)) { setNote("No valid recovery copy is available."); return; }
+      if (!window.confirm("Restore the previous preferences? The current version will become the recovery copy.")) return;
+      importState(saved); setNote("Previous preferences restored.");
+    } catch { setNote("The recovery copy could not be read."); }
+  }
+
+  const stored: [number, string][] = [
+    [state.ventures.length, "Ventures"],
+    [state.sessions.length, "Sessions"],
+    [state.dashboards.length, "Dashboards"],
+    [state.dashboards.reduce((n, d) => n + d.widgets.length, 0), "Placed widgets"],
+  ];
+
   return (
-    <>
-      <TopBar label="Settings" />
-      <PageShell
-        title="Settings"
-        sub="Your workspace, appearance, models, backups and security."
-      >
-        <Tabs value={query.get("tab") || "general"} onValueChange={tab => setQuery({ tab })}>
-          <TabsList className="flex-wrap h-auto">
-            <TabsTrigger value="general">General</TabsTrigger>
-            {/* MODELS, AND NOT UNDER "GENERAL". Which provider completes is
-                not a preference about this browser — it is the one setting on
-                this page that changes what the server DOES, and it has a table
-                of four providers, their endpoints and their policies behind
-                it. See ModelsSettings.tsx for why the one-click switch lives
-                in the sidebar account menu and this is the page you read. */}
-            <TabsTrigger value="models">Models</TabsTrigger>
-            <TabsTrigger value="budgets">Usage limits</TabsTrigger>
-            <TabsTrigger value="appearance">Appearance</TabsTrigger>
-            {/* THE BOX'S OWN SETTINGS, and not under Data — "Data" on this
-                page has always meant the workspace in this browser's
-                localStorage, and putting the server's nightly archive beside
-                an export button would blur the one distinction that page
-                makes. Backups, the screenshot browser and the image model are
-                three settings that change what the MACHINE does with its own
-                disk, which is a fourth kind of thing and gets a fourth tab.
-                Models is server-side too and stays where it is: it is a table
-                of four providers, not a form. */}
-            <TabsTrigger value="server">Server</TabsTrigger>
-            {/* SECURITY, AND IT IS NOT UNDER "SERVER". That tab is three
-                settings about what the machine does with its own disk; this
-                one is the lock on the API itself, it is OFF until a password
-                is set, and it is the page somebody looks for by name the day
-                they put this box behind a tunnel. See
-                areas/security/SecuritySettings.tsx. */}
-            <TabsTrigger value="security">Security</TabsTrigger>
-            {/* DEPLOYMENT, AND IT IS NOT UNDER "SERVER" EITHER. That tab is
-                three settings about what this machine does with its own disk.
-                This one is about whether the machine runs this app at all when
-                nobody is watching — the service, its health checks, the
-                per-source collection schedule, how boxed-in the agent is, and
-                who is holding a shared GPU. See areas/deploy/DeploymentSettings.tsx. */}
-            <TabsTrigger value="deployment">Deployment</TabsTrigger>
-            {/* MIGRATION, AND IT IS NOT UNDER "DATA". That tab is this
-                browser's own preferences, exported and imported as a file.
-                This one is about data arriving from ANOTHER application —
-                imported batches, what they created, and whether the product
-                adapters are publishing what this box asks for. See
-                areas/migrate/MigrationSettings.tsx. */}
-            <TabsTrigger value="migration">Migration</TabsTrigger>
-            <TabsTrigger value="data">Data</TabsTrigger>
-          </TabsList>
-
-          {/* ---------------------------------------------------- general */}
-          <TabsContent value="general" className="mt-2 divide-y">
-            <SetupChecklist />
-            <Section
-              title="Workspace"
-              hint="The name shown in your workspace."
-            >
-              <div className="grid max-w-[420px] gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="owner">Your name</Label>
-                  <Input
-                    id="owner"
-                    value={state.workspace.owner}
-                    onChange={(e) => setWorkspace({ owner: e.target.value })}
-                  />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="ws-name">Workspace</Label>
-                  <Input
-                    id="ws-name"
-                    value={state.workspace.name}
-                    onChange={(e) => setWorkspace({ name: e.target.value })}
-                  />
-                </div>
+    <div className="grid gap-4">
+      {note && (
+        <p role="status" className="type-small bg-control rounded-xl px-4 py-2.5">{note}</p>
+      )}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Section
+          title="What is stored"
+          hint="Your preferences, kept on your own server and included in its backups."
+          info="This browser keeps a cached copy. Ventures and connected accounts are managed separately."
+        >
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4">
+            {stored.map(([value, label]) => (
+              <div key={label}>
+                <dt className="type-meta text-muted-foreground">{label}</dt>
+                <dd className="type-figure-sm mt-0.5">{value}</dd>
               </div>
-            </Section>
+            ))}
+          </dl>
+        </Section>
 
-            <CurrencySettings />
+        <Section
+          title="Export and import"
+          hint="Save your preferences as a file, or load them from one."
+          info="An import replaces dashboard layouts and session labels. The file is checked first, and you are asked to confirm."
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => exportJson()}>
+              <Download className="size-[15px]" strokeWidth={1.8} />
+              Export JSON
+            </Button>
+            <Button variant="outline" onClick={() => fileRef.current?.click()}>
+              <Upload className="size-[15px]" strokeWidth={1.8} />
+              Import JSON
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              aria-label="Workspace export to import"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void importJson(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        </Section>
 
-            <Section
-              title="New chats"
-              hint="Choose the default venture for new conversations."
-            >
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() => setWorkspace({ defaultVentureId: null })}
-                  className={cn(
-                    "flex items-center gap-2 rounded-[12px] border px-3 py-1.5 text-[13.5px] transition-colors",
-                    state.workspace.defaultVentureId === null
-                      ? "border-foreground"
-                      : "hover:border-line-strong",
-                  )}
-                >
-                  <span className="border-border size-[7px] rounded-[3px] border" />
-                  No venture
-                </button>
-                {state.ventures.map((v) => (
-                  <button
-                    key={v.id}
-                    onClick={() => setWorkspace({ defaultVentureId: v.id })}
-                    className={cn(
-                      "flex items-center gap-2 rounded-[12px] border px-3 py-1.5 text-[13.5px] transition-colors",
-                      state.workspace.defaultVentureId === v.id
-                        ? "border-foreground"
-                        : "hover:border-line-strong",
-                    )}
-                  >
-                    <span
-                      className="size-[7px] rounded-[3px]"
-                      style={{ background: v.color }}
-                    />
-                    {v.name}
-                  </button>
-                ))}
-              </div>
-            </Section>
-          </TabsContent>
-
-          {/* ----------------------------------------------------- models */}
-          <TabsContent value="budgets"><BudgetSettings /></TabsContent>
-          <TabsContent value="models" className="mt-2 divide-y">
-            <ModelsSettings />
-          </TabsContent>
-
-          {/* ------------------------------------------------- appearance */}
-          <TabsContent value="appearance" className="mt-2 divide-y">
-            <Section
-              title="Theme"
-              hint="System follows the OS and keeps following it, so a machine that switches at sunset switches this too."
-            >
-              <div className="grid max-w-[560px] gap-2 sm:grid-cols-3">
-                {THEMES.map(({ id, label, note: n, icon: Icon }) => (
-                  <button
-                    key={id}
-                    onClick={() => setTheme(id)}
-                    aria-pressed={theme === id}
-                    className={cn(
-                      "bg-card rounded-[14px] p-4.5 text-left transition-colors",
-                      theme === id
-                        ? "border-foreground"
-                        : "hover:border-line-strong",
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      <Icon className="size-4" strokeWidth={1.6} />
-                      <span className="text-[14px] font-medium">{label}</span>
-                      {theme === id && (
-                        <Check className="ml-auto size-4" strokeWidth={2} />
-                      )}
-                    </div>
-                    <p className="text-muted-foreground mt-1 text-[12.5px]">
-                      {n}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </Section>
-
-            <PaletteSettings />
-
-            <Section
-              title="Type and density"
-              hint="The interface uses a consistent type scale and spacing."
-            >
-              <div className="text-muted-foreground flex flex-wrap gap-4 font-mono text-[12.5px]">
-                <span>body 14px</span>
-                <span>rail 12.5px</span>
-                <span>page title 25px</span>
-                <span>radius 10px</span>
-              </div>
-            </Section>
-          </TabsContent>
-
-          {/* ----------------------------------------------------- server */}
-          <TabsContent value="server" className="mt-2 divide-y">
-            {/* Backups first: it is the only one of the three whose absence
-                can cost anything that cannot be made again. */}
-            <BackupsSettings />
-            <CaptureSettings />
-            <StudioSettings />
-          </TabsContent>
-
-          {/* ------------------------------------------------- deployment */}
-          <TabsContent value="deployment" className="mt-2 divide-y">
-            <DeploymentSettings />
-          </TabsContent>
-
-          {/* --------------------------------------------------- security */}
-          <TabsContent value="security" className="mt-2 divide-y">
-            <SecuritySettings />
-          </TabsContent>
-
-          {/* ------------------------------------------------------- data */}
-          {/* -------------------------------------------------- migration */}
-          <TabsContent value="migration" className="mt-2 divide-y">
-            <MigrationSettings />
-          </TabsContent>
-
-          <TabsContent value="data" className="mt-2 divide-y">
-            <Section
-              title="What is stored"
-              hint="Preferences sync to your local server and are included in backups. This browser keeps a cached copy. Ventures and connected accounts are managed separately."
-            >
-              <Tiles
-                items={[
-                  { v: state.ventures.length, k: "ventures" },
-                  { v: state.sessions.length, k: "sessions" },
-                  { v: state.dashboards.length, k: "dashboards" },
-                  {
-                    v: state.dashboards.reduce((n, d) => n + d.widgets.length, 0),
-                    k: "placed widgets",
-                  },
-                ]}
-              />
-            </Section>
-
-            <Section
-              title="Export and import"
-              hint="Export workspace preferences for portability. Imports replace dashboard layouts and session labels after validation and confirmation."
-            >
+        <Section
+          title="Saved recovery copy"
+          hint={recovery ? "Your previous preferences. Look at them or export them before you restore." : undefined}
+        >
+          {recovery ? (
+            <>
+              <p className="type-small text-muted-foreground">
+                {recovery.dashboards.map((d) => `${d.name} (${d.widgets.length} widgets)`).join(" · ")}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" onClick={() => exportJson()}>
+                <Button variant="outline" onClick={() => exportJson(recovery, "one-person-company-recovery")}>
                   <Download className="size-[15px]" strokeWidth={1.8} />
-                  Export JSON
+                  Export recovery JSON
                 </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <Upload className="size-[15px]" strokeWidth={1.8} />
-                  Import JSON
-                </Button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="application/json,.json"
-                  hidden
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void importJson(f);
-                    e.target.value = "";
-                  }}
-                />
-                {note && (
-                  <span role="status" className="text-muted-foreground text-[13px]">
-                    {note}
-                  </span>
-                )}
+                <Button variant="outline" onClick={restore}>Restore previous preferences</Button>
               </div>
-            </Section>
-
-            <Section title="Saved recovery copy" hint="Review or export the previous preferences before restoring them.">
-              {recovery ? <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">{recovery.dashboards.map(d => `${d.name} (${d.widgets.length} widgets)`).join(" · ")}</p>
-                <Button variant="outline" onClick={() => exportJson(recovery, "one-person-company-recovery")}><Download className="size-[15px]"/>Export recovery JSON</Button>
-              </div> : <p className="text-sm text-muted-foreground">No recovery copy has been saved in this browser.</p>}
-            </Section>
-
-            <Section
-              title="Reset"
-              hint="Restore the default workspace name and dashboard layouts. Your ventures, chats and accounts are preserved. A recovery copy is saved first."
-            >
+            </>
+          ) : (
+            <>
+              <p className="type-small text-muted-foreground">No recovery copy has been saved in this browser.</p>
               <div>
-                <Button
-                  variant="ghost"
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10 -ml-3"
-                  onClick={() => {
-                    if (!window.confirm("Reset workspace preferences and dashboard layouts? A recovery copy will be saved first.")) return;
-                    try {
-                      reset();
-                      setNote("Workspace reset to defaults.");
-                    } catch {
-                      setNote("The recovery copy could not be saved. Free browser storage space before resetting; your preferences have been kept.");
-                    }
-                  }}
-                >
-                  Reset to defaults
-                </Button>
-                <Button variant="outline" onClick={() => {
-                  try {
-                    const saved = JSON.parse(localStorage.getItem("opc-workspace-recovery") || "null");
-                    if (!isStoreState(saved)) { setNote("No valid recovery copy is available."); return; }
-                    if (!window.confirm("Restore the previous preferences? The current version will become the recovery copy.")) return;
-                    importState(saved); setNote("Previous preferences restored.");
-                  } catch { setNote("The recovery copy could not be read."); }
-                }}>Restore previous preferences</Button>
+                <Button variant="outline" onClick={restore}>Restore previous preferences</Button>
               </div>
-            </Section>
-          </TabsContent>
-        </Tabs>
+            </>
+          )}
+        </Section>
 
-        <Separator className="mt-8 mb-4" />
-        <p className="text-muted-foreground text-[13.5px]">
-          Credentials and integrations are not here — each one lives on{" "}
-          <Link
-            to="/integrations"
-            className="text-foreground underline underline-offset-2"
-          >
-            Integrations
-          </Link>
-          , beside the service it belongs to.
-        </p>
-      </PageShell>
-    </>
+        <Section
+          title="Reset"
+          hint="Go back to the default workspace name and dashboard layouts."
+          info="Your ventures, chats and accounts are kept. A recovery copy is saved first."
+        >
+          <div>
+            <Button variant="outline" className="text-bad-ink hover:text-bad-ink hover:bg-bad-bg" onClick={resetAll}>
+              Reset to defaults
+            </Button>
+          </div>
+        </Section>
+      </div>
+    </div>
   );
 }

@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowUp,
+  History,
   MessageSquare,
+  Network,
   Play,
-  RefreshCw,
+  Plus,
   ScrollText,
   Settings2,
   Square,
   X,
 } from "lucide-react";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { SectionHeading } from "@/components/Panel";
 import { StagePill, VentureMark } from "@/components/VentureChrome";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { RoleIcon } from "@/components/org/RoleIcon";
@@ -22,6 +27,7 @@ import { personAddress, shortName, standing } from "@/components/org/roleLook";
 import { attaches } from "@/components/org/dossiers";
 import { RunRail } from "@/components/org/RunRail";
 import { RunChat } from "@/components/org/RunChat";
+import { SidePanel } from "@/components/org/SidePanel";
 import {
   PersonDialog,
   PersonGrid,
@@ -29,9 +35,11 @@ import {
   WatchlistButton,
   WatchlistDrawer,
 } from "@/components/org/Watchlist";
+import { Field, PageBody, Problem, Quiet } from "@/components/ventures/PageBody";
 import { useApi } from "@/hooks/useApi";
 import { WORK_CHANGED } from "@/hooks/useRunQueue";
 import { useStore } from "@/lib/store";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { sweepLine } from "@/lib/watchDeltas";
 import { chatView, NEW_BRIEF } from "@/lib/runChat";
@@ -353,14 +361,8 @@ export function Subagent() {
      a page whose first screen is a form about the worker's NAME buries the box
      that gives the worker work. */
   const [settingsOpen, setSettingsOpen] = useState(false);
-  useEffect(() => {
-    if (!settingsOpen) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSettingsOpen(false);
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [settingsOpen]);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   /* ----------------------------------------------------- the watch drawer */
 
@@ -376,6 +378,7 @@ export function Subagent() {
    * see the shadow of and not reach.
    */
   const [watchOpen, setWatchOpen] = useState(false);
+  const closeWatch = useCallback(() => setWatchOpen(false), [setWatchOpen]);
   const toggleWatch = () => {
     setWatchOpen((was) => !was);
     setSettingsOpen(false);
@@ -536,23 +539,22 @@ export function Subagent() {
   if (nobody && !detail.loading)
     return (
       <>
-        <TopBar label="Sub-agents" />
-        <PageShell
-          title="Nobody at this address"
-          sub={
-            detail.error
+        <PageHeader title="Nobody at this address" />
+        <PageBody width="text" className="items-start gap-4">
+          {detail.error && <Problem>{detail.error}</Problem>}
+          <p className="type-body text-muted-foreground">
+            {detail.error
               ? slug
-                ? `The org could not be read, so whether “${slug}” has a ${role} is not known. ${detail.error}`
-                : `The org could not be read, so whether there is a ${role} worker is not known. ${detail.error}`
+                ? `The org could not be read, so whether “${slug}” has a ${role} is not known.`
+                : `The org could not be read, so whether there is a ${role} worker is not known.`
               : slug
                 ? `Nothing here is called “${slug}”, or it has no ${role}.`
-                : `Nobody works here under the name ${role}, for any venture or for none.`
-          }
-        >
-          <Link to="/subagents" className="text-[13.5px] underline">
-            The org chart
-          </Link>
-        </PageShell>
+                : `Nobody works here under the name ${role}, for any venture or for none.`}
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/subagents">The org chart</Link>
+          </Button>
+        </PageBody>
       </>
     );
 
@@ -727,6 +729,12 @@ export function Subagent() {
         ? `${sa.name} is on the last brief. The box opens again when the report is in.`
         : briefHint(sa.role, venture?.name ?? "this venture", chip?.name ?? null);
 
+  /* "Always know about the venture" is an instruction to a worker that has
+     one. */
+  const instructionsHint = portfolio
+    ? "Anything this worker should always know about who you watch, what counts as a signal, or the house style."
+    : "Anything this worker should always know about the venture, the audience or the house style.";
+
   const openForm = () => {
     setPersonProblem(null);
     setEditor({ editing: null });
@@ -739,167 +747,148 @@ export function Subagent() {
     inputRef.current?.focus();
   };
 
-  /* The venture label and the worker's name, drawn once per page — above the
-     open run and above the empty state alike. */
-  const headingBlock = sa ? (
-    <div className="mb-5">
-      {/*
-        THE VENTURE IS A LABEL ABOVE THE NAME, NOT A CLAUSE
-        AFTER IT. The heading used to read "Example Video
-        Competitor Analyst. Competitor Analyst for Example Video."
-        — the default name is "<Venture> <Title>", so the same
-        four words came round twice in one line. Now the venture
-        sits above as a mark and a name, the way its own pages
-        carry it, and the heading is the worker's SHORT name:
-        the title when the owner has not renamed it, their own
-        words when they have — with the title after, muted, only
-        when it adds something.
-      */}
-      {!portfolio && venture && (
-        <Link
-          to={`/ventures/${venture.slug}`}
-          className="bg-card hover:bg-card-hover mb-3 inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1.5 text-[12.5px] font-medium transition-colors"
-        >
-          <VentureMark
-            venture={{
-              name: venture.name,
-              color: venture.color,
-              brand: { favicon: venture.favicon },
-            }}
-            size={16}
-          />
-          {venture.name}
-        </Link>
-      )}
-      <h1 className="mb-1.5 text-[27px] font-normal tracking-[-0.025em]">
-        {portfolio ? (
-          <>
-            {sa.name}.{" "}
-            <span className="text-muted-foreground">
-              {sa.title}, for no venture in particular.
-            </span>
-          </>
-        ) : (
-          <>
-            {workerName}.
-            {workerName!.toLowerCase() !== sa.title.trim().toLowerCase() && (
-              <span className="text-muted-foreground"> {sa.title}.</span>
-            )}
-          </>
-        )}
-      </h1>
-    </div>
-  ) : null;
+  /* THE TITLE ONLY WHEN IT ADDS SOMETHING. The default name is "<Venture>
+     <Title>", so the same words would come round twice on one line. */
+  const title = sa && workerName!.toLowerCase() !== sa.title.trim().toLowerCase() ? sa.title : null;
+
+  /* THE LIST OF RUNS, TWICE: beside the page on a wide screen, and in a side
+     sheet under it. One set of props, so the two cannot differ. */
+  const rail: ComponentProps<typeof RunRail> | null = !fromChat && sa && (venture || portfolio) ? {
+    name: workerName ?? sa.name,
+    runs: railRuns,
+    note: onUnfiled ? "Unfiled only, naming nobody on the list" : null,
+    /* The brief's first line names the run better than a title that is only
+       the kind and the venture: the rail would otherwise read the venture's
+       name on every row. */
+    label: (run) => {
+      const brief = transcript.find((x) => x.run.id === run.id)?.brief.trim();
+      const first = brief?.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+      return first ? (first.length > 64 ? `${first.slice(0, 63).trimEnd()}…` : first) : null;
+    },
+    /* The RESOLVED run, not the raw parameter: with no `?run` at all the
+       newest is what is open, and the rail has to mark the row the reader is
+       looking at. */
+    activeId: view.run,
+    href: (run) => runHref(run.id),
+    onNew: newBrief,
+  } : null;
 
   return (
     <>
+      {rail && (
+        <Sheet open={runsOpen} onOpenChange={setRunsOpen}>
+          <SheetContent side="left" className="w-[min(340px,92vw)]! gap-0 p-0 pt-10" aria-describedby={undefined}>
+            <SheetTitle className="sr-only">Runs</SheetTitle>
+            <RunRail {...rail} sheet onPick={() => setRunsOpen(false)} />
+          </SheetContent>
+        </Sheet>
+      )}
       {/* ------------------------------------------------------- header */}
-      <header className="flex h-12 shrink-0 items-center gap-1 px-4.5">
-        <Link
-          to="/subagents"
-          className="text-muted-foreground hover:text-foreground px-2 py-1 text-[13.5px]"
-        >
-          Sub-agents
-        </Link>
-        {(venture || portfolio) && (
+      <PageHeader
+        mark={<RoleIcon role={role} className="size-9 max-sm:hidden" />}
+        title={workerName ?? "…"}
+        /*
+          WHO IS ANSWERING. The page borrows the chat's shape, and the one
+          thing that shape would otherwise imply is that the Chief of Staff is
+          on the other end. It is not, and the line under the composer says so
+          as well.
+        */
+        info={sa && (
           <>
-            <span className="text-muted-foreground text-[13.5px]">/</span>
-            {/* THE MIDDLE CRUMB IS WHO THIS WORKER ANSWERS TO, and for the
-                People analyst that is nobody — so it is a phrase rather than
-                a link. There is no page for "across every venture" to lead
-                to; the org chart's card of that name is where it is drawn,
-                and the crumb before this one already goes there. */}
-            {portfolio ? (
-              <span className="text-muted-foreground px-2 py-1 text-[13.5px]">
-                Across every venture
-              </span>
-            ) : (
-              <Link
-                to={`/ventures/${venture!.slug}`}
-                className="text-muted-foreground hover:text-foreground flex items-center gap-1.5 px-2 py-1 text-[13.5px]"
-              >
-                <VentureMark
-                  venture={{
-                    name: venture!.name,
-                    color: venture!.color,
-                    brand: { favicon: venture!.favicon },
-                  }}
-                  size={14}
-                />
-                {venture!.name}
-              </Link>
-            )}
-            <span className="text-muted-foreground text-[13.5px]">/</span>
-            <span className="flex items-center gap-1.5 px-2 py-1 text-[13.5px]">
-              <RoleIcon role={role} className="size-7" />
-              {workerName ?? "…"}
-            </span>
-            {/* WHICH VIEW IS OPEN, IN THE BAR, because the transcript below
-                is narrowed and a filter nobody can see is a page that looks
-                broken. A crumb rather than a chip: pressing it is how you get
-                back to everyone. */}
-            {onUnfiled && (
-              <>
-                <span className="text-muted-foreground text-[13.5px]">/</span>
-                <button
-                  onClick={() => goTo(null)}
-                  title="Back to everyone"
-                  className="text-muted-foreground hover:text-foreground px-2 py-1 text-[13.5px]"
-                >
-                  Unfiled
-                </button>
-              </>
-            )}
+            <p>
+              This is {sa.name}, not the chief of staff.
+              {portfolio && " It belongs to no venture."}{" "}
+              {watchlisted
+                ? "Everyone here is somebody you are watching, and every dossier is"
+                : portfolio
+                  ? "Every message you send here is a brief naming a person, and every reply is"
+                  : "Every message you send here is a brief, and every reply is"}{" "}
+              one whole {kind?.name ?? sa.kind} run.
+            </p>
+            {kind?.what && <p className="text-muted-foreground">{plain(kind.what)}</p>}
           </>
         )}
-        <div className="ml-auto flex items-center gap-0.5">
-          {mood && (
-            <span className="text-muted-foreground mr-1.5 flex items-center gap-2 text-[12.5px]">
-              <span className={cn("size-1.5 shrink-0 rounded-full", mood.tone)} />
-              {mood.word}
-            </span>
-          )}
-          {/* A stage is a venture's, and a worker with no venture has none.
-              Nothing stands in for it. */}
-          {!portfolio && venture && <StagePill stage={venture.stage} />}
-          {/* THE WAY INTO THE LIST, LEFT OF THE GEAR. On the analyst it is the
-              most-wanted thing in this corner, and it was previously reachable
-              only from the middle of the page — and only on the one view that
-              draws the cards. */}
-          {watchlisted && (
-            <WatchlistButton
-              open={watchOpen}
-              total={people.length}
-              onClick={toggleWatch}
-            />
-          )}
-          <button
-            onClick={toggleSettings}
-            title={settingsOpen ? "Hide settings" : "Who this is, and its standing instructions"}
-            aria-pressed={settingsOpen}
-            aria-expanded={settingsOpen}
-            className={cn(
-              "text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg p-2",
-              settingsOpen && "bg-accent text-foreground",
+        meta={
+          <>
+            {/* WHO THIS WORKER ANSWERS TO. For the People analyst that is
+                nobody, so it is a phrase rather than a link: there is no page
+                for "across every venture" to lead to. */}
+            {portfolio ? (
+              <span>Across every venture</span>
+            ) : venture && (
+              <Link to={`/ventures/${venture.slug}`} className="hover:text-foreground flex items-center gap-1.5 transition-colors">
+                <VentureMark
+                  venture={{ name: venture.name, color: venture.color, brand: { favicon: venture.favicon } }}
+                  size={16}
+                />
+                {venture.name}
+              </Link>
             )}
-          >
-            <Settings2 className="size-3.5" strokeWidth={1.6} />
-          </button>
-          <Link
-            to="/subagents"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg px-2 py-1 text-[13.5px]"
-          >
-            The org
-          </Link>
-        </div>
-      </header>
+            {/* A stage is a venture's, and a worker with no venture has none.
+                Nothing stands in for it. */}
+            {!portfolio && venture && <StagePill stage={venture.stage} />}
+            {title && <span>{title}</span>}
+            {mood && (
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", mood.tone)} />
+                {mood.word}
+              </span>
+            )}
+            {/* WHICH VIEW IS OPEN, IN THE HEADER, because the rail is narrowed
+                and a filter nobody can see is a page that looks broken. */}
+            {onUnfiled && (
+              <button
+                onClick={() => goTo(null)}
+                title="Back to everyone"
+                className="bg-control hover:bg-control-hover text-foreground type-meta focus-visible:ring-ring flex h-6 items-center gap-1 rounded-md px-2 font-medium transition-colors outline-none focus-visible:ring-2"
+              >
+                Unfiled only
+                <X className="size-3" strokeWidth={2} aria-hidden />
+              </button>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {/* THE WAY INTO THE LIST, LEFT OF THE GEAR. On the analyst it is the
+                most-wanted thing in this corner, and it was previously reachable
+                only from the middle of the page, and only on the one view that
+                draws the cards. */}
+            {rail && (
+              <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setRunsOpen(true)} title="Every run, and a new brief">
+                <History className="size-4" strokeWidth={1.7} />
+                <span className="max-sm:sr-only">Runs</span>
+              </Button>
+            )}
+            {watchlisted && (
+              <WatchlistButton open={watchOpen} total={people.length} onClick={toggleWatch} />
+            )}
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/subagents" title="Every sub-agent, as an org chart">
+                <Network className="size-4" strokeWidth={1.7} />
+                <span className="max-sm:sr-only">The org</span>
+              </Link>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={toggleSettings}
+              title={settingsOpen ? "Hide settings" : "Who this is, and its standing instructions"}
+              aria-pressed={settingsOpen}
+              aria-expanded={settingsOpen}
+              className={cn(settingsOpen && "bg-control")}
+            >
+              <Settings2 className="size-4" strokeWidth={1.7} />
+              <span className="max-sm:sr-only">Settings</span>
+            </Button>
+          </>
+        }
+      />
 
       {/*
-        THE FRAME. `relative` because the settings drawer is positioned inside
-        it rather than over the whole window — it belongs to this page, not to
-        the app — and `overflow-hidden` because a panel parked at
-        `translate-x-full` is 340px of content sitting off the right edge, and
-        without this the page would scroll sideways to reach it.
+        THE FRAME. `relative` because the side panels are positioned inside it
+        rather than over the whole window: they belong to this page, not to the
+        app.
       */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* --------------------------------------------------- the rail */}
@@ -909,33 +898,7 @@ export function Subagent() {
             rail's job is to reach a previous run — or the one working now — in
             one press, and for a dossier the brief's first line IS the person's
             name. */}
-        {!fromChat && sa &&
-          (venture || portfolio) &&
-          (
-            <RunRail
-              name={workerName ?? sa.name}
-              runs={railRuns}
-              note={
-                onUnfiled
-                  ? `unfiled only — naming nobody on the list`
-                  : null
-              }
-              /* The brief's first line names the run better than a title that
-                 is only "<Kind> — <venture>" — the rail would otherwise read
-                 the venture's name on every row. */
-              label={(run) => {
-                const brief = transcript.find((x) => x.run.id === run.id)?.brief.trim();
-                const first = brief?.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
-                return first ? (first.length > 64 ? `${first.slice(0, 63).trimEnd()}…` : first) : null;
-              }}
-              /* The RESOLVED run, not the raw parameter: with no `?run` at all
-                 the newest is what is open, and the rail has to mark the row
-                 the reader is looking at. */
-              activeId={view.run}
-              href={(run) => runHref(run.id)}
-              onNew={newBrief}
-            />
-          )}
+        {rail && <RunRail {...rail} />}
 
         {/* ------------------------------------------------ the middle */}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -945,29 +908,16 @@ export function Subagent() {
               const el = e.currentTarget;
               stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
             }}
-            className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-6"
+            className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-2 md:px-7"
           >
             <div className="w-full max-w-[760px]">
-              {detail.error && (
-                <div className="border-line-strong bg-card mb-5 rounded-[14px] border px-4.5 py-3.5 text-[13.5px]">
-                  <span className="font-medium">This worker could not be read.</span>{" "}
-                  <span className="text-muted-foreground">{detail.error}</span>
-                </div>
-              )}
+              {detail.error && <Problem className="mb-5">This worker could not be read. {detail.error}</Problem>}
               {!sa && !detail.error && (
-                <p className="text-muted-foreground text-[13.5px]">
-                  {detail.loading ? "Looking them up…" : "Nothing came back."}
-                </p>
+                <Quiet>{detail.loading ? "Looking them up…" : "Nothing came back."}</Quiet>
               )}
 
               {sa && (venture || portfolio) && view.run ? (
-                <>
-                  {/* THE SAME HEADING OVER AN OPEN RUN. The venture's label and
-                      the worker's name are what the owner asked to see at the
-                      top of every worker's page; a run opening must not take
-                      them away. */}
-                  {headingBlock}
-                  <RunChat
+                <RunChat
                   key={view.run}
                   runId={view.run}
                   worker={{ name: workerName ?? sa.name, title: sa.title, kind: sa.kind, ventureId: sa.ventureId }}
@@ -977,104 +927,69 @@ export function Subagent() {
                   stopping={stopping}
                   pollKey={workTick}
                   onGrew={grew}
-                  />
-                </>
+                />
               ) : sa && (venture || portfolio) && (
                 <>
-                  {onUnfiled ? (
-                    <>
-                      <h1 className="mb-1.5 text-[20px] font-normal tracking-[-0.02em]">
-                        Unfiled dossiers
-                      </h1>
-                      <p className="text-muted-foreground mb-6 text-[14px]">
+                  {onUnfiled && (
+                    <div className="pb-6">
+                      <h2 className="type-section mb-1">Unfiled dossiers</h2>
+                      <p className="type-body text-muted-foreground">
                         {unfiledRuns.length === 0
-                          ? "Every dossier on this box names somebody on the watchlist. Nothing is unfiled."
-                          : `${unfiledRuns.length} ${unfiledRuns.length === 1 ? "run names" : "runs name"} somebody who is not on the watchlist — written before the list existed, or about somebody since taken off it. Adding that person puts their file back together.`}
+                          ? "Every dossier here names somebody on the watchlist. Nothing is unfiled."
+                          : `${unfiledRuns.length} ${unfiledRuns.length === 1 ? "run names" : "runs name"} somebody who is not on the watchlist: written before the list existed, or about somebody since taken off it. Adding that person puts their file back together.`}
                       </p>
+                      {/* The rail holds them on a wide screen. On a narrow one
+                          there is no rail, so they are listed here. */}
                       {unfiledRuns.length > 0 && (
-                        <p className="text-muted-foreground mb-6 text-[13.5px]">
-                          The rail is narrowed to them — open one to read it.
-                        </p>
+                        <>
+                          <p className="type-small text-muted-foreground mt-2 max-lg:hidden">The list on the left is narrowed to them. Open one to read it.</p>
+                          <ul className="mt-3 flex flex-col lg:hidden">
+                            {unfiledRuns.map((r) => (
+                              <li key={r.id}>
+                                <Link to={runHref(r.id)} className="type-small hover:bg-control -mx-2 flex min-h-9 items-center rounded-lg px-2">{plain(r.title, ": ")}</Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
                       )}
-                    </>
-                  ) : (
-                    <>
-                      {/*
-                        WHO IS ANSWERING, SAID FIRST. The page borrows the
-                        chat's shape, and the one thing that shape would
-                        otherwise imply is that the Chief of Staff is on the
-                        other end. It is not.
-                      */}
-                      {headingBlock}
-                      <p
-                        className={cn(
-                          "text-muted-foreground text-[14.5px]",
-                          watchlisted ? "mb-1.5" : "mb-6",
-                        )}
-                      >
-                        {watchlisted ? (
-                          <>
-                            This is {sa.name}, not the chief of staff. It belongs
-                            to no venture. Everyone below is somebody you are
-                            watching, and every dossier is one whole{" "}
-                            {kind?.name ?? sa.kind} run. {kind?.what ?? ""}
-                          </>
-                        ) : portfolio ? (
-                          <>
-                            This is {sa.name}, not the chief of staff. It belongs
-                            to no venture. Every message you send here is a brief
-                            naming a person, and every reply is one whole{" "}
-                            {kind?.name ?? sa.kind} run. {kind?.what ?? ""}
-                          </>
-                        ) : (
-                          <>
-                            This is {sa.name}, not the chief of staff. Every
-                            message you send here is a brief, and every reply is
-                            one whole {kind?.name ?? sa.kind} run.{" "}
-                            {kind?.what ?? ""}
-                          </>
-                        )}
-                      </p>
-                      {/* THAT THE PULLS ARE HAPPENING FOR EVERYBODY, said
-                          before the grid rather than discovered one card at a
-                          time. `sweepLine` will not say "for everyone" while
-                          one row has never been read — see lib/watchDeltas. */}
-                      {watchlisted && watch.data && (
-                        <p className="text-muted-foreground mb-6 flex items-center gap-1.5 text-[12.5px]">
-                          <RefreshCw className="size-3 shrink-0" strokeWidth={1.7} />
-                          {sweepLine(watch.data.sweep)}
-                        </p>
-                      )}
-                    </>
+                    </div>
                   )}
 
                   {/* ----------------------------- the watchlist's own view */}
-                  {/* THE GRID IS ALWAYS DRAWN, EMPTY OR NOT, because the
-                      dotted square at the end of it IS the way to add
-                      somebody — so an empty list is one square and one
-                      sentence rather than a card explaining that a form is
-                      about to appear. */}
                   {everyone && (
-                    <div className="mb-6">
+                    <section className="pb-6">
+                      <SectionHeading
+                        className="mb-3"
+                        meta={
+                          /* THAT THE PULLS ARE HAPPENING FOR EVERYBODY, said
+                             before the grid rather than discovered one card at
+                             a time. `sweepLine` will not say "for everyone"
+                             while one row has never been read. */
+                          watch.data ? sweepLine(watch.data.sweep).replace(" · ", ", ") : undefined
+                        }
+                        actions={
+                          <Button size="sm" variant={emptyList ? "default" : "outline"} onClick={openForm}>
+                            <Plus className="size-4" strokeWidth={1.8} />
+                            Add a person
+                          </Button>
+                        }
+                      >
+                        People you are watching
+                      </SectionHeading>
                       {emptyList && (
-                        <p className="text-muted-foreground mb-3 text-[13.5px]">
+                        <p className="type-body text-muted-foreground">
                           Nobody is on the list yet. Add a person of interest and
                           the People Analyst writes a sourced dossier on them.
                         </p>
                       )}
-                      <PersonGrid
-                        people={people}
-                        attached={chip?.id ?? null}
-                        onAttach={attach}
-                        onAdd={openForm}
-                      />
-                    </div>
+                      <PersonGrid people={people} attached={chip?.id ?? null} onAttach={attach} />
+                    </section>
                   )}
 
                   {/* ------------------------------------- nothing open */}
                   {/* THE BLANK PAGE: a worker nobody has briefed, or New brief
                       pressed on one with a history. Two different emptinesses
-                      and they get two different sentences — "nothing yet" over
+                      and they get two different sentences: "nothing yet" over
                       a worker with sixty runs in the rail beside it would read
                       as data loss. */}
                   {view.blank && (
@@ -1092,51 +1007,44 @@ export function Subagent() {
           </section>
 
           {/* ------------------------------------------------- composer */}
-          <div className="flex shrink-0 justify-center px-6 pt-5 pb-5.5">
+          {/* No line over it: what scrolls under the composer fades out. */}
+          <div className="before:from-background relative flex shrink-0 justify-center px-4 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-8 before:bg-gradient-to-t before:to-transparent md:px-7">
             <div className="w-full max-w-[760px]">
-              <div
-                className={cn(
-                  "bg-card rounded-[18px] px-4 pt-3 pb-2 transition-colors",
-                  /* No opacity on the box itself: the disabled textarea already
-                     fades, and two stacked opacity layers paint a visible seam
-                     across the lower row. */
-                  canSend && "hover:bg-card-hover focus-within:bg-card-hover",
-                )}
-              >
+              <div className="surface rounded-3xl p-2 shadow-[0_6px_24px_-12px_rgb(0_0_0/0.18)]">
                 {/* WHO THIS BRIEF IS ABOUT, above the box rather than typed
                     into it. The chip is the name that will go on the first
                     line; removing it is an × because that is what a chip's ×
                     means everywhere else on this app. */}
                 {chip && (
-                  <div className="mb-2 flex items-center gap-1.5 px-1.5">
-                    <span className="bg-muted flex items-center gap-1 rounded-full py-1 pr-1 pl-1.5 text-[12.5px]">
+                  <div className="flex items-center gap-2 px-2 pt-1.5">
+                    <span className="bg-control type-small flex h-7 items-center gap-1.5 rounded-lg pr-1 pl-1.5">
                       <PersonAvatar person={chip} size={18} className="bg-card" />
                       About {chip.name}
                       <button
                         onClick={() => setAttached(null)}
                         aria-label={`Take ${chip.name} out of the brief`}
-                        className="hover:bg-accent text-muted-foreground hover:text-foreground rounded-full p-0.5"
+                        className="text-muted-foreground hover:bg-control-hover hover:text-foreground focus-visible:ring-ring relative grid size-5 place-items-center rounded-full outline-none before:absolute before:-inset-2 before:content-[''] focus-visible:ring-2"
                       >
                         <X className="size-3" strokeWidth={2} />
                       </button>
                     </span>
                     <Link
                       to={personAddress(chip.id)}
-                      className="text-muted-foreground hover:text-foreground text-[12.5px] underline"
+                      className="type-meta text-muted-foreground hover:text-foreground underline underline-offset-2"
                     >
                       their file
                     </Link>
                   </div>
                 )}
-                {/* THE SYSTEM PROMPT, IN THE BOX WHEN IT IS OPEN. Workdash's
-                    run notes: a fold that saves, above the brief, so what
-                    steers every run is edited where runs are started. */}
+                {/* THE SYSTEM PROMPT, IN THE BOX WHEN IT IS OPEN: a fold that
+                    saves, above the brief, so what steers every run is edited
+                    where runs are started. */}
                 {promptOpen && sa && form && (
-                  <div className="border-line-soft mb-3 border-b pb-3">
-                    <label className="flex flex-col gap-1.5 px-1.5">
-                      <span className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]">
-                        <ScrollText className="size-3.5" strokeWidth={1.6} />
-                        System prompt — put in front of every brief {sa.name} is given, including runs with nothing typed.
+                  <div className="px-2 pt-2 pb-3">
+                    <label className="grid gap-2">
+                      <span className="type-card">System prompt</span>
+                      <span className="type-small text-muted-foreground">
+                        Put in front of every brief {sa.name} is given, including runs with nothing typed.
                       </span>
                       <Textarea
                         rows={4}
@@ -1148,15 +1056,10 @@ export function Subagent() {
                             void save({ instructions: form.instructions });
                           }
                         }}
-                        placeholder={
-                          portfolio
-                            ? "Anything this worker should always know about who you watch, what counts as a signal, or the house style."
-                            : "Anything this worker should always know about the venture, the audience or the house style."
-                        }
-                        className="text-[14px]"
+                        placeholder={instructionsHint}
                       />
                     </label>
-                    <div className="mt-2 flex items-center gap-2 px-1.5">
+                    <div className="mt-2 flex items-center gap-1.5">
                       <Button
                         size="sm"
                         disabled={saving || form.instructions === sa.instructions}
@@ -1167,13 +1070,14 @@ export function Subagent() {
                       <Button size="sm" variant="ghost" onClick={() => setPromptOpen(false)}>
                         Close
                       </Button>
-                      {saved && <span className="text-muted-foreground text-[12.5px]">Saved.</span>}
+                      {saved && <span role="status" className="type-small text-muted-foreground ml-1">Saved.</span>}
                     </div>
                   </div>
                 )}
                 <Textarea
                   ref={inputRef}
                   aria-label="Brief"
+                  rows={1}
                   value={brief}
                   disabled={!canSend}
                   onChange={(e) => setBrief(e.target.value)}
@@ -1184,14 +1088,10 @@ export function Subagent() {
                     }
                   }}
                   placeholder={placeholder}
-                  className="max-h-[200px] min-h-[46px] resize-none border-0 bg-transparent p-0 px-1.5 shadow-none hover:bg-transparent focus-visible:ring-0 disabled:cursor-not-allowed dark:bg-transparent"
+                  className="max-h-[min(200px,30dvh)] min-h-10 resize-none bg-transparent px-2.5 pt-2 pb-1 text-[16px] leading-6 hover:bg-transparent focus-visible:border-transparent focus-visible:bg-transparent focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-100 md:text-[15px] dark:bg-transparent"
                 />
-                {problem && (
-                  <p role="alert" className="text-destructive p-1 text-xs">
-                    {problem}
-                  </p>
-                )}
-                <div className="flex flex-wrap items-center gap-0.5 pt-1">
+                {problem && <Problem className="mx-1 my-1.5">{problem}</Problem>}
+                <div className="mt-1 flex items-center gap-1">
                   {/* THE OTHER WAY TO ASK, and it is not a lesser one. The chief
                       of staff can dispatch this same worker mid-conversation and
                       file the run under the chat that asked for it. */}
@@ -1207,10 +1107,11 @@ export function Subagent() {
                           ? `/?q=${encodeURIComponent(`Ask ${sa.name} to `)}`
                           : `/?venture=${encodeURIComponent(venture!.id)}&q=${encodeURIComponent(`Ask ${sa.name} to `)}`
                       }
-                      className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]"
+                      title="Ask the chief of staff instead"
+                      className={TOOL}
                     >
-                      <MessageSquare className="size-[15px]" strokeWidth={1.6} />
-                      Ask the chief of staff instead
+                      <MessageSquare className="size-4 shrink-0" strokeWidth={1.6} aria-hidden />
+                      <span className="max-sm:sr-only">Ask the chief of staff instead</span>
                     </Link>
                   )}
                   {/* THE SYSTEM PROMPT'S DOOR. Shut, it shows the first words
@@ -1221,15 +1122,12 @@ export function Subagent() {
                       onClick={() => setPromptOpen((v) => !v)}
                       aria-pressed={promptOpen}
                       title="The standing instructions put in front of every brief"
-                      className={cn(
-                        "text-muted-foreground hover:bg-accent hover:text-foreground flex min-w-0 max-w-[320px] items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]",
-                        promptOpen && "bg-accent text-foreground",
-                      )}
+                      className={cn(TOOL, "min-w-0", promptOpen && "bg-control text-foreground")}
                     >
-                      <ScrollText className="size-[15px] shrink-0" strokeWidth={1.6} />
+                      <ScrollText className="size-4 shrink-0" strokeWidth={1.6} aria-hidden />
                       <span className="shrink-0">System prompt</span>
                       {!promptOpen && sa.instructions.trim() && (
-                        <span className="truncate opacity-70">· {sa.instructions.trim()}</span>
+                        <span className="truncate max-sm:hidden">: {sa.instructions.trim()}</span>
                       )}
                     </button>
                   )}
@@ -1238,62 +1136,66 @@ export function Subagent() {
                     While a run holds the composer the only thing to do with it
                     is stop it, and stopping keeps whatever it had written.
                   */}
-                  {live ? (
-                    <button
-                      onClick={() => void stop()}
-                      disabled={stopping}
-                      title="Stop the run in flight"
-                      className="bg-primary text-primary-foreground ml-auto grid size-7 place-items-center rounded-lg disabled:opacity-50"
-                    >
-                      <Square className="size-3 fill-current" strokeWidth={2} />
-                    </button>
-                  ) : offerDossier ? (
-                    <Button
-                      size="sm"
-                      className="ml-auto"
-                      disabled={!canSend || asking.has(chip!.id)}
-                      onClick={() => void writeDossier(chip!)}
-                    >
-                      {asking.has(chip!.id) ? "Asking…" : "Write a dossier"}
-                    </Button>
-                  ) : briefOptional && !chip && !brief.trim() ? (
-                    /* NOTHING TYPED AND NOTHING NEEDED: the run with nothing
-                       singled out, in the arrow's place — the app page's
-                       "Start the run" from here. */
-                    <Button
-                      size="sm"
-                      className="ml-auto"
-                      disabled={!canSend}
-                      onClick={() => void runNow()}
-                      title="Run with nothing singled out — the worker covers what matters most"
-                    >
-                      <Play className="size-3.5" strokeWidth={1.8} />
-                      {sending ? "Starting…" : "Run now"}
-                    </Button>
-                  ) : (
-                    <button
-                      onClick={() => void send()}
-                      disabled={!canSend || !brief.trim()}
-                      title="Send the brief"
-                      className={cn(
-                        "bg-primary text-primary-foreground ml-auto grid size-7 place-items-center rounded-lg transition-opacity",
-                        canSend && brief.trim() ? "opacity-100" : "pointer-events-none opacity-25",
-                      )}
-                    >
-                      <ArrowUp className="size-4" strokeWidth={2} />
-                    </button>
-                  )}
+                  <span className="ml-auto flex shrink-0 items-center">
+                    {live ? (
+                      <button
+                        onClick={() => void stop()}
+                        disabled={stopping}
+                        aria-label="Stop"
+                        title="Stop the run in flight"
+                        className="bg-primary text-primary-foreground hover:bg-primary/85 focus-visible:ring-ring grid size-9 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2 disabled:opacity-50"
+                      >
+                        <Square className="size-3.5" fill="currentColor" strokeWidth={1.6} aria-hidden />
+                      </button>
+                    ) : offerDossier ? (
+                      <Button disabled={!canSend || asking.has(chip!.id)} onClick={() => void writeDossier(chip!)}>
+                        {asking.has(chip!.id) ? "Asking…" : "Write a dossier"}
+                      </Button>
+                    ) : briefOptional && !chip && !brief.trim() ? (
+                      /* NOTHING TYPED AND NOTHING NEEDED: the run with nothing
+                         singled out, in the arrow's place — the app page's
+                         "Start the run" from here. */
+                      <Button
+                        disabled={!canSend}
+                        onClick={() => void runNow()}
+                        title="Run with nothing singled out. The worker covers what matters most."
+                      >
+                        <Play className="size-3.5" strokeWidth={1.8} />
+                        {sending ? "Starting…" : "Run now"}
+                      </Button>
+                    ) : (
+                      <button
+                        onClick={() => void send()}
+                        disabled={!canSend || !brief.trim()}
+                        aria-label="Send the brief"
+                        title="Send the brief"
+                        className={cn(
+                          "focus-visible:ring-ring grid size-9 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2",
+                          canSend && brief.trim() ? "bg-primary text-primary-foreground hover:bg-primary/85" : "bg-control text-muted-foreground",
+                        )}
+                      >
+                        <ArrowUp className="size-5" strokeWidth={1.9} aria-hidden />
+                      </button>
+                    )}
+                  </span>
                 </div>
               </div>
-              <p className="text-muted-foreground mt-2.5 text-center text-[12.5px]">
-                {sa
-                  ? live
-                    ? `${sa.name} is busy. One run at a time on this box, and a second brief for the same worker would only queue behind it.`
-                    : chip
-                      ? `Filed under ${chip.name}: the name goes on the first line of the brief, which is what puts the dossier in their file.`
-                      : `${sa.name} answers with a report, not a turn. It takes minutes, queues like everything else, and carries on with this tab shut.`
-                  : " "}
-              </p>
+              <div className="type-meta text-muted-foreground mt-2.5 min-h-5 text-center">
+                {sa && (live ? (
+                  <InfoHint align="center" label="About this worker" text={`${sa.name} is busy`}>
+                    <p>One run at a time here, and a second brief for the same worker would only queue behind it.</p>
+                  </InfoHint>
+                ) : chip ? (
+                  <InfoHint align="center" label="About this brief" text={`Filed under ${chip.name}`}>
+                    <p>The name goes on the first line of the brief, which is what puts the dossier in their file.</p>
+                  </InfoHint>
+                ) : (
+                  <InfoHint align="center" label="About the answer" text={`${sa.name} answers with a report, not a turn`}>
+                    <p>It takes minutes, queues like everything else, and carries on with this tab shut.</p>
+                    <p className="text-muted-foreground">This is not the chief of staff. Every message here is a brief, and every reply is one whole {kind?.name ?? sa.kind} run.</p>
+                  </InfoHint>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -1324,7 +1226,7 @@ export function Subagent() {
             loading={watch.loading && !watch.data}
             unfiled={unfiledRuns.length}
             attached={chip?.id ?? null}
-            onClose={() => setWatchOpen(false)}
+            onClose={closeWatch}
             onAttach={(p) => {
               attach(p);
               setWatchOpen(false);
@@ -1337,70 +1239,45 @@ export function Subagent() {
         )}
 
         {/* -------------------------------------------- settings drawer */}
-        <aside
-          aria-hidden={!settingsOpen}
-          inert={!settingsOpen || undefined}
-          aria-label="Worker settings"
-          className={cn(
-            "bg-sidebar border-line-soft absolute inset-y-0 right-0 z-20 flex w-[340px] max-w-full flex-col border-l shadow-lg transition-transform duration-300 ease-out",
-            settingsOpen ? "translate-x-0" : "translate-x-full",
+        <SidePanel open={settingsOpen} label="Worker settings" title="Who this is" onClose={closeSettings}>
+          {sa && form ? (
+            <SettingsPanel
+              sa={sa}
+              /* WHAT THE NAME BOX WOULD SAY IF IT WERE EMPTY — the
+                 server's own default name. A venture's worker is
+                 "<Venture> SEO Analyst"; a portfolio worker is its title
+                 and nothing else, because there is no venture to put in
+                 front of it. */
+              namePlaceholder={
+                portfolio ? sa.title : `${venture?.name ?? ""} ${sa.title}`.trim()
+              }
+              instructionsPlaceholder={instructionsHint}
+              form={form}
+              dirty={dirty}
+              saving={saving}
+              saved={saved}
+              onChange={setEdit}
+              onSave={() =>
+                void save({
+                  name: form.name.trim(),
+                  title: form.title.trim(),
+                  instructions: form.instructions,
+                })
+              }
+              onSwitch={(on) => void save({ enabled: on })}
+            />
+          ) : (
+            <Quiet>Nothing to configure until the worker has been read.</Quiet>
           )}
-        >
-          <div className="border-line-soft flex shrink-0 items-center gap-2 border-b px-4 py-3">
-            <Settings2 className="text-muted-foreground size-3.5" strokeWidth={1.6} />
-            <h2 className="text-[14px] font-medium">Who this is</h2>
-            <button
-              onClick={() => setSettingsOpen(false)}
-              aria-label="Close settings"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded-lg p-1.5"
-            >
-              <X className="size-3.5" strokeWidth={1.6} />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-            {sa && form ? (
-              <SettingsPanel
-                sa={sa}
-                /* WHAT THE NAME BOX WOULD SAY IF IT WERE EMPTY — the
-                   server's own default name. A venture's worker is
-                   "<Venture> SEO Analyst"; a portfolio worker is its title
-                   and nothing else, because there is no venture to put in
-                   front of it. */
-                namePlaceholder={
-                  portfolio ? sa.title : `${venture?.name ?? ""} ${sa.title}`.trim()
-                }
-                /* Same reason: "always know about the venture" is an
-                   instruction to a worker that has one. */
-                instructionsPlaceholder={
-                  portfolio
-                    ? "Anything this worker should always know about who you watch, what counts as a signal, or the house style."
-                    : "Anything this worker should always know about the venture, the audience or the house style."
-                }
-                form={form}
-                dirty={dirty}
-                saving={saving}
-                saved={saved}
-                onChange={setEdit}
-                onSave={() =>
-                  void save({
-                    name: form.name.trim(),
-                    title: form.title.trim(),
-                    instructions: form.instructions,
-                  })
-                }
-                onSwitch={(on) => void save({ enabled: on })}
-              />
-            ) : (
-              <p className="text-muted-foreground text-[13.5px]">
-                Nothing to configure until the worker has been read.
-              </p>
-            )}
-          </div>
-        </aside>
+        </SidePanel>
       </div>
     </>
   );
 }
+
+/** A quiet button along the foot of the composer. */
+const TOOL =
+  "type-small text-muted-foreground hover:bg-control hover:text-foreground focus-visible:ring-ring flex h-8 items-center gap-1.5 rounded-lg px-2 transition-colors outline-none focus-visible:ring-2";
 
 /* ------------------------------------------------------------- pieces */
 
@@ -1432,15 +1309,17 @@ function NothingYet({
 }) {
   if (runs > 0)
     return (
-      <p className="text-muted-foreground mb-6 text-[13.5px]">
+      <p className="type-body text-muted-foreground pb-6">
         A new brief starts a new {kindName} run, and the reply is that whole
-        run — the tool calls as they happen, then the report. The{" "}
-        {runs === 1 ? "one before it is" : `${runs} before it are`} in the rail.
+        run: the tool calls as they happen, then the report.
+        <span className="max-lg:hidden">
+          {" "}The {runs === 1 ? "one before it is" : `${runs} before it are`} in the list on the left.
+        </span>
       </p>
     );
 
   return (
-    <p className="text-muted-foreground mb-6 text-[13.5px]">
+    <p className="type-body text-muted-foreground pb-6">
       {portfolio ? (
         <>
           Nothing yet. Nobody has given {sa.name} a brief and no {kindName} run
@@ -1497,56 +1376,47 @@ function SettingsPanel({
   onSwitch: (on: boolean) => void;
 }) {
   return (
-    <div>
+    <div className="grid gap-5">
       {/* The switch saves ITSELF, because a switch that needs a second
           press to mean anything is a checkbox pretending to be one. */}
-      <label className="bg-card mb-4 flex items-center gap-2 rounded-[14px] px-3.5 py-3">
-        <span className="text-muted-foreground text-[12.5px]">
-          {sa.enabled ? "On — will accept work" : "Off — briefs are refused"}
+      <label className="type-small flex items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="type-card block">{sa.enabled ? "On" : "Off"}</span>
+          <span className="text-muted-foreground">{sa.enabled ? "Accepts work" : "Briefs are refused"}</span>
         </span>
-        <Switch
-          className="ml-auto"
-          checked={sa.enabled}
-          disabled={saving}
-          onCheckedChange={onSwitch}
-        />
+        <Switch checked={sa.enabled} disabled={saving} onCheckedChange={onSwitch} />
       </label>
 
-      <label className="mb-2 flex flex-col gap-1">
-        <span className="text-muted-foreground text-[12.5px]">Name</span>
+      <Field label="Name" htmlFor="worker-name">
         <Input
+          id="worker-name"
           value={form.name}
           onChange={(e) => onChange({ ...form, name: e.target.value })}
           placeholder={namePlaceholder}
         />
-      </label>
-      <label className="mb-2 flex flex-col gap-1">
-        <span className="text-muted-foreground text-[12.5px]">Title</span>
-        <Input
-          value={form.title}
-          onChange={(e) => onChange({ ...form, title: e.target.value })}
-        />
-      </label>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-muted-foreground text-[12.5px]">
-          Standing instructions — put in front of every brief this worker is
-          given. Empty means nothing has been said, which is not the same as
-          told to do nothing.
-        </span>
+      </Field>
+      <Field label="Title" htmlFor="worker-title">
+        <Input id="worker-title" value={form.title} onChange={(e) => onChange({ ...form, title: e.target.value })} />
+      </Field>
+      <Field
+        label="Standing instructions"
+        htmlFor="worker-instructions"
+        hint="Put in front of every brief this worker is given. Empty means nothing has been said, which is not the same as told to do nothing."
+      >
         <Textarea
+          id="worker-instructions"
           rows={7}
           value={form.instructions}
           onChange={(e) => onChange({ ...form, instructions: e.target.value })}
           placeholder={instructionsPlaceholder}
         />
-      </label>
+      </Field>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button onClick={onSave} disabled={!dirty || saving}>
           {saving ? "Saving…" : "Save"}
         </Button>
-        {saved && <span className="text-muted-foreground text-[12.5px]">Saved.</span>}
+        {saved && <span role="status" className="type-small text-muted-foreground">Saved.</span>}
       </div>
     </div>
   );
@@ -1568,7 +1438,7 @@ function briefHint(role: string, venture: string, person: string | null): string
     case "visibility":
       return `e.g. "Ask the models what they say about ${venture} and who they name instead."`;
     case "writer":
-      return `The field to push on, in three to ten words — e.g. "AI coding agents with persistent project memory". It searches the literature for exactly this.`;
+      return `The field to push on, in three to ten words, e.g. "AI coding agents with persistent project memory". It searches the literature for exactly this.`;
     /* The one role whose brief is a PERSON rather than a subject, and the
        hint says so in the first three words — the venture is not mentioned
        because this worker has none.
@@ -1580,7 +1450,7 @@ function briefHint(role: string, venture: string, person: string | null): string
     case "people":
       return person
         ? `What should the dossier look into? Leave it empty to write the standard profile.`
-        : `Who is it? e.g. "Jane Doe, founder of Acme — what is she building now, and has anything changed since we last spoke?"`;
+        : `Who is it? e.g. "Jane Doe, founder of Acme. What is she building now, and has anything changed since we last spoke?"`;
     default:
       return `What should ${venture} have this worker do?`;
   }

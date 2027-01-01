@@ -1,11 +1,15 @@
 /** Provider details and policies. The quick workspace switch lives in the account menu. */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Send } from "lucide-react";
+import { Send } from "lucide-react";
+import { StateWord } from "@/components/integrations/Instance";
+import { Panel } from "@/components/Panel";
+import { Choice } from "@/components/settings/Choice";
+import { Section } from "@/components/settings/Section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useModelProviders } from "@/hooks/useModelProviders";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { api, type ModelProvider, type ProviderReply, type ProviderId } from "@/lib/api";
 import { GATE_POLL_MS } from "@/components/ModelPolicy";
 import { ToolModeNote } from "@/areas/runtime/ToolModeNote";
@@ -17,12 +21,12 @@ import { duration } from "@/lib/format";
 const ABOUT: Record<ProviderId, { name: string; note: string; page: string }> = {
   freellmapi: {
     name: "FreeLLMAPI",
-    note: "The in-house catalog gateway — free-tier routing across many upstreams.",
+    note: "A gateway you run that sends each call to a provider with a free tier.",
     page: "/plugins/freellmapi",
   },
   local: {
     name: "Local models",
-    note: "Ollama, LM Studio, vLLM — one account per endpoint, and they all answer.",
+    note: "Ollama, LM Studio, vLLM. One account per endpoint, and they all answer.",
     page: "/plugins/local",
   },
   openai: {
@@ -74,132 +78,112 @@ export function ModelsSettings() {
 
   if (doc.error)
     return (
-      <p className="text-muted-foreground py-5 text-[13.5px]">
-        The API did not answer, so there is nothing to say about providers.{" "}
-        <span className="text-destructive">{doc.error}</span>
-      </p>
+      <Panel className="type-small">
+        <p className="text-muted-foreground">
+          The API did not answer, so there is nothing to say about providers.{" "}
+          <span className="text-bad-ink">{plain(doc.error)}</span>
+        </p>
+      </Panel>
     );
 
   const providers = doc.data?.providers ?? [];
   const chosen = doc.data?.chosen ?? null;
 
   return (
-    <div className="grid gap-3 py-5">
-      <div>
-        <div className="text-[14px] font-medium tracking-tight">
-          The default provider
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <Section
+        title="The default provider"
+        hint="It powers chat, managed assistants, sub-agents and built-in AI jobs."
+        info={
+          <>
+            <p>
+              You can also switch it from your account menu on any page. New requests use the saved
+              choice; answers already running finish first.
+            </p>
+            <p>
+              Remote assistants manage their own models. Use a managed Hermes or OpenClaw instance to
+              inherit this choice. Image, voice and rendering engines keep their own settings.
+            </p>
+          </>
+        }
+      >
+        {doc.data?.why && <p className="type-small text-muted-foreground">{plain(doc.data.why)}</p>}
+
+        <div className="-mx-3 flex flex-col gap-1">
+          {providers.map((p) => {
+            const about = ABOUT[p.id];
+            return (
+              <Choice
+                key={p.id}
+                disabled={busy || doc.saving || !p.connected}
+                onClick={() => void choose(p.id)}
+                selected={p.default}
+                title={about.name}
+                note={about.note}
+                aside={
+                  /* THREE STATES, NOT TWO. Connected and not the default is the
+                     middle one and is the common one: folding it into either
+                     neighbour is how a page ends up saying "not connected"
+                     about a key that is in the vault. */
+                  <StateWord tone={p.live ? "ok" : "idle"}>
+                    {!p.connected ? "Not connected" : p.default ? "Default" : "Ready, not the default"}
+                  </StateWord>
+                }
+              >
+                {p.connected && (
+                  <span className="type-meta text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                    <span>{p.endpoints} endpoint{p.endpoints === 1 ? "" : "s"}</span>
+                    <span>{policyLine(p)}</span>
+                    <span>{p.model ? `model ${p.model}` : "model: whatever the endpoint lists first"}</span>
+                    <span>
+                      {p.gate.inFlight === 0 && p.gate.queued === 0
+                        ? "idle"
+                        : `${p.gate.inFlight} in flight${p.gate.queued ? `, ${p.gate.queued} queued` : ""}`}
+                    </span>
+                  </span>
+                )}
+              </Choice>
+            );
+          })}
         </div>
-        <p className="text-muted-foreground mt-0.5 max-w-[560px] text-[13.5px]">
-          Your workspace provider powers chat, managed assistants, sub-agents
-          and built-in AI jobs. Switch it from your account menu on any page.
-          New requests use the saved choice; answers already running finish first.
-        </p>
-      </div>
 
-      {doc.data?.why && (
-        <p className="text-muted-foreground max-w-[560px] text-[13.5px]">
-          {doc.data.why}
-        </p>
-      )}
-
-      {/* WHAT THE CHOSEN CONNECTION ACTUALLY GIVES — text, or tools. It sits
-          directly under the sentence about which provider is live because it
-          is the second half of that sentence: a chat with no agent in front of
-          it can now READ this box's data, but only where the model has been
-          measured to support function calling. See
-          areas/runtime/ToolModeNote.tsx. */}
-      <p className="text-muted-foreground text-[12.5px]">Remote assistants manage their own models. Use a managed Hermes or OpenClaw instance to inherit this choice. Image, voice and rendering engines keep their own settings.</p>
-      <ToolModeNote />
-
-      <div className="flex flex-col gap-2">
-        {providers.map((p) => {
-          const about = ABOUT[p.id];
-          return (
-            <button
-              key={p.id}
-              disabled={busy || doc.saving || !p.connected}
-              onClick={() => void choose(p.id)}
-              aria-pressed={p.default}
-              className={cn(
-                "bg-card rounded-[14px] p-4.5 text-left transition-colors",
-                p.default ? "border-foreground" : "hover:border-line-strong",
-                !p.connected && "opacity-60",
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <i
-                  className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    p.live ? "bg-ok" : p.connected ? "bg-border" : "bg-border",
-                  )}
-                />
-                <span className="text-[14px] font-medium">{about.name}</span>
-                {/* THREE STATES, NOT TWO. Connected and not the default is the
-                    middle one and is the common one — folding it into either
-                    neighbour is how a page ends up saying "not connected"
-                    about a key that is in the vault. */}
-                <span className="text-muted-foreground text-[12.5px]">
-                  {!p.connected
-                    ? "not connected"
-                    : p.default
-                      ? "default"
-                      : "ready, not the default"}
-                </span>
-                {p.default && <Check className="ml-auto size-3.5" strokeWidth={2} />}
-              </div>
-
-              <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-                {about.note}
-              </p>
-
-              {p.connected && (
-                <div className="text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
-                  <span>
-                    {p.endpoints} endpoint{p.endpoints === 1 ? "" : "s"}
-                  </span>
-                  <span>{policyLine(p)}</span>
-                  <span>{p.model ? `model ${p.model}` : "model: whatever the endpoint lists first"}</span>
-                  <span>
-                    {p.gate.inFlight === 0 && p.gate.queued === 0
-                      ? "idle"
-                      : `${p.gate.inFlight} in flight${p.gate.queued ? ` · ${p.gate.queued} queued` : ""}`}
-                  </span>
-                </div>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {chosen && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || doc.saving}
-            onClick={() => void choose(null)}
-            className="-ml-3 h-7 px-2 text-[13px]"
-          >
-            No default — nothing completes
-          </Button>
+        {(chosen || problem) && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {chosen && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy || doc.saving}
+                onClick={() => void choose(null)}
+              >
+                No default, so nothing completes
+              </Button>
+            )}
+            {problem && <span role="alert" className="type-small text-bad-ink">{plain(problem)}</span>}
+          </div>
         )}
-        {problem && <span className="text-destructive text-[13px]">{problem}</span>}
+
+        <p className="type-meta text-muted-foreground">
+          Endpoints, keys and each provider's policy are on its own page:{" "}
+          {providers.map((p, i) => (
+            <span key={p.id}>
+              {i > 0 && ", "}
+              <Link to={ABOUT[p.id].page} className="text-foreground underline underline-offset-2">
+                {ABOUT[p.id].name}
+              </Link>
+            </span>
+          ))}
+          .
+        </p>
+      </Section>
+
+      <div className="grid min-w-0 gap-4">
+        {/* WHAT THE CHOSEN CONNECTION ACTUALLY GIVES: text, or tools. A chat
+            with no agent in front of it can READ this box's data, but only
+            where the model has been measured to support function calling. */}
+        <ToolModeNote />
+        <TestCompletion live={doc.data?.live ?? null} label={doc.data?.liveLabel ?? null} />
       </div>
-
-      <p className="text-muted-foreground text-[12.5px]">
-        Endpoints, keys and each provider's policy are on its own page:{" "}
-        {providers.map((p, i) => (
-          <span key={p.id}>
-            {i > 0 && ", "}
-            <Link to={ABOUT[p.id].page} className="underline underline-offset-2">
-              {ABOUT[p.id].name}
-            </Link>
-          </span>
-        ))}
-        .
-      </p>
-
-      <TestCompletion live={doc.data?.live ?? null} label={doc.data?.liveLabel ?? null} />
     </div>
   );
 }
@@ -238,40 +222,46 @@ function TestCompletion({ live, label }: { live: ProviderId | null; label: strin
   }
 
   return (
-    <div className="border-line-soft mt-2 border-t pt-4">
-      <div className="text-[14px] font-medium tracking-tight">Ask it something</div>
-      <p className="text-muted-foreground mt-0.5 mb-2.5 max-w-[560px] text-[13.5px]">
-        {live
+    <Section
+      title="Ask it something"
+      hint={
+        live
           ? `Goes to ${label}, through the same limiter every other completion goes through. Nothing is written to a transcript.`
-          : "Nothing is the default, so this will come back with the server's own sentence saying so."}
-      </p>
-      <div className="flex max-w-[560px] flex-wrap items-center gap-2">
+          : "Nothing is the default, so this will come back with the server's own sentence saying so."
+      }
+    >
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           value={text}
           disabled={busy}
+          aria-label="Question"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void send()}
-          className="min-w-[240px] flex-1 text-[13.5px]"
+          className="min-w-[200px] flex-1"
         />
-        <Button size="sm" disabled={busy || !text.trim()} onClick={() => void send()}>
+        <Button disabled={busy || !text.trim()} onClick={() => void send()}>
           <Send className="size-3.5" strokeWidth={1.8} />
           {busy ? "Asking…" : "Send"}
         </Button>
       </div>
 
-      {problem && <p className="text-destructive mt-2 max-w-[560px] text-[13px]">{problem}</p>}
+      {problem && <p role="alert" className="type-small text-bad-ink">{plain(problem)}</p>}
 
       {reply && (
-        <div className="bg-card mt-2 max-w-[560px] rounded-[14px] p-4.5">
-          <p className="text-[14px] whitespace-pre-wrap">{reply.text.trim()}</p>
-          <p className="text-muted-foreground mt-2 text-[12.5px]">
-            {reply.provider} · {reply.endpoint}
-            {reply.model && ` · ${reply.model}`} · {duration(reply.ms)}
-            {reply.queuedMs > 0 && ` · queued ${duration(reply.queuedMs)}`}
-            {reply.usage && ` · ${reply.usage.prompt + reply.usage.completion} tokens`}
+        <div role="status">
+          <p className="type-body whitespace-pre-wrap">{reply.text.trim()}</p>
+          <p className="type-meta text-muted-foreground mt-1.5">
+            {[
+              reply.provider,
+              reply.endpoint,
+              reply.model,
+              duration(reply.ms),
+              reply.queuedMs > 0 && `queued ${duration(reply.queuedMs)}`,
+              reply.usage && `${reply.usage.prompt + reply.usage.completion} tokens`,
+            ].filter(Boolean).join(", ")}
           </p>
         </div>
       )}
-    </div>
+    </Section>
   );
 }

@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Loader2, Newspaper, RefreshCw } from "lucide-react";
-import { PageShell } from "@/components/PageShell";
+import { Panel } from "@/components/Panel";
+import { TabBody } from "@/components/studio/TabBody";
 import { Markdown } from "@/components/Markdown";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { ago } from "@/lib/format";
 import { peopleApi } from "@/lib/api/people";
 import { humanizeStamps, weekLabel } from "@/lib/mailText";
-import { EmptyState, FilterChips, SmallPrint } from "@/areas/mailflow/parts";
+import { plain } from "@/lib/plain";
+import { FinePrint, MailLoading } from "@/areas/mailflow/MailTab";
+import { EmptyState, FilterChips, Problem } from "@/areas/mailflow/parts";
 
 /**
  * WEEKLY NOTE (route /mail/brief) — once a week, what changed between the
@@ -40,73 +43,67 @@ export function Brief() {
   }
 
   return (
-    <PageShell
-      title="Weekly note"
-      wide
-      action={
-        <Button variant="outline" size="sm" onClick={write} disabled={writing} title="Rewrite this week's note now">
+    <TabBody>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {weeks.length > 1 && (
+          <FilterChips
+            label="Week"
+            className="-mx-2.5 min-w-0 pb-0 max-sm:basis-full"
+            value={d?.week ?? current ?? ""}
+            onChange={(k) => setWeek(k === current ? null : k)}
+            chips={weeks.slice(0, 12).map((w) => ({ key: w.week, label: weekLabel(w.week) }))}
+          />
+        )}
+        {d?.markdown && (
+          <p className="type-small text-muted-foreground">
+            {weeks.length > 1 ? "" : weekLabel(d.week)}
+            {d.writtenAt ? `${weeks.length > 1 ? "Written" : ", written"} ${ago(d.writtenAt)}` : ""}
+          </p>
+        )}
+        <Button variant="outline" size="sm" className="ml-auto" onClick={write} disabled={writing} title="Rewrite this week's note now">
           {writing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           {writing ? "Writing…" : "Write it again"}
         </Button>
-      }
-    >
-      {weeks.length > 1 && (
-        <FilterChips
-          label="Week"
-          className="mb-4"
-          value={d?.week ?? current ?? ""}
-          onChange={(k) => setWeek(k === current ? null : k)}
-          chips={weeks.slice(0, 12).map((w) => ({ key: w.week, label: weekLabel(w.week) }))}
-        />
-      )}
+      </div>
 
-      {d?.markdown && (
-        <p className="text-muted-foreground mb-3 text-[12.5px]">
-          {weekLabel(d.week)}
-          {d.writtenAt ? ` · written ${ago(d.writtenAt)}` : ""}
-        </p>
-      )}
-
-      {problem && <p className="text-destructive mb-3 text-[13.5px]">{problem}</p>}
-      {doc.loading && !d && (
-        <p className="text-muted-foreground text-[14px]">
-          <Loader2 className="mr-1.5 inline size-3.5 animate-spin" /> Loading…
-        </p>
-      )}
+      {problem && <Problem className="mb-3">{plain(problem)}</Problem>}
+      {doc.loading && !d && <MailLoading />}
 
       {/* A 404 here is "no note yet", an ordinary state rather than a failure. */}
       {(doc.error || (d && !d.markdown)) && !doc.loading && (
         <EmptyState
           icon={Newspaper}
           title="No weekly note yet"
-          body="One is written automatically each week. Press “Write it again” to make this week's now."
+          body="One is written automatically each week. Press Write it again to make this week's now."
         />
       )}
 
       {d?.markdown && (
-        <div className="border-line-soft bg-card rounded-xl border p-4 sm:p-5">
-          <Markdown text={humanizeStamps(d.markdown)} />
-        </div>
+        <Panel as="article" className="sm:px-7 sm:py-6">
+          <div className="type-body max-w-[76ch]">
+            <Markdown text={plain(humanizeStamps(d.markdown))} />
+          </div>
+        </Panel>
       )}
 
       {d?.error && d.markdown && (
-        <p className="text-muted-foreground mt-3 text-[12.5px]">
+        <p className="type-small text-muted-foreground mt-3">
           The AI summary couldn't be written this week, so this note has the numbers only.
         </p>
       )}
       {d?.figures?.firstBrief && (
-        <p className="text-muted-foreground mt-3 text-[12.5px]">
+        <p className="type-small text-muted-foreground mt-3">
           This is the first note, so there's nothing to compare with yet. Next week's can say what changed.
         </p>
       )}
 
       {(d?.error || doc.error) && (
-        <SmallPrint summary="Details" className="mt-6">
-          {d?.error && <p>{d.error}</p>}
-          {doc.error && <p>{doc.error}</p>}
+        <FinePrint summary="Details" className="mt-6">
+          {d?.error && <p>{plain(d.error)}</p>}
+          {doc.error && <p>{plain(doc.error)}</p>}
           {d?.model && <p>Written by {d.model}.</p>}
-        </SmallPrint>
+        </FinePrint>
       )}
-    </PageShell>
+    </TabBody>
   );
 }

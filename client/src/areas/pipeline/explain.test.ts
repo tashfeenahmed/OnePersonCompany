@@ -11,7 +11,7 @@ test("moments read as a person says them, in local time", () => {
   assert.equal(humanWhen(new Date(2026, 8, 26, 2, 0), now), "Sat 02:00");
   assert.equal(humanWhen(new Date(2026, 8, 10, 14, 5), now), "10 Sep 14:05");
   assert.equal(humanWhen(null, now), "never");
-  assert.equal(humanWhen("not a date", now), "—");
+  assert.equal(humanWhen("not a date", now), "-");
 });
 
 test("distances say in/ago in words", () => {
@@ -39,7 +39,7 @@ test("steps fall into four readable phases", () => {
 test("a run's colour and headline follow its worst outcome", () => {
   const base = { finishedAt: "x", planned: 15, completed: 2, skipped: 1, failed: 5, overBudget: 7, note: null, dry: false, trigger: "schedule" };
   assert.equal(runTone(base), "fail");
-  assert.equal(runHeadline(base), "2 of 15 done · 5 failed · 7 ran out of time");
+  assert.equal(runHeadline(base), "2 of 15 done, 5 failed, 7 ran out of time");
   assert.equal(runTone({ ...base, failed: 0 }), "warn");
   assert.equal(runTone({ ...base, failed: 0, overBudget: 0 }), "ok");
   assert.equal(runHeadline({ ...base, completed: 14, failed: 0, overBudget: 0 }), "Every due step finished");
@@ -62,7 +62,7 @@ test("attention explains a starved specialist and the steps squeezed out", () =>
   assert.deepEqual(items.map((i) => i.title), [
     "1 specialist never got to start",
     "1 step failed in the last run",
-    "1 step never ran — the night ran out of time",
+    "1 step never ran: the night ran out of time",
   ]);
   assert.match(items[0]!.detail, /40 other sub-agent jobs/);
   assert.match(items[2]!.detail, /Morning brief/);

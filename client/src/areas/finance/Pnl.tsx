@@ -1,11 +1,20 @@
-import { SelectField, SelectOption } from "@/components/ui/select-field";
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApi } from "@/hooks/useApi";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { SelectField, SelectOption } from "@/components/ui/select-field";
+import { Loading } from "@/components/ui/state";
+import { DataCell, DataRow, DataTable, Figure } from "@/components/DataPage";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { finance } from "@/lib/api/finance";
 import { count, pct } from "@/lib/format";
-import { amount, currencies } from "./format";
+import { plain } from "@/lib/plain";
+import { readable } from "@/lib/readable";
+import { cn } from "@/lib/utils";
+import { amount, costName, currencies, monthName } from "./format";
 
 /**
  * PROFIT AND LOSS — the portfolio in one table, and one venture in full.
@@ -35,19 +44,43 @@ function monthOptions(): string[] {
   return out;
 }
 
-function Badge({ actual }: { actual: boolean }) {
+const words = (note: string) => plain(readable(note));
+
+function Closed({ actual }: { actual: boolean }) {
   return (
-    <span
-      className={cn(
-        "rounded-full px-1.5 py-0.5 text-[11.5px] font-medium",
-        actual ? "bg-ok/20 text-foreground" : "bg-warn/25 text-foreground",
-      )}
-      title={actual ? "The month has closed; these are measurements of it." : "The month is still running. Revenue is the part measured so far; costs are the whole month's bill."}
+    <InfoHint
+      label={actual ? "About an actual month" : "About a part-month"}
+      text={<Badge variant={actual ? "ok" : "warn"}>{actual ? "Actual" : "Part-month"}</Badge>}
+      className="no-underline"
     >
-      {actual ? "actual" : "part-month"}
-    </span>
+      <p>{actual
+        ? "The month has closed. These figures are measurements of it."
+        : "The month is still running. Revenue is the part measured so far. Costs are the bill for the whole month."}</p>
+    </InfoHint>
   );
 }
+
+/** One money line: what it is on the left, how much on the right. */
+function Line({ label, value, note }: { label: ReactNode; value: ReactNode; note?: string | null }) {
+  return (
+    <li className="flex items-baseline gap-3 py-1">
+      <span className="type-body text-muted-foreground flex min-w-0 flex-1 items-center gap-0.5">
+        <span className="min-w-0 break-words">{label}</span>
+        {note && <InfoHint label="About this line" className="-my-1.5"><p>{words(note)}</p></InfoHint>}
+      </span>
+      <span className="type-body shrink-0 tabular-nums">{value}</span>
+    </li>
+  );
+}
+
+const COLUMNS = [
+  { label: "Venture" },
+  { label: "Revenue, net", right: true },
+  { label: "Costs", right: true },
+  { label: "Model spend", right: true },
+  { label: "Margin", right: true },
+  { label: "Detail", hidden: true },
+];
 
 export function Pnl() {
   const months = monthOptions();
@@ -55,295 +88,222 @@ export function Pnl() {
   const [open, setOpen] = useState<string | null>(null);
   const doc = useApi(() => finance.portfolio(month), [month]);
 
-  if (doc.error) return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Computing…</p>;
+  if (doc.error) return <p className="type-body text-muted-foreground">The API is not answering: {doc.error}</p>;
+  if (!doc.data) return <Loading what="the month" />;
   const d = doc.data;
+  const incomplete = d.ventures.some((v) => !v.complete);
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <SelectField aria-label="Month"
-          value={month}
-          onValueChange={(value) => setMonth(value)}
-          className="bg-card rounded-md px-3 py-1.5 text-[13.5px]"
-        >
-          {months.map((m) => <SelectOption key={m} value={m}>{m}</SelectOption>)}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <SelectField aria-label="Month" value={month} onValueChange={(value) => setMonth(value)} className="h-9 w-44">
+          {months.map((m) => <SelectOption key={m} value={m}>{monthName(m)}</SelectOption>)}
         </SelectField>
-        <Badge actual={d.actual} />
-        <span className="text-muted-foreground text-[12.5px]">
-          revenue {currencies(d.revenue.total.amounts)} · ledger {currencies(d.ledger.monthly)} / month ·{" "}
-          {currencies(d.ledger.unallocatedShared)} of it unallocated
-        </span>
+        <Closed actual={d.actual} />
+        <InfoHint label="How these figures are counted" wide>
+          <div className="max-h-[50vh] space-y-2 overflow-y-auto">{d.rules.map((r) => <p key={r}>{words(r)}</p>)}</div>
+        </InfoHint>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse">
-          <thead>
-            <tr className="text-muted-foreground border-b text-left text-[12px]">
-              <th className="pb-1.5 pr-3 font-normal">Venture</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Revenue (net)</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Costs</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Model $</th>
-              <th className="pb-1.5 pr-3 text-right font-normal">Margin</th>
-              <th className="pb-1.5 font-normal" />
-            </tr>
-          </thead>
-          <tbody>
-            {d.ventures.map((v) => (
-              <tr key={v.venture.id} className="border-line-soft border-b align-top">
-                <td className="py-1.5 pr-3 text-[13.5px]">
-                  <Link to={`/ventures/${v.venture.slug}`} className="hover:underline">{v.venture.name}</Link>
-                  <span className="text-muted-foreground ml-1.5 text-[12px]">{v.venture.stage}</span>
-                </td>
-                <td className="py-1.5 pr-3 text-right text-[13.5px] tabular-nums">{currencies(v.revenueNet)}</td>
-                <td className="py-1.5 pr-3 text-right text-[13.5px] tabular-nums">{currencies(v.costTotal)}</td>
-                <td className="py-1.5 pr-3 text-right text-[13.5px] tabular-nums">{amount(v.modelUsd, "USD")}</td>
-                <td className="py-1.5 pr-3 text-right text-[13.5px] tabular-nums">
-                  {v.margin.length === 0 ? "—" : v.margin.map((m) => (
-                    <div key={m.currency} className={cn(m.margin < 0 && "text-destructive")}>
-                      {amount(m.margin, m.currency)}
-                    </div>
-                  ))}
-                  {!v.complete && <div className="text-muted-foreground text-[11.5px]">at best — a cost has no price</div>}
-                </td>
-                <td className="py-1.5 text-right">
-                  <button
-                    onClick={() => setOpen(open === v.venture.slug ? null : v.venture.slug)}
-                    className="hover:bg-accent rounded-lg border px-2 py-0.5 text-[12px]"
-                  >
-                    {open === v.venture.slug ? "hide" : "detail"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="flex flex-wrap items-end gap-x-10 gap-y-3">
+        <Figure value={currencies(d.revenue.total.amounts)}>revenue</Figure>
+        <Figure value={currencies(d.ledger.monthly)}>costs a month, from the ledger</Figure>
+        <Figure value={currencies(d.ledger.unallocatedShared)}>of those costs, in no venture's margin</Figure>
       </div>
 
-      {open && <VentureDetail slug={open} month={month} />}
+      <Panel>
+        <PanelHeader
+          className="mb-3"
+          title="By venture"
+          info={<>
+            <p>One margin per currency. Two currencies are never added together.</p>
+            <p>A price nobody knows makes a margin look better than it is. “At best” marks those.</p>
+          </>}
+          meta={incomplete ? "Some costs have no price yet" : undefined}
+        />
+        {d.ventures.length === 0 && <p className="type-body text-muted-foreground">No ventures yet. Add one, and its money is counted here.</p>}
+        {d.ventures.length > 0 && <DataTable label="Profit by venture" columns={COLUMNS} className="md:-mx-3 md:w-[calc(100%+1.5rem)]">
+          {d.ventures.map((v) => {
+            const isOpen = open === v.venture.slug;
+            return (
+              <Fragment key={v.venture.id}>
+                <DataRow className={cn(isOpen && "md:[&>td]:bg-control/60")}>
+                  <DataCell className="leading-7 max-md:flex-1 max-md:basis-3/5">
+                    <Link to={`/ventures/${v.venture.slug}`} className="font-medium hover:underline">{v.venture.name}</Link>
+                    <span className="type-small text-muted-foreground ml-1.5">{v.venture.stage}</span>
+                  </DataCell>
+                  <DataCell right name="In" className="leading-7 max-md:order-2">{currencies(v.revenueNet)}</DataCell>
+                  <DataCell right name="Out" className="leading-7 max-md:order-2">{currencies(v.costTotal)}</DataCell>
+                  <DataCell right name="Model" className="leading-7 max-md:order-2">{amount(v.modelUsd, "USD")}</DataCell>
+                  <DataCell right name="Margin" className="leading-7 max-md:order-2">
+                    {v.margin.length === 0 ? "-" : v.margin.map((m, i) => (
+                      <span key={m.currency} className={cn("font-medium md:block", m.margin < 0 && "text-bad-ink")}>{i > 0 && <span className="md:hidden"> · </span>}{amount(m.margin, m.currency)}</span>
+                    ))}
+                    {!v.complete && <span className="type-small text-muted-foreground max-md:ml-1.5 md:block md:leading-4" title="A cost of this venture has no price yet.">at best</span>}
+                  </DataCell>
+                  <DataCell className="max-md:order-1 md:text-right">
+                    <Button variant="ghost" size="sm" className="h-7" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} the detail of ${v.venture.name}`}
+                      onClick={() => setOpen(isOpen ? null : v.venture.slug)}>
+                      Detail <ChevronDown className={cn("size-3.5 transition-transform duration-150", isOpen && "rotate-180")} strokeWidth={1.8} />
+                    </Button>
+                  </DataCell>
+                </DataRow>
+                {isOpen && (
+                  <tr className="max-md:block"><td colSpan={6} className="px-3 pt-3 pb-5 max-md:block max-md:px-0"><VentureDetail slug={v.venture.slug} month={month} /></td></tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </DataTable>}
+      </Panel>
 
-      <section className="mt-6 grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* THE TABLE ABOVE IS THE ALLOCATED HALF AND THIS IS THE WHOLE. Adding
             up the venture rows gives `revenue.allocated`; a charge whose
             product no venture is linked to, and the fees Stripe takes off the
             account, are in neither. They are here, with the reason, because a
             portfolio figure that quietly drops money is worse than no figure. */}
-        <div className="bg-card rounded-[14px] px-4.5 py-3.5">
-          <div className="text-[13.5px] font-medium">Revenue, at the portfolio</div>
-          <div className="mt-1 text-[20px] tabular-nums">{currencies(d.revenue.total.amounts)}</div>
-          <ul className="mt-1.5 space-y-0.5 text-[13px] tabular-nums">
-            <li>
-              {currencies(d.revenue.allocated.amounts)}{" "}
-              <span className="text-muted-foreground">allocated to a venture</span>
-            </li>
+        <Panel>
+          <PanelHeader title="Revenue, all ventures" info={<p>{words(d.revenue.basis)}</p>} />
+          <p className="type-figure-sm mt-2 tabular-nums">{currencies(d.revenue.total.amounts)}</p>
+          <ul className="mt-2">
+            <Line label="Linked to a venture" value={currencies(d.revenue.allocated.amounts)} />
             {d.revenue.unallocated.map((u) => (
-              <li key={u.currency}>
-                {amount(u.amount, u.currency)}{" "}
-                <span className="text-muted-foreground">
-                  not attributed to a venture
-                  {u.charges > 0 ? ` · ${count(u.charges)} charge${u.charges === 1 ? "" : "s"}` : ""}
-                </span>
-              </li>
+              <Line key={u.currency} note={u.note} value={amount(u.amount, u.currency)}
+                label={`Linked to no venture${u.charges > 0 ? ` · ${count(u.charges)} charge${u.charges === 1 ? "" : "s"}` : ""}`} />
             ))}
-            {d.revenue.unallocated.length === 0 && (
-              <li className="text-muted-foreground">Every measured receipt reached a venture.</li>
-            )}
+            {d.revenue.unallocated.length === 0 && <li className="type-small text-muted-foreground py-1">{d.revenue.total.amounts.length > 0 ? "All the measured revenue reached a venture." : "No revenue was measured in this month."}</li>}
           </ul>
-          {d.revenue.unallocated.map((u) => (
-            <p key={u.currency} className="text-muted-foreground mt-1.5 text-[12px] leading-relaxed">
-              {u.note}
-            </p>
-          ))}
-          <p className="text-muted-foreground mt-2 text-[12px] leading-relaxed">{d.revenue.basis}</p>
-        </div>
+        </Panel>
 
-        <div className="bg-card rounded-[14px] px-4.5 py-3.5">
-          <div className="text-[13.5px] font-medium">Stripe, settled — the portfolio</div>
+        <Panel>
+          <PanelHeader title="Stripe, settled" info={<p>The account's own settlement, dated by the ledger and after fees. It does not name products, so it checks the total for all ventures. Each venture's figure comes from its charges, which do name a product and do not show a fee.</p>} />
           {d.stripeSettled.length === 0 ? (
-            <p className="text-muted-foreground mt-1 text-[13px]">Nothing settled in {d.month}, or Stripe is not connected.</p>
-          ) : (
-            <ul className="mt-1.5 space-y-0.5 text-[13px] tabular-nums">
-              {d.stripeSettled.map((s) => (
-                <li key={s.currency}>
-                  {amount(s.net, s.currency)} net · gross {amount(s.gross, s.currency)} · fees {amount(s.fees, s.currency)} · tax withheld {amount(s.taxWithheld, s.currency)}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="text-muted-foreground mt-2 text-[12px] leading-relaxed">
-            The account's own settlement, dated by the ledger and net of fees. It has no product dimension, so it is
-            what the portfolio total above is measured against; the per-venture figures are measured from the charges
-            instead, which do carry a product and do not carry a fee.
-          </p>
-        </div>
+            <p className="type-body text-muted-foreground mt-2">Nothing settled in {monthName(d.month)}, or Stripe is not connected.</p>
+          ) : d.stripeSettled.map((s) => (
+            <div key={s.currency} className="mt-2">
+              <p className="type-figure-sm tabular-nums">{amount(s.net, s.currency)}</p>
+              <ul className="mt-2">
+                <Line label="Gross" value={amount(s.gross, s.currency)} />
+                <Line label="Fees" value={amount(s.fees, s.currency)} />
+                <Line label="Tax withheld" value={amount(s.taxWithheld, s.currency)} />
+              </ul>
+            </div>
+          ))}
+        </Panel>
 
-        <div className="bg-card rounded-[14px] px-4.5 py-3.5">
-          <div className="text-[13.5px] font-medium">Nobody's margin is carrying</div>
-          <div className="mt-1 text-[20px] tabular-nums">{currencies(d.ledger.unallocatedShared)}</div>
-          <ul className="text-muted-foreground mt-1.5 space-y-0.5 text-[12.5px]">
+        <Panel>
+          <PanelHeader title="Costs in no venture's margin" info={<>
+            <p>Every margin above is too good by this much, until you split these costs between the ventures.</p>
+            <p>Default rule: {d.ledger.defaultRule}. Each line shows the part that is not assigned yet.</p>
+          </>} actions={<Button asChild variant="ghost" size="sm" className="-mr-3"><Link to="/finance/allocation">Split costs</Link></Button>} />
+          <p className="type-figure-sm mt-2 tabular-nums">{currencies(d.ledger.unallocatedShared)}</p>
+          <ul className="mt-2">
             {/* THE REMAINDER, NOT THE WHOLE BILL. The heading's total is the
                 unallocated part, so a 90%-allocated €7.09 box printed as
                 "€7.09" beside a total of €0.71 read as a contradiction — and
                 as a much larger hole than there is. */}
             {d.ledger.unallocatedLines.slice(0, 6).map((l) => (
-              <li key={l.expenseId}>
-                {l.label} — {amount(l.monthly === null ? null : l.monthly * (1 - l.allocated), l.currency)}
-                {l.allocated > 0 ? ` of ${amount(l.monthly, l.currency)}, ${pct(l.allocated)} assigned` : ""}
-              </li>
+              <Line key={l.expenseId}
+                label={l.allocated > 0 ? `${costName(l.label)} · ${pct(l.allocated)} of ${amount(l.monthly, l.currency)} assigned` : costName(l.label)}
+                value={l.monthly === null ? "No price yet" : amount(l.monthly * (1 - l.allocated), l.currency)} />
             ))}
           </ul>
-          <p className="text-muted-foreground mt-2 text-[12px] leading-relaxed">
-            Every venture's margin above is this much too good until these are allocated. Default rule:{" "}
-            {d.ledger.defaultRule}.
-          </p>
-        </div>
-      </section>
+          {d.ledger.unallocatedLines.length > 6 && <p className="type-small text-muted-foreground mt-1">and {d.ledger.unallocatedLines.length - 6} more, on the Allocation tab</p>}
+        </Panel>
 
-      {/* MODEL SPEND IS DRAWN WHETHER OR NOT A MACHINE HAS A POWER PROFILE,
-          so it must not be nested inside the electricity block — on a box with
-          no profile, which is the ordinary state, the figure would be fetched
-          and never shown. The electricity cards sit beside it when there are
-          any; the point of the pairing is the comparison, and half of it is
-          always available. */}
-      <section className="mt-3">
-        <div className="text-[13.5px] font-medium">Model spend, and what the local machines drew</div>
-        <p className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">
-          Model spend through this box's runtime in {d.month}: {amount(d.modelSpend.usd, "USD")} over{" "}
-          {count(d.modelSpend.tokens)} tokens in {d.modelSpend.calls} calls. {d.modelSpend.note}
-        </p>
-        {d.power.length === 0 && (
-          <p className="text-muted-foreground mt-1.5 text-[12px] leading-relaxed">
-            No machine has a power profile, so there is no electricity figure to set beside that. Local inference
-            will keep looking free until one is typed in on the Power tab.
-          </p>
-        )}
-      </section>
-
-      {d.power.length > 0 && (
-        <section className="mt-3">
-          <div className="text-[13.5px] font-medium">Electricity</div>
-          <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+        {/* MODEL SPEND IS DRAWN WHETHER OR NOT A MACHINE HAS A POWER PROFILE,
+            because on a box with no profile, which is the ordinary state, the
+            figure would be fetched and never shown. The electricity lines sit
+            under it when there are any; the point of the pairing is the
+            comparison, and half of it is always available. */}
+        <Panel>
+          <PanelHeader title="Models and electricity" info={<p>{words(d.modelSpend.note)}</p>} />
+          <p className="type-figure-sm mt-2 tabular-nums">{amount(d.modelSpend.usd, "USD")}</p>
+          <p className="type-small text-muted-foreground mt-0.5">on models, for {count(d.modelSpend.tokens)} tokens in {count(d.modelSpend.calls)} calls</p>
+          <ul className="mt-2">
             {d.power.map((p) => (
-              <div key={p.machineId} className="bg-card rounded-[14px] px-4.5 py-3">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[17px] tabular-nums">{amount(p.amount, p.currency)}</span>
-                  <span className="text-[13px] font-medium">{p.label}</span>
-                  {p.confidence && (
-                    <span className="bg-accent rounded-full px-1.5 py-0.5 text-[11.5px]">{p.confidence} hours</span>
-                  )}
-                </div>
-                <p className="text-muted-foreground mt-1 text-[12px] leading-relaxed">{p.note}</p>
-              </div>
+              <Line key={p.machineId} note={p.note} value={amount(p.amount, p.currency)}
+                label={`${p.label}, electricity${p.confidence ? ` · ${p.confidence} hours` : ""}`} />
             ))}
-          </div>
-        </section>
-      )}
-
-      <ul className="text-muted-foreground mt-5 space-y-1 border-t pt-2 text-[12px] leading-relaxed">
-        {d.rules.map((r) => <li key={r}>{r}</li>)}
-      </ul>
+          </ul>
+          {d.power.length === 0 && (
+            <p className="type-small text-muted-foreground max-w-[60ch]">
+              No machine has a power profile, so there is no electricity figure to compare. Local inference looks free until you add one on the <Link to="/finance/power" className="text-foreground underline underline-offset-[3px]">Power tab</Link>.
+            </p>
+          )}
+        </Panel>
+      </div>
     </>
   );
 }
 
 function VentureDetail({ slug, month }: { slug: string; month: string }) {
   const doc = useApi(() => finance.venture(slug, month), [slug, month]);
-  if (doc.error) return <p className="text-destructive mt-3 text-[13px]">{doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground mt-3 text-[13px]">Computing…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">{doc.error}</p>;
+  if (!doc.data) return <Loading what="the venture" />;
   const d = doc.data;
 
   return (
-    <section className="bg-card mt-3 rounded-[14px] px-5 py-4">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[16px]">{d.venture.name} · {d.month}</h2>
-        <Badge actual={d.actual} />
-        <span className="text-muted-foreground text-[12.5px]">
-          {d.elapsedDays.toFixed(1)} of {d.daysInMonth} days
-        </span>
-      </div>
-
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        <div>
-          <div className="text-muted-foreground text-[12px]">Revenue, measured</div>
-          <div className="text-[18px] tabular-nums">{currencies(d.revenue.net)}</div>
-          {d.revenue.subscriptionRunRate.length > 0 && (
-            <div className="text-muted-foreground mt-1 text-[12.5px]">
-              live MRR {currencies(d.revenue.subscriptionRunRate)} — a run rate, not this month's money, and never
-              added to the figure above
-            </div>
-          )}
-          <ul className="mt-1.5 space-y-1 text-[12.5px]">
+    <section aria-label={`${d.venture.name}, ${monthName(d.month)}`} className="dashboard-enter">
+      <div className="grid gap-x-10 gap-y-5 lg:grid-cols-3">
+        <div className="min-w-0">
+          <p className="type-small text-muted-foreground">Revenue, measured</p>
+          <p className="type-figure-sm tabular-nums">{currencies(d.revenue.net)}</p>
+          <ul className="mt-1.5">
             {d.revenue.lines.map((l, i) => (
-              <li key={i}>
-                <span className="tabular-nums">{amount(l.net, l.currency)}</span>{" "}
-                <span className="text-muted-foreground">{l.source}{l.estimated ? " · estimated" : ""} · {l.kind}</span>
-              </li>
+              <Line key={i} note={`Source: ${l.source}. ${l.note}`} value={amount(l.net, l.currency)} label={`${l.kind}${l.estimated ? " · estimated" : ""}`} />
             ))}
-            {d.revenue.lines.length === 0 && <li className="text-muted-foreground">No measured revenue for this month.</li>}
+            {d.revenue.subscriptionRunRate.length > 0 && (
+              <Line label="Live MRR, a run rate" value={currencies(d.revenue.subscriptionRunRate)} note="A run rate is not this month's money. It is never added to the revenue above." />
+            )}
           </ul>
-          {d.revenue.unavailable.map((u) => (
-            <p key={u} className="text-muted-foreground mt-1.5 text-[12px] leading-relaxed">{u}</p>
-          ))}
+          {d.revenue.lines.length === 0 && <p className="type-small text-muted-foreground">No measured revenue for this month.</p>}
+          {d.revenue.unavailable.length > 0 && (
+            <InfoHint className="mt-1" label="What is not split per venture" text="What is not split per venture" wide>
+              {d.revenue.unavailable.map((u) => <p key={u}>{words(u)}</p>)}
+            </InfoHint>
+          )}
         </div>
 
-        <div>
-          <div className="text-muted-foreground text-[12px]">Costs</div>
-          <div className="text-[18px] tabular-nums">{currencies(d.costs.ledgerTotal)}</div>
-          <div className="text-muted-foreground mt-1 text-[12.5px]">
-            direct {currencies(d.costs.direct)} · allocated {currencies(d.costs.allocated)}
-          </div>
-          <ul className="mt-1.5 space-y-1 text-[12.5px]">
+        <div className="min-w-0">
+          <p className="type-small text-muted-foreground">Costs</p>
+          <p className="type-figure-sm tabular-nums">{currencies(d.costs.ledgerTotal)}</p>
+          <p className="type-small text-muted-foreground mt-0.5">{currencies(d.costs.direct)} direct, {currencies(d.costs.allocated)} allocated</p>
+          <ul className="mt-1.5">
             {d.costs.lines.slice(0, 12).map((l) => (
-              <li key={l.expenseId}>
-                <span className="tabular-nums">{amount(l.monthly, l.currency)}</span>{" "}
-                <span className="text-muted-foreground">
-                  {l.label}
-                  {l.direct ? "" : ` · ${pct(l.share)} of it, basis ${l.basis}`}
-                </span>
-              </li>
+              <Line key={l.expenseId} note={l.note} value={amount(l.monthly, l.currency)}
+                label={`${costName(l.label)}${l.direct ? "" : ` · ${pct(l.share)} of it, ${l.basis === "manual" ? "set by hand" : `by ${l.basis}`}`}`} />
             ))}
           </ul>
           {!d.costs.complete && (
-            <p className="text-muted-foreground mt-1.5 text-[12px] leading-relaxed">
-              No price yet for {d.costs.unpriced.join(", ")} — the margin below is a ceiling.
-            </p>
+            <p className="type-small text-muted-foreground mt-1">No price yet for {d.costs.unpriced.join(", ")}. The margin is at best this.</p>
           )}
         </div>
-      </div>
 
-      <div className="mt-3 border-t pt-2.5">
-        <div className="text-muted-foreground text-[12px]">Margin, one row per currency</div>
-        <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-          {d.margin.length === 0 && <span className="text-muted-foreground text-[13px]">Nothing measured on either side.</span>}
+        <div className="min-w-0">
+          <p className="type-small text-muted-foreground flex flex-wrap items-center gap-x-2">Margin <Closed actual={d.actual} /> <span>{Number(d.elapsedDays.toFixed(1))} of {d.daysInMonth} days</span></p>
+          {d.margin.length === 0 && <p className="type-body text-muted-foreground mt-1">Nothing measured on either side.</p>}
           {d.margin.map((m) => (
-            <div key={m.currency}>
-              <div className={cn("text-[20px] tabular-nums", m.margin < 0 && "text-destructive")}>
-                {amount(m.margin, m.currency)}
-              </div>
-              <div className="text-muted-foreground text-[12px]">
-                {amount(m.revenue, m.currency)} in, {amount(m.cost, m.currency)} out
-              </div>
+            <div key={m.currency} className="mt-0.5">
+              <p className={cn("type-figure-sm tabular-nums", m.margin < 0 && "text-bad-ink")}>{amount(m.margin, m.currency)}</p>
+              <p className="type-small text-muted-foreground">{amount(m.revenue, m.currency)} in, {amount(m.cost, m.currency)} out</p>
             </div>
           ))}
+          {d.projected && (
+            <div className="mt-4">
+              <p className="type-small text-muted-foreground flex items-center gap-0.5">
+                Projected to the end of the month
+                <InfoHint label="About the projection" className="-my-1.5"><p>{words(d.projected.method)}</p><p>Costs: {words(d.projected.costs)}.</p><p>Only revenue and model spend are projected.</p></InfoHint>
+              </p>
+              <p className="type-body tabular-nums">{d.projected.revenueNet.map((r) => amount(r.amount, r.currency)).join("  ·  ") || "-"}</p>
+            </div>
+          )}
+          <InfoHint className="mt-3" label="How these figures are counted" text="How these figures are counted" wide>
+            {d.rules.map((r) => <p key={r}>{words(r)}</p>)}
+          </InfoHint>
         </div>
       </div>
-
-      {d.projected && (
-        <div className="mt-3 border-t pt-2.5">
-          <div className="text-muted-foreground text-[12px]">
-            Projected to the end of {d.month} — revenue and model spend only
-          </div>
-          <div className="mt-1 text-[14px] tabular-nums">
-            {d.projected.revenueNet.map((r) => `${amount(r.amount, r.currency)}`).join("  ·  ") || "—"}
-          </div>
-          <p className="text-muted-foreground mt-1 text-[12px] leading-relaxed">{d.projected.method}</p>
-          <p className="text-muted-foreground text-[12px] leading-relaxed">Costs: {d.projected.costs}.</p>
-        </div>
-      )}
-
-      <ul className="text-muted-foreground mt-3 space-y-1 border-t pt-2 text-[12px] leading-relaxed">
-        {d.rules.map((r) => <li key={r}>{r}</li>)}
-      </ul>
     </section>
   );
 }

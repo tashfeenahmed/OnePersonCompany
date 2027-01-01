@@ -11,9 +11,9 @@
  * THE METRIC NAMES ARE META'S AND ARE DRAWN AS SUCH. There is no "reach"
  * column and there will not be one. `post_media_view` counts renders,
  * Instagram's `reach` counts unique accounts, and a shared column head would
- * be this component asserting they are the same figure. So the chips under a
- * post carry the platform's own spelling, and a metric that is absent has no
- * chip at all rather than a zero.
+ * be this component asserting they are the same figure. So the figures under a
+ * post carry the platform's own spelling, and a metric that is absent is not
+ * drawn at all rather than drawn as a zero.
  *
  * THE ACCOUNTS STRIP IS ABOVE THE POSTS ON PURPOSE. A Page that failed its
  * last read still shows its old posts, and a list of stale posts with no
@@ -33,12 +33,17 @@ import { when } from "@/lib/format";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { VentureTag } from "@/areas/mailflow/parts";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { useStore } from "@/lib/store";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { SocialPlatformLabel } from "@/components/SocialPlatform";
 import { socialfeedApi, type SocialAccount, type SocialPost } from "./api";
+
+const YEAR = { year: true, nullText: "-" } as const;
 
 export function PublishedTimeline({
   ventureId,
@@ -67,7 +72,7 @@ export function PublishedTimeline({
       const res = await socialfeedApi.collect();
       setSaid(
         res.ok
-          ? `${res.posts} posts from ${res.pages} page${res.pages === 1 ? "" : "s"}${res.problems.length ? ` · ${res.problems.length} refused` : ""}`
+          ? `${res.posts} posts from ${res.pages} page${res.pages === 1 ? "" : "s"}${res.problems.length ? `, ${res.problems.length} refused` : ""}`
           : (res.error ?? "nothing was read"),
       );
       doc.reload();
@@ -94,100 +99,101 @@ export function PublishedTimeline({
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {lead}
-        <Button variant="outline" disabled={busy} onClick={() => void collect()}>
-          {busy ? <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} /> : <RefreshCw className="size-[15px]" strokeWidth={1.8} />}
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void collect()}>
+          {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           Read the timelines
         </Button>
-        <span className="text-muted-foreground text-[12.5px]">
-          {d?.lastReadAt ? `Last read ${when(d.lastReadAt, { year: true })}` : "Not read since this server started"}
+        <span className="type-small text-muted-foreground">
+          {d?.lastReadAt ? `Last read ${when(d.lastReadAt, YEAR)}` : "Not read since this server started"}
         </span>
-        {said && <span className="text-[12.5px]">{said}</span>}
+        {said && <span role="status" className="type-small">{plain(said)}</span>}
       </div>
 
       {doc.error && (
-        <p className="text-muted-foreground mb-4 text-[14px]">
-          The posts API did not answer. <span className="text-destructive">{doc.error}</span>
+        <p role="alert" className="type-small bg-bad-bg text-bad-ink mb-4 rounded-lg px-3 py-2">
+          The posts API did not answer. {plain(doc.error)}
         </p>
       )}
-      {!d && !doc.error && <p className="text-muted-foreground text-[14px]">Reading…</p>}
+      {!d && !doc.error && <p role="status" className="type-body text-muted-foreground">Reading…</p>}
 
       {d && (
         <>
           {/* ------------------------------------------- the accounts */}
-          <div className="text-muted-foreground mt-1 mb-2 text-[12px] tracking-[0.06em] uppercase">
-            Where these were read from
-          </div>
-          {accounts.length === 0 ? (
-            <p className="text-muted-foreground text-[14px]">
-              {ventureId
-                ? "No Page is mapped to this venture, so nothing has been read for it. "
-                : "No Page has been read yet. "}
-              A Page is only read once it is mapped to a venture under{" "}
-              <Link to="/social/studio/publishing?tab=destinations" className="underline decoration-dotted">
-                Publishing → Destinations
-              </Link>{" "}
-              — a Meta token can administer Pages belonging to businesses this box has never heard of.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-px">
-              {accounts.map((a) => (
-                <AccountLine key={`${a.platform}:${a.pageId}`} account={a} />
-              ))}
-            </div>
-          )}
-          {/* THE COVERAGE LINE IS ABOUT "THESE PAGES", so it is drawn only when
-              there are some. With a venture chosen and no Page mapped to it the
-              line above has already said everything there is to say, and this
-              one would be pointing at an empty list. */}
-          {(accounts.length > 0 || !ventureId) && (
-            <p className="text-muted-foreground mt-1.5 text-[12.5px] leading-relaxed">
-              {/* NULL IS NOT ZERO. Before anything has been read this knows
-                  nothing about Instagram, and saying "none is linked" then
-                  would be a claim about Meta made out of an empty table. */}
-              {d.coverage.instagramLinked === null
-                ? "Nothing has been read yet, so whether any Instagram business account is linked is not known."
-                : d.coverage.instagramLinked === 0
-                  ? "No Instagram business account is linked to any of these Pages, so there is no Instagram media here. That is “not linked”, not “no posts”."
-                  : `${d.coverage.instagramLinked} Instagram account${d.coverage.instagramLinked === 1 ? "" : "s"} linked.`}{" "}
-              {d.coverage.note}
-            </p>
-          )}
-
-          {problems.length > 0 && (
-            <p className="text-muted-foreground mt-2 text-[12.5px]">
-              {problems.length} account{problems.length === 1 ? "" : "s"} reported a problem — Meta's own words are on
-              each row above. (#210) wants a Page token, (#100) means the metric no longer exists and (#190) means the
-              wrong kind of token; they are three different fixes.
-            </p>
-          )}
+          <Panel>
+            <PanelHeader
+              className="mb-1.5"
+              title="Where these were read from"
+              info={(accounts.length > 0 || !ventureId) && (
+                /* THE COVERAGE LINE IS ABOUT "THESE PAGES", so it is drawn
+                   only when there are some. NULL IS NOT ZERO: before anything
+                   has been read this knows nothing about Instagram, and saying
+                   "none is linked" then would be a claim about Meta made out
+                   of an empty table. */
+                <p>
+                  {d.coverage.instagramLinked === null
+                    ? "Nothing has been read yet, so whether any Instagram business account is linked is not known."
+                    : d.coverage.instagramLinked === 0
+                      ? "No Instagram business account is linked to any of these Pages, so there is no Instagram media here. That is “not linked”, not “no posts”."
+                      : `${d.coverage.instagramLinked} Instagram account${d.coverage.instagramLinked === 1 ? "" : "s"} linked.`}{" "}
+                  {plain(d.coverage.note)}
+                </p>
+              )}
+            />
+            {accounts.length === 0 ? (
+              <p className="type-small text-muted-foreground">
+                {ventureId
+                  ? "No Page is mapped to this venture, so nothing has been read for it. "
+                  : "No Page has been read yet. "}
+                A Page is only read once it is mapped to a venture under{" "}
+                <Link to="/social/studio/publishing?tab=destinations" className="text-foreground underline underline-offset-2">
+                  Publishing, Destinations
+                </Link>
+                . A Meta token can administer Pages belonging to businesses this box has never heard of.
+              </p>
+            ) : (
+              <ul>
+                {accounts.map((a) => (
+                  <AccountLine key={`${a.platform}:${a.pageId}`} account={a} />
+                ))}
+              </ul>
+            )}
+            {problems.length > 0 && (
+              <p className="type-small text-muted-foreground mt-2">
+                {problems.length} account{problems.length === 1 ? "" : "s"} reported a problem. Meta's own words are on
+                each row above. (#210) wants a Page token, (#100) means the metric no longer exists and (#190) means the
+                wrong kind of token; they are three different fixes.
+              </p>
+            )}
+          </Panel>
 
           {/* ---------------------------------------------- the posts */}
-          <div className="text-muted-foreground mt-7 mb-2 text-[12px] tracking-[0.06em] uppercase">
-            {d.posts.length} post{d.posts.length === 1 ? "" : "s"}
-          </div>
+          <SectionHeading
+            className="mt-7 mb-1"
+            info={<>
+              <p>{plain(d.metrics.note)}</p>
+              <p className="break-words">
+                Still valid on this Graph version: <code>{d.metrics.facebook.join(", ")}</code>. Retired by Meta on 15
+                November 2025 and now a hard error rather than a null:{" "}
+                <code>{d.metrics.retired.join(", ")}</code>.
+              </p>
+              <p>{plain(d.note)}</p>
+            </>}
+          >
+            {`${d.posts.length} post${d.posts.length === 1 ? "" : "s"}`}
+          </SectionHeading>
           {d.posts.length === 0 ? (
-            <p className="text-muted-foreground text-[14px]">
+            <p className="type-body text-muted-foreground">
               Nothing has been read yet. Press “Read the timelines”.
             </p>
           ) : (
-            <div className="flex flex-col gap-2">
+            <div>
               {d.posts.map((p) => (
                 <PostCard key={`${p.platform}:${p.id}`} post={p} />
               ))}
             </div>
           )}
-
-          <div className="text-muted-foreground mt-6 space-y-1.5 text-[12.5px] leading-relaxed">
-            <p>{d.metrics.note}</p>
-            <p>
-              Still valid on this Graph version: <code>{d.metrics.facebook.join(", ")}</code>. Retired by Meta on 15
-              November 2025 and now a hard error rather than a null:{" "}
-              <code>{d.metrics.retired.join(", ")}</code>.
-            </p>
-            <p>{d.note}</p>
-          </div>
         </>
       )}
     </div>
@@ -197,72 +203,77 @@ export function PublishedTimeline({
 function AccountLine({ account: a }: { account: SocialAccount }) {
   const bad = Boolean(a.error);
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1 text-[13.5px]">
-      <span className={cn("size-1.5 shrink-0 rounded-full", bad ? "bg-destructive" : a.lastOkAt ? "bg-ok" : "bg-warn")} />
-      <span className="min-w-[140px] truncate">{a.pageName ?? a.pageId}</span>
-      <SocialPlatformLabel platform={a.platform} className="text-muted-foreground text-[12.5px]" />
-      {a.ventureName && <span className="text-muted-foreground text-[12.5px]">{a.ventureName}</span>}
-      <span className="text-muted-foreground text-[12.5px]">
-        {a.posts === null ? "no posts read" : `${a.posts} posts`}
-      </span>
-      {/* TWO DATES, because a failing Page keeps the date it last worked and
-          one date could not say that. */}
-      <span className="text-muted-foreground text-[12.5px]">
-        read {when(a.lastOkAt, { year: true })}
-        {a.lastTriedAt && a.lastTriedAt !== a.lastOkAt ? ` · tried ${when(a.lastTriedAt, { year: true })}` : ""}
-      </span>
-      {a.error && <span className="text-destructive w-full text-[12.5px]">{a.error}</span>}
-      {a.insightsError && <span className="text-warn w-full text-[12.5px]">{a.insightsError}</span>}
-    </div>
+    <li className="type-small py-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <span
+          role="img"
+          aria-label={bad ? "The last read failed" : a.lastOkAt ? "Read" : "Never read"}
+          className={cn("size-2 shrink-0 rounded-full", bad ? "bg-destructive" : a.lastOkAt ? "bg-ok" : "bg-warn")}
+        />
+        <span className="min-w-0 truncate font-medium">{a.pageName ?? a.pageId}</span>
+        <SocialPlatformLabel platform={a.platform} className="text-muted-foreground gap-1.5 [&_svg]:size-3.5" />
+        {a.ventureName && <VentureTag ventureId={a.ventureId} name={a.ventureName} />}
+        {/* TWO DATES, because a failing Page keeps the date it last worked and
+            one date could not say that. */}
+        <span className="type-meta text-muted-foreground tabular-nums sm:ml-auto">
+          {a.posts === null ? "no posts read" : `${a.posts} posts`}, read {when(a.lastOkAt, { year: true, nullText: "never" })}
+          {a.lastTriedAt && a.lastTriedAt !== a.lastOkAt ? `, tried ${when(a.lastTriedAt, YEAR)}` : ""}
+        </span>
+      </div>
+      {a.error && <p className="text-bad-ink mt-0.5 pl-5">{plain(a.error)}</p>}
+      {a.insightsError && <p className="text-warn-ink mt-0.5 pl-5">{plain(a.insightsError)}</p>}
+    </li>
   );
 }
 
 function PostCard({ post: p }: { post: SocialPost }) {
   const metrics = Object.entries(p.metrics);
+  const [broken, setBroken] = useState(false);
   return (
-    <div className="bg-card border-line-soft rounded-xl p-4">
-      <div className="flex gap-3">
-        {p.imageUrl && (
-          /* The platform's own render. It is not proxied: these are public CDN
-             URLs on a post that is already public. */
-          <img src={p.imageUrl} alt="" className="border-line-soft size-16 shrink-0 rounded-lg border object-cover" />
+    <article className="flex gap-4 py-4">
+      {p.imageUrl && (
+        /* The platform's own render. It is not proxied: these are public CDN
+           URLs on a post that is already public, and they do expire. */
+        broken
+          ? <span className="bg-control type-meta text-muted-foreground grid size-20 shrink-0 place-items-center rounded-xl text-center max-sm:size-14">picture gone</span>
+          : <img src={p.imageUrl} alt="" loading="lazy" onError={() => setBroken(true)} className="bg-control size-20 shrink-0 rounded-xl object-cover max-sm:size-14" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="type-meta text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <SocialPlatformLabel platform={p.platform} className="gap-1.5 [&_svg]:size-3.5" />
+          {p.pageName && <span>{p.pageName}</span>}
+          {p.mediaType && <span>{p.mediaType}</span>}
+          <span className="tabular-nums">{when(p.createdTime, YEAR)}</span>
+          {p.fromDraft && (
+            <Link to="/social/studio/publishing?tab=queue" title={`Made here, as draft ${p.fromDraft.id}`} className="text-ok-ink underline underline-offset-2">
+              from draft {p.fromDraft.id}
+            </Link>
+          )}
+          {p.permalink && (
+            <a href={p.permalink} target="_blank" rel="noreferrer" className="hover:text-foreground inline-flex items-center gap-1 underline underline-offset-2">
+              open <ExternalLink className="size-3" strokeWidth={1.8} aria-hidden />
+            </a>
+          )}
+        </p>
+        <p className="type-body mt-1 max-w-[76ch] break-words whitespace-pre-wrap">{p.text ?? <span className="text-muted-foreground">No text.</span>}</p>
+        {metrics.length === 0 ? (
+          <p className="type-small text-muted-foreground mt-1.5">
+            No metric came back for this post. That is a Page permission, not zero engagement.
+          </p>
+        ) : (
+          /* THE PLATFORM'S OWN NAME, in a monospace face so it reads as a
+             field name rather than as a label somebody wrote. */
+          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            {metrics.map(([name, value]) => (
+              <div key={name} className="flex items-baseline gap-1.5">
+                <dt className="type-meta text-muted-foreground font-mono">{name}</dt>
+                <dd className="type-small font-medium tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
         )}
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
-            <SocialPlatformLabel platform={p.platform} className="text-muted-foreground" />
-            {p.pageName && <span className="text-muted-foreground">{p.pageName}</span>}
-            {p.mediaType && <span className="text-muted-foreground">{p.mediaType}</span>}
-            <span className="text-muted-foreground">{when(p.createdTime, { year: true })}</span>
-            {p.fromDraft && (
-              <Link to="/social/studio/publishing?tab=queue" className="text-ok underline decoration-dotted">
-                from draft {p.fromDraft.id}
-              </Link>
-            )}
-            {p.permalink && (
-              <a href={p.permalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline decoration-dotted">
-                open <ExternalLink className="size-3" strokeWidth={1.8} />
-              </a>
-            )}
-          </div>
-          <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{p.text ?? <span className="text-muted-foreground">No text.</span>}</p>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {metrics.length === 0 ? (
-              <span className="text-muted-foreground text-[12.5px]">
-                No metric came back for this post. That is a Page permission, not zero engagement.
-              </span>
-            ) : (
-              metrics.map(([name, value]) => (
-                /* THE PLATFORM'S OWN NAME, in a monospace chip so it reads as a
-                   field name rather than as a label somebody wrote. */
-                <span key={name} className="bg-accent rounded-md px-1.5 py-0.5 font-mono text-[12px]">
-                  {name} {value}
-                </span>
-              ))
-            )}
-          </div>
-          {p.note && <p className="text-muted-foreground mt-1 text-[12.5px]">{p.note}</p>}
-        </div>
+        {p.note && <p className="type-small text-muted-foreground mt-1">{plain(p.note)}</p>}
       </div>
-    </div>
+    </article>
   );
 }

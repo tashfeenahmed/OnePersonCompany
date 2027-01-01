@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
 import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
@@ -19,7 +20,7 @@ import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
  *   A PATH THAT MATCHES NOTHING IS AN ERROR WITH A NAME, never a zero. The
  *   server gathers every one of them into `mappingErrors` with the keys the
  *   document actually has, and they are printed at the top rather than left as
- *   an em dash on a row somebody would read as "quiet today".
+ *   a hyphen on a row somebody would read as "quiet today".
  *
  *   NOTHING IS ADDED ACROSS ENDPOINTS. Two products' “renders” share a word
  *   the owner chose and nothing else, so there is no total here and
@@ -74,24 +75,23 @@ export function ProductsPanel({ onCollected }: { onCollected?: () => void }) {
       />
 
       {!!d.mappingErrors.length && (
-        <div className="border-destructive/40 mb-4 rounded-[14px] border px-3.5 py-3">
-          <div className="text-destructive mb-1.5 text-[13.5px] font-medium">
+        <div className="bg-bad-bg mb-3 rounded-2xl px-4 py-3.5">
+          <div className="type-card text-bad-ink mb-1.5">
             {d.mappingErrors.length} mapping
             {d.mappingErrors.length === 1 ? "" : "s"} matched nothing
           </div>
           <div className="flex flex-col gap-1">
             {d.mappingErrors.map((e, i) => (
-              <div key={`${e.endpoint}:${e.label}:${i}`} className="text-[13px]">
-                <span className="font-mono">{e.endpoint}</span> ·{" "}
-                <span className="font-mono">{e.path}</span>{" "}
-                <span className="text-muted-foreground">{e.why}</span>
+              <div key={`${e.endpoint}:${e.label}:${i}`} className="type-small">
+                <span className="font-medium">{e.endpoint}</span>, <span className="font-mono">{e.path}</span>:{" "}
+                {plain(e.why)}
               </div>
             ))}
           </div>
-          <Note>
+          <p className="type-meta mt-2">
             A path that matches nothing is reported here and never recorded as a
             zero. Fix the mapping in Settings above.
-          </Note>
+          </p>
         </div>
       )}
 
@@ -106,29 +106,29 @@ export function ProductsPanel({ onCollected }: { onCollected?: () => void }) {
                     ? "bg-ok"
                     : e.reachable === false
                       ? "bg-destructive"
-                      : "bg-border",
+                      : "bg-muted-foreground/50",
                 )}
               />
-              <span className="text-[14px] font-medium">{e.label}</span>
-              <span className="text-muted-foreground min-w-0 truncate font-mono text-[12.5px]">
+              <span className="type-card">{e.label}</span>
+              <span className="text-muted-foreground min-w-0 truncate type-meta">
                 {e.url ?? "URL not cached until the first collection"}
               </span>
               {e.status !== null && (
-                <Badge variant="secondary" className="font-mono font-normal">
+                <Badge variant={e.reachable === false ? "destructive" : "muted"}>
                   {e.status}
                 </Badge>
               )}
-              <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px] tabular-nums">
-                {e.ms === null ? "—" : `${e.ms} ms`} · {ago(e.lastFetchedAt)}
+              <span className="text-muted-foreground ml-auto shrink-0 type-meta tabular-nums">
+                {e.ms === null ? "-" : `${e.ms} ms`} · {ago(e.lastFetchedAt)}
               </span>
             </div>
 
             {e.error && (
-              <p className="text-destructive mt-1 text-[12.5px]">{e.error}</p>
+              <p className="text-bad-ink mt-1 type-meta">{plain(e.error)}</p>
             )}
             {e.reachable === null && !e.error && (
-              <p className="text-muted-foreground mt-1 text-[13px]">
-                Never collected. That is not a failure — nothing has asked yet.
+              <p className="text-muted-foreground mt-1 type-small">
+                Never collected. That is not a failure: nothing has asked yet.
               </p>
             )}
 
@@ -137,18 +137,18 @@ export function ProductsPanel({ onCollected }: { onCollected?: () => void }) {
                 {e.metrics.map((m) => (
                   <div
                     key={`${m.label}:${m.path}`}
-                    className="flex flex-wrap items-baseline gap-2 text-[13px]"
+                    className="flex flex-wrap items-baseline gap-2 type-small"
                   >
                     <span className="text-muted-foreground">{m.label}</span>
                     <span className="tabular-nums">
-                      {m.value === null ? "—" : count(m.value)}
+                      {m.value === null ? "-" : count(m.value)}
                     </span>
                     {m.error && (
-                      <span className="text-destructive text-[12.5px]">{m.error}</span>
+                      <span className="text-bad-ink type-meta">{plain(m.error)}</span>
                     )}
-                    <code className="text-muted-foreground ml-auto truncate font-mono text-[12px]">
+                    <code className="text-muted-foreground type-meta ml-auto max-w-full truncate font-mono">
                       {m.path}
-                      {m.scope === "all endpoints" ? "" : ` · ${m.scope} only`}
+                      {m.scope === "all endpoints" ? "" : `, ${m.scope} only`}
                     </code>
                   </div>
                 ))}
@@ -156,12 +156,12 @@ export function ProductsPanel({ onCollected }: { onCollected?: () => void }) {
             )}
 
             {!e.metrics.length && !!e.keys?.length && (
-              <p className="text-muted-foreground mt-1.5 truncate font-mono text-[12.5px]">
+              <p className="text-muted-foreground type-meta mt-1.5 wrap-anywhere">
                 No metric mapped. The document's own keys: {e.keys.join(", ")}
               </p>
             )}
             {e.truncated && (
-              <p className="text-muted-foreground mt-1 text-[12.5px]">
+              <p className="text-muted-foreground mt-1 type-meta">
                 The document was truncated before it was stored, so a path deep
                 inside it may not resolve.
               </p>

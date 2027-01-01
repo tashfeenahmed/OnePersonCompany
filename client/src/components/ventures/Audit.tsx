@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { PageBody, Problem, Quiet, Stat, StateDot } from "@/components/ventures/PageBody";
 import { useApi } from "@/hooks/useApi";
 import type { Venture } from "@/lib/api";
 import { ventureApi, type Audit as AuditDoc, type AuditFinding } from "@/lib/api/ventures";
+import { count, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -91,163 +97,140 @@ export function Audit({ venture }: { venture: Venture }) {
     }
   }
 
+  const runs = history.data?.runs ?? [];
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16">
-      <div className="mx-auto flex w-full max-w-[940px] flex-col gap-6">
-        <section>
-          <div className="mb-2 flex items-center gap-2">
-            <h2 className="text-[14px] font-medium">SEO audit</h2>
-            {data && (
-              <span className="text-muted-foreground text-[12.5px]">
-                {new Date(data.ts).toLocaleString()}
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="ml-auto"
-              disabled={running || !venture.website}
-              onClick={() => void run()}
-            >
-              <Play className="size-3.5" strokeWidth={1.6} />
+    <PageBody>
+      <section>
+        <SectionHeading
+          meta={data && when(data.ts, { year: true })}
+          info={data && (
+            <>
+              <p>{plain(data.summary.scoreNote)}</p>
+              <p className="text-muted-foreground">{crawlNote(data)}</p>
+            </>
+          )}
+          actions={
+            <Button size="sm" variant="outline" disabled={running || !venture.website} onClick={() => void run()}>
+              <Play className="size-3.5" strokeWidth={1.7} />
               {running ? "Crawling…" : data ? "Run again" : "Run audit"}
             </Button>
-          </div>
+          }
+        >
+          SEO audit
+        </SectionHeading>
 
-          {!venture.website && (
-            <p className="text-muted-foreground text-[13.5px]">
-              {venture.name} has no website, so there is nothing to crawl.
-            </p>
-          )}
+        {!venture.website && <Quiet className="mt-2">{venture.name} has no website, so there is nothing to crawl.</Quiet>}
 
-          {running && (
-            <p className="text-muted-foreground text-[13.5px] leading-snug">
-              Crawling {venture.host ?? venture.website} — {since}s so far. It
-              fetches up to {data?.limits.pages ?? 60} pages from the home page
-              outwards with a pause between each, so a minute or two is normal.
-              Leaving this tab does not stop it; the finished audit is stored
-              and will be here when you come back.
-            </p>
-          )}
-
-          {failed && !running && (
-            <p className="text-destructive text-[13.5px]">{failed}</p>
-          )}
-
-          {/* The 404 for "never audited" carries the server's own sentence,
-              which already says what to press. It is shown as the state it is
-              rather than as an error. */}
-          {!data && !running && error && (
-            <p className="text-muted-foreground text-[13.5px]">{error}</p>
-          )}
-          {!data && !running && !error && loading && (
-            <p className="text-muted-foreground text-[13.5px]">
-              Reading the last audit…
-            </p>
-          )}
-        </section>
-
-        {data && (
-          <>
-            <Summary doc={data} />
-            <SiteChecks doc={data} />
-            <Findings doc={data} />
-            <SearchJoin doc={data} />
-          </>
+        {running && (
+          <p role="status" className="surface type-small text-muted-foreground mt-3 rounded-xl px-4 py-3">
+            Crawling {venture.host ?? venture.website}, {since}s so far. It fetches up to {data?.limits.pages ?? 60} pages
+            from the home page outwards with a pause between each, so a minute or two is normal. Leaving this tab does not
+            stop it; the finished audit is stored and will be here when you come back.
+          </p>
         )}
 
-        {/* --------------------------------------------------- history */}
-        <section>
-          <h2 className="mb-2 text-[14px] font-medium">Every run</h2>
-          {history.data?.runs.length ? (
-            <>
-              <p className="text-muted-foreground mb-2 text-[12.5px] leading-snug">
-                {history.data.note}
-              </p>
-              <div className="flex flex-col gap-px">
-                {history.data.runs.map((r) => (
-                  <div
-                    key={r.id}
-                    className={cn(
-                      "flex items-baseline gap-3 py-1 text-[13.5px]",
-                      data && r.ts === data.ts && "font-medium",
-                    )}
-                  >
-                    <span className="w-[168px] shrink-0">
-                      {new Date(r.ts).toLocaleString()}
-                    </span>
-                    <span className="text-muted-foreground text-[12.5px]">
-                      {r.pages} pages
-                    </span>
-                    <span className="text-muted-foreground text-[12.5px]">
-                      {r.issues} {r.issues === 1 ? "issue" : "issues"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p className="text-muted-foreground text-[13.5px]">
-              {history.error ?? "Nothing has been run yet."}
-            </p>
-          )}
-        </section>
-      </div>
-    </div>
+        {failed && !running && <Problem className="mt-3">{failed}</Problem>}
+
+        {/* The 404 for "never audited" carries the server's own sentence,
+            which already says what to press. It is shown as the state it is
+            rather than as an error. */}
+        {!data && !running && error && <Quiet className="mt-2">{plain(error)}</Quiet>}
+        {!data && !running && !error && loading && <Quiet className="mt-2">Reading the last audit…</Quiet>}
+
+        {data && <Summary doc={data} />}
+      </section>
+
+      {data && (
+        <div className="grid items-start gap-x-4 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]">
+          <div className="flex min-w-0 flex-col gap-8">
+            <Findings doc={data} />
+            <SearchJoin doc={data} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-8">
+            <SiteChecks doc={data} />
+            <History runs={runs} note={history.data?.note ?? null} error={history.error} current={data.ts} />
+          </div>
+        </div>
+      )}
+      {!data && <History runs={runs} note={history.data?.note ?? null} error={history.error} current={null} />}
+    </PageBody>
   );
 }
 
 /* ------------------------------------------------------------------ parts */
 
-function Summary({ doc }: { doc: AuditDoc }) {
+function History({ runs, note, error, current }: {
+  runs: { id: number | string; ts: string; pages: number; issues: number }[];
+  note: string | null;
+  error: string | null;
+  current: string | null;
+}) {
   return (
     <section>
-      <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
-        <Stat label="Pages reached" value={doc.summary.pages} />
-        <Stat label="Errors" value={doc.summary.errors} tone="bad" />
-        <Stat label="Warnings" value={doc.summary.warnings} tone="warn" />
-        <Stat label="Notices" value={doc.summary.notices} />
-      </div>
-      <p className="text-muted-foreground mt-2 text-[12.5px] leading-snug">
-        {doc.summary.scoreNote}
-      </p>
-      <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-        {doc.crawl.stoppedBecause === "the site was crawled to its end"
-          ? `The crawl reached the end of the site: ${doc.crawl.reached} pages in ${Math.round(doc.crawl.ms / 1000)}s.`
-          : `The crawl stopped because ${doc.crawl.stoppedBecause} — ${doc.crawl.reached} pages reached, ${doc.crawl.queuedButNotReached} found and not fetched. Every count below is about the pages that were reached.`}
-        {doc.crawl.blockedByRobots.length > 0 &&
-          ` ${doc.crawl.blockedByRobots.length} ${doc.crawl.blockedByRobots.length === 1 ? "URL was" : "URLs were"} left alone because robots.txt says so.`}
-      </p>
+      <SectionHeading className="mb-3" info={note && <p>{plain(note)}</p>}>Every run</SectionHeading>
+      {runs.length ? (
+        <Panel as="div" className="py-3 sm:py-3.5">
+          {runs.map((r) => (
+            <div key={r.id} className={cn("type-small flex min-h-8 items-center gap-3", r.ts === current && "font-medium")}>
+              <span className="min-w-0 flex-1 truncate">{when(r.ts, { year: true })}</span>
+              <span className="text-muted-foreground shrink-0 tabular-nums">{r.pages} pages</span>
+              <span className="text-muted-foreground w-18 shrink-0 text-right tabular-nums">
+                {r.issues} {r.issues === 1 ? "issue" : "issues"}
+              </span>
+            </div>
+          ))}
+        </Panel>
+      ) : (
+        <Quiet>{error ? plain(error) : "Nothing has been run yet."}</Quiet>
+      )}
     </section>
+  );
+}
+
+function crawlNote(doc: AuditDoc): string {
+  const reach =
+    doc.crawl.stoppedBecause === "the site was crawled to its end"
+      ? `The crawl reached the end of the site: ${doc.crawl.reached} pages in ${Math.round(doc.crawl.ms / 1000)}s.`
+      : `The crawl stopped because ${doc.crawl.stoppedBecause}: ${doc.crawl.reached} pages reached, ${doc.crawl.queuedButNotReached} found and not fetched. Every count here is about the pages that were reached.`;
+  const blocked = doc.crawl.blockedByRobots.length;
+  return plain(blocked ? `${reach} ${blocked} ${blocked === 1 ? "URL was" : "URLs were"} left alone because robots.txt says so.` : reach);
+}
+
+function Summary({ doc }: { doc: AuditDoc }) {
+  const ended = doc.crawl.stoppedBecause === "the site was crawled to its end";
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-4 max-sm:gap-2.5 lg:grid-cols-4">
+      <Stat label="Pages reached" value={count(doc.summary.pages)} note={ended ? "the whole site" : `${doc.crawl.queuedButNotReached} more not fetched`} />
+      <Stat label="Errors" value={count(doc.summary.errors)} tone={doc.summary.errors > 0 ? "bad" : undefined} />
+      <Stat label="Warnings" value={count(doc.summary.warnings)} tone={doc.summary.warnings > 0 ? "warn" : undefined} />
+      <Stat label="Notices" value={count(doc.summary.notices)} />
+    </div>
   );
 }
 
 function SiteChecks({ doc }: { doc: AuditDoc }) {
   return (
     <section>
-      <h2 className="mb-2 text-[14px] font-medium">The site itself</h2>
-      <p className="text-muted-foreground mb-2 text-[12.5px]">
-        Four checks that are about the whole site rather than about a page.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <SectionHeading className="mb-3" info={<p>Four checks that are about the whole site rather than about a page.</p>}>
+        The site itself
+      </SectionHeading>
+      <Panel as="div" className="flex flex-col gap-4">
         <Check
           title="robots.txt"
           state={doc.robots.present ? "ok" : "warn"}
           head={
             doc.robots.present
-              ? `Served, HTTP ${doc.robots.status ?? "—"} · ${doc.robots.rules.length} ${doc.robots.rules.length === 1 ? "rule" : "rules"} for “${doc.robots.agent ?? "*"}”`
-              : "No robots.txt. Not a fault — everything is allowed by default."
+              ? `Served, HTTP ${doc.robots.status ?? "-"} · ${doc.robots.rules.length} ${doc.robots.rules.length === 1 ? "rule" : "rules"} for “${doc.robots.agent ?? "*"}”`
+              : "No robots.txt. Not a fault: everything is allowed by default."
           }
-          note={doc.robots.note}
-        >
-          {doc.robots.sitemaps.length > 0 && (
-            <div className="text-muted-foreground text-[12.5px]">
-              Names {doc.robots.sitemaps.length}{" "}
-              {doc.robots.sitemaps.length === 1 ? "sitemap" : "sitemaps"}
-            </div>
-          )}
-        </Check>
-
+          note={[
+            doc.robots.sitemaps.length > 0
+              ? `Names ${doc.robots.sitemaps.length} ${doc.robots.sitemaps.length === 1 ? "sitemap" : "sitemaps"}.`
+              : null,
+            doc.robots.note,
+          ]}
+        />
         <Check
           title="Sitemap"
           state={doc.sitemap.found ? "ok" : "warn"}
@@ -256,9 +239,8 @@ function SiteChecks({ doc }: { doc: AuditDoc }) {
               ? `${doc.sitemap.found} · ${doc.sitemap.urls ?? "an unknown number of"} URLs`
               : `Not found. ${doc.sitemap.checked.length} ${doc.sitemap.checked.length === 1 ? "address was" : "addresses were"} tried.`
           }
-          note={doc.sitemap.note}
+          note={[doc.sitemap.note]}
         />
-
         <Check
           title="HTTPS"
           state={
@@ -266,7 +248,7 @@ function SiteChecks({ doc }: { doc: AuditDoc }) {
               ? "ok"
               : doc.https.httpRedirectsToHttps === false
                 ? "bad"
-                : "unknown"
+                : "off"
           }
           head={
             doc.https.httpRedirectsToHttps === null
@@ -275,16 +257,14 @@ function SiteChecks({ doc }: { doc: AuditDoc }) {
                 ? "http redirects to https."
                 : "http does not redirect to https."
           }
-          note={doc.https.note}
+          note={[doc.https.note]}
         />
-
         <Check
           title="Canonical host"
           state={
             doc.canonicalHost.answered === null
-              ? "unknown"
-              : doc.canonicalHost.answered.replace(/\/$/, "") ===
-                  doc.canonicalHost.requested.replace(/\/$/, "")
+              ? "off"
+              : doc.canonicalHost.answered.replace(/\/$/, "") === doc.canonicalHost.requested.replace(/\/$/, "")
                 ? "ok"
                 : "warn"
           }
@@ -293,33 +273,25 @@ function SiteChecks({ doc }: { doc: AuditDoc }) {
               ? `${doc.canonicalHost.requested} → ${doc.canonicalHost.answered}`
               : `${doc.canonicalHost.requested} did not answer.`
           }
-          note={doc.canonicalHost.note}
+          note={[doc.canonicalHost.note]}
         />
-      </div>
+      </Panel>
 
       {doc.links.broken.length > 0 && (
-        <div className="mt-3">
-          <h3 className="mb-1 text-[13.5px] font-medium">
-            Broken links · {doc.links.broken.length}
-          </h3>
-          <p className="text-muted-foreground mb-1.5 text-[12.5px]">
-            {doc.links.note}
-          </p>
-          <div className="flex flex-col gap-px">
+        <Panel as="div" className="mt-4">
+          <PanelHeader title="Broken links" meta={doc.links.broken.length} info={doc.links.note && <p>{plain(doc.links.note)}</p>} />
+          <div className="mt-1.5">
             {doc.links.broken.map((b) => (
-              <div key={b.url} className="flex items-baseline gap-2 text-[13.5px]">
-                <span className="text-destructive w-[42px] shrink-0 text-[12.5px]">
-                  {b.status || "—"}
-                </span>
-                <PageLink url={b.url} />
-                <span className="text-muted-foreground shrink-0 text-[12px]">
-                  from {b.linkedFrom.length}{" "}
-                  {b.linkedFrom.length === 1 ? "page" : "pages"}
+              <div key={b.url} className="type-small flex min-h-7 items-center gap-2.5">
+                <span className="text-bad-ink w-8 shrink-0 tabular-nums">{b.status || "-"}</span>
+                <PageLink url={b.url} className="flex-1" />
+                <span className="type-meta text-muted-foreground shrink-0">
+                  from {b.linkedFrom.length} {b.linkedFrom.length === 1 ? "page" : "pages"}
                 </span>
               </div>
             ))}
           </div>
-        </div>
+        </Panel>
       )}
     </section>
   );
@@ -327,50 +299,38 @@ function SiteChecks({ doc }: { doc: AuditDoc }) {
 
 function Findings({ doc }: { doc: AuditDoc }) {
   const groups = [
-    { key: "error" as const, label: "Errors", rows: doc.bySeverity.error },
-    { key: "warning" as const, label: "Warnings", rows: doc.bySeverity.warning },
-    { key: "notice" as const, label: "Notices", rows: doc.bySeverity.notice },
+    { key: "error" as const, label: "Errors", tone: "destructive" as const, rows: doc.bySeverity.error },
+    { key: "warning" as const, label: "Warnings", tone: "warn" as const, rows: doc.bySeverity.warning },
+    { key: "notice" as const, label: "Notices", tone: "muted" as const, rows: doc.bySeverity.notice },
   ].filter((g) => g.rows.length);
 
   if (!groups.length)
     return (
       <section>
-        <h2 className="mb-2 text-[14px] font-medium">Findings</h2>
-        <p className="text-muted-foreground text-[13.5px] leading-snug">
-          Nothing was found wrong with the {doc.summary.pages} pages this crawl
-          reached. That is not the same as a clean site: pages further in than
-          the crawl went were never looked at.
-        </p>
+        <SectionHeading className="mb-1">Findings</SectionHeading>
+        <Quiet>
+          Nothing was found wrong with the {doc.summary.pages} pages this crawl reached. That is not the same as a clean
+          site: pages further in than the crawl went were never looked at.
+        </Quiet>
       </section>
     );
 
   return (
     <section>
-      <h2 className="mb-2 text-[14px] font-medium">Findings</h2>
+      <SectionHeading className="mb-3">Findings</SectionHeading>
       <div className="flex flex-col gap-4">
         {groups.map((g) => (
-          <div key={g.key}>
-            <div className="mb-1.5 flex items-center gap-2">
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  g.key === "error" && "bg-destructive",
-                  g.key === "warning" && "bg-warn",
-                  g.key === "notice" && "bg-border",
-                )}
-              />
-              <h3 className="text-[13.5px] font-medium">{g.label}</h3>
-              <span className="text-muted-foreground text-[12.5px]">
-                {g.rows.reduce((n, f) => n + f.count, 0)} across {g.rows.length}{" "}
-                {g.rows.length === 1 ? "check" : "checks"}
+          <Panel as="div" key={g.key}>
+            <div className="flex min-h-7 items-center gap-2">
+              <Badge variant={g.tone}>{g.label}</Badge>
+              <span className="type-meta text-muted-foreground">
+                {g.rows.reduce((n, f) => n + f.count, 0)} across {g.rows.length} {g.rows.length === 1 ? "check" : "checks"}
               </span>
             </div>
-            <div className="flex flex-col gap-1.5">
-              {g.rows.map((f) => (
-                <FindingRow key={f.code} finding={f} />
-              ))}
+            <div className="mt-2 flex flex-col gap-4">
+              {g.rows.map((f) => <FindingRow key={f.code} finding={f} />)}
             </div>
-          </div>
+          </Panel>
         ))}
       </div>
     </section>
@@ -381,37 +341,36 @@ function FindingRow({ finding }: { finding: AuditFinding }) {
   const [open, setOpen] = useState(false);
   const shown = open ? finding.pages : finding.pages.slice(0, 4);
   return (
-    <div className="rounded-[14px] bg-card px-3 py-2.5">
-      <div className="flex items-baseline gap-2">
-        <span className="text-[13.5px]">{finding.what}</span>
-        <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">
+    <div>
+      <div className="flex items-start gap-1.5">
+        <h3 className="type-card">{plain(finding.what)}</h3>
+        {/* What the verdict was computed from, so it can be argued with. */}
+        <InfoHint label={`How “${finding.what}” was checked`} className="-my-0.5">
+          <p>{plain(finding.evidence)}</p>
+        </InfoHint>
+        <span className="type-meta text-muted-foreground ml-auto shrink-0 pt-0.5 tabular-nums">
           {finding.count} {finding.count === 1 ? "page" : "pages"}
         </span>
       </div>
-      {/* What the verdict was computed from, so it can be argued with. */}
-      <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-        {finding.evidence}
-      </p>
-      <div className="mt-1.5 flex flex-col gap-px">
-        {shown.map((p) => (
-          <PageLink key={p} url={p} />
-        ))}
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+        {shown.map((p) => <PageLink key={p} url={p} />)}
         {finding.pages.length > 4 && (
           <button
+            type="button"
+            aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="text-muted-foreground hover:text-foreground w-fit text-[12.5px]"
+            className="type-small text-muted-foreground hover:text-foreground decoration-foreground/25 underline underline-offset-[3px]"
           >
             {open ? "Fewer" : `${finding.pages.length - 4} more`}
           </button>
         )}
-        {finding.count > finding.pages.length && (
-          <span className="text-muted-foreground text-[12px]">
-            {finding.count - finding.pages.length} more pages are counted here
-            and not listed — the list is capped so one bad template does not
-            print sixty URLs.
-          </span>
-        )}
       </div>
+      {finding.count > finding.pages.length && (
+        <p className="type-meta text-muted-foreground mt-1">
+          {finding.count - finding.pages.length} more pages are counted here and not listed. The list is capped so one bad
+          template does not print sixty URLs.
+        </p>
+      )}
     </div>
   );
 }
@@ -419,38 +378,40 @@ function FindingRow({ finding }: { finding: AuditFinding }) {
 /**
  * THE ONE JOIN ON THIS PAGE. A crawl finds faults; Search Console knows which
  * pages anybody actually sees. Together they say which fault is worth the
- * afternoon — and the server's note is printed WORD FOR WORD because most of
+ * afternoon, and the server's note is kept WORD FOR WORD because most of
  * what it says is about what is NOT here.
  */
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_84px_60px_64px_minmax(90px,150px)] items-baseline gap-x-4";
+
 function SearchJoin({ doc }: { doc: AuditDoc }) {
+  const { note, ranked } = doc.search;
   return (
     <section>
-      <h2 className="mb-2 text-[14px] font-medium">
-        Against what Google actually shows
-      </h2>
-      <p className="text-muted-foreground mb-2 text-[12.5px] leading-snug">
-        {doc.search.note}
-      </p>
-      {doc.search.ranked.length > 0 && (
-        <div className="flex flex-col gap-px">
-          {doc.search.ranked.map((r) => (
-            <div key={r.page} className="flex items-baseline gap-3 py-1 text-[13.5px]">
+      <SectionHeading className="mb-3" info={ranked.length > 0 && <p>{plain(note)}</p>}>Against what Google shows</SectionHeading>
+      {ranked.length > 0 ? (
+        <Panel as="div">
+          <div className={cn(COLUMNS, "type-meta text-muted-foreground pb-1")}>
+            <span>Page</span>
+            <span className="text-right">Impressions</span>
+            <span className="hidden text-right sm:block">Clicks</span>
+            <span className="hidden text-right sm:block">Position</span>
+            <span className="hidden sm:block">Issues</span>
+          </div>
+          {ranked.map((r) => (
+            <div key={r.page} className={cn(COLUMNS, "type-small py-1.5")}>
               <PageLink url={r.page} />
-              <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">
-                {r.impressions.toLocaleString()} impressions
-              </span>
-              <span className="text-muted-foreground shrink-0 text-[12.5px]">
-                {r.clicks.toLocaleString()} clicks
-              </span>
-              <span className="text-muted-foreground w-[52px] shrink-0 text-right text-[12.5px]">
-                {r.position === null ? "unranked" : `#${r.position}`}
-              </span>
-              <span className="text-muted-foreground w-[150px] shrink-0 truncate text-[12px]">
-                {r.issues.join(", ")}
+              <span className="text-right tabular-nums">{count(r.impressions)}</span>
+              <span className="hidden text-right tabular-nums sm:block">{count(r.clicks)}</span>
+              <span className="text-muted-foreground hidden text-right tabular-nums sm:block">{r.position === null ? "unranked" : r.position}</span>
+              <span className="text-muted-foreground hidden truncate sm:block" title={r.issues.join(", ")}>{r.issues.join(", ")}</span>
+              <span className="type-meta text-muted-foreground col-span-2 sm:hidden">
+                {count(r.clicks)} clicks, {r.position === null ? "unranked" : `position ${r.position}`}{r.issues.length ? `, ${r.issues.join(", ")}` : ""}
               </span>
             </div>
           ))}
-        </div>
+        </Panel>
+      ) : (
+        <Quiet>{plain(note)}</Quiet>
       )}
     </section>
   );
@@ -458,65 +419,23 @@ function SearchJoin({ doc }: { doc: AuditDoc }) {
 
 /* ------------------------------------------------------------------ chrome */
 
-function Stat({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone?: "bad" | "warn";
-}) {
-  return (
-    <div className="rounded-[14px] bg-card px-3 py-2.5">
-      <div
-        className={cn(
-          "text-[20px] leading-tight tracking-tight",
-          value > 0 && tone === "bad" && "text-destructive",
-          value > 0 && tone === "warn" && "text-warn",
-        )}
-      >
-        {value.toLocaleString()}
-      </div>
-      <div className="text-muted-foreground mt-0.5 text-[12.5px]">{label}</div>
-    </div>
-  );
-}
+const STATE_WORD = { ok: "fine", warn: "worth a look", bad: "a problem", off: "not known" };
 
-function Check({
-  title,
-  state,
-  head,
-  note,
-  children,
-}: {
+function Check({ title, state, head, note }: {
   title: string;
-  state: "ok" | "warn" | "bad" | "unknown";
+  state: "ok" | "warn" | "bad" | "off";
   head: string;
-  note: string | null;
-  children?: React.ReactNode;
+  note: (string | null)[];
 }) {
   return (
-    <div className="rounded-[14px] bg-card p-3">
+    <div>
       <div className="flex items-center gap-2">
-        <span
-          className={cn(
-            "size-1.5 rounded-full",
-            state === "ok" && "bg-ok",
-            state === "warn" && "bg-warn",
-            state === "bad" && "bg-destructive",
-            state === "unknown" && "bg-border",
-          )}
-        />
-        <span className="text-[13.5px] font-medium">{title}</span>
+        <StateDot state={state} />
+        <h3 className="type-card">{title}</h3>
+        <span className="sr-only">{STATE_WORD[state]}</span>
       </div>
-      <div className="mt-1 text-[13.5px] break-words">{head}</div>
-      {children}
-      {note && (
-        <p className="text-muted-foreground mt-1 text-[12.5px] leading-snug">
-          {note}
-        </p>
-      )}
+      <p className="type-small mt-0.5 pl-3.5 break-words">{head}</p>
+      {note.some(Boolean) && <p className="type-meta text-muted-foreground mt-0.5 pl-3.5">{plain(note.filter(Boolean).join(" "))}</p>}
     </div>
   );
 }
@@ -524,13 +443,13 @@ function Check({
 /** A page the crawl reached, as a link to the real thing. The origin is
  *  dropped: sixty rows that all start with the same https://host are sixty
  *  rows whose first thirty characters carry no information. */
-function PageLink({ url }: { url: string }) {
+function PageLink({ url, className }: { url: string; className?: string }) {
   let shown = url;
   try {
     const u = new URL(url);
     shown = `${u.pathname}${u.search}` || "/";
   } catch {
-    /* Not a URL this browser can parse — show it whole rather than guess. */
+    /* Not a URL this browser can parse: show it whole rather than guess. */
   }
   return (
     <a
@@ -538,7 +457,7 @@ function PageLink({ url }: { url: string }) {
       target="_blank"
       rel="noreferrer"
       title={url}
-      className="text-muted-foreground hover:text-foreground min-w-0 truncate text-[12.5px]"
+      className={cn("type-small text-muted-foreground hover:text-foreground min-w-0 truncate", className)}
     >
       {shown}
     </a>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ImageOff } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import type { AdCard } from "@/data/widgets";
 
 /**
@@ -15,57 +15,53 @@ import type { AdCard } from "@/data/widgets";
 function Picture({ src, alt }: { src: string | null; alt: string }) {
   const [broken, setBroken] = useState(false);
   return (
-    <div className="bg-muted relative aspect-[1.91/1] w-full overflow-hidden rounded-t-[12px]">
+    <div className="bg-control relative aspect-[1.91/1] w-full overflow-hidden rounded-xl">
       {src && !broken ? (
         <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover" />
       ) : (
-        <div className="text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-1 text-[12px]">
+        <div className="text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-1 type-meta">
           <ImageOff className="size-5" strokeWidth={1.5} />
-          {src ? "image link expired" : "no image"}
+          {src ? "Image link expired" : "No image"}
         </div>
       )}
     </div>
   );
 }
 
-const STATUS_TONE: Record<string, string> = {
-  active: "bg-ok/15 text-ok",
-  paused: "bg-muted text-muted-foreground",
-  "not running": "bg-warn/15 text-warn",
-};
+const STATUS_TONE: Record<string, "ok" | "warn" | "muted"> = { active: "ok", "not running": "warn" };
 
 export function AdGallery({ ads, caption }: { ads: AdCard[]; caption?: string }) {
-  if (!ads.length) return <p className="text-muted-foreground mt-1 text-[13px]">No advertisements yet.</p>;
+  if (!ads.length) return <p className="type-small text-muted-foreground mt-1">No advertisements yet.</p>;
   return (
     <div className="mt-1">
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(250px,1fr))]">
+      <div className="grid gap-x-6 gap-y-8 [grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))]">
         {ads.map((a) => (
-          <article key={a.id} className="bg-background/60 flex flex-col overflow-hidden rounded-[12px] border border-transparent">
+          <article key={a.id} className="flex min-w-0 flex-col">
             <Picture src={a.image} alt={a.title ?? a.name} />
-            <div className="flex flex-1 flex-col gap-1.5 p-3">
+            <div className="flex flex-1 flex-col gap-1.5 pt-3">
               <div className="flex items-center gap-2">
-                <span className={cn("rounded-full px-2 py-px text-[11px] font-medium", STATUS_TONE[a.status] ?? STATUS_TONE.paused)}>{a.status}</span>
-                {a.cta && <span className="text-muted-foreground truncate text-[11.5px]">{a.cta}</span>}
+                <Badge variant={STATUS_TONE[a.status] ?? "muted"}>{a.status.slice(0, 1).toUpperCase() + a.status.slice(1)}</Badge>
+                {a.cta && <span className="type-meta text-muted-foreground truncate">{a.cta}</span>}
               </div>
-              <h3 className="line-clamp-2 text-[14px] leading-snug font-semibold">{a.title ?? a.name}</h3>
-              {a.body && <p className="text-foreground/80 line-clamp-3 text-[13px] leading-snug">{a.body}</p>}
+              <h3 className="type-card line-clamp-2">{a.title ?? a.name}</h3>
+              {a.body && <p className="type-small text-muted-foreground line-clamp-3">{a.body}</p>}
               {a.stats.length > 0 ? (
-                <div className="mt-auto grid grid-cols-4 gap-1 border-t pt-2">
+                <div className="mt-auto grid grid-cols-4 gap-2 pt-1.5">
                   {a.stats.map(([label, value]) => (
                     <div key={label} className="min-w-0">
-                      <div className="truncate text-[14px] font-semibold tabular-nums">{value}</div>
-                      <div className="text-muted-foreground text-[11px]">{label}</div>
+                      <div className="type-card truncate tabular-nums">{value}</div>
+                      <div className="type-meta text-muted-foreground">{label}</div>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-muted-foreground mt-auto border-t pt-2 text-[12px]">never delivered</div>
+                <div className="type-small text-muted-foreground mt-auto pt-1.5">Never delivered</div>
               )}
             </div>
           </article>
         ))}
       </div>
-      {caption && <p className="text-muted-foreground mt-2 text-[12px]">{caption}</p>}
+      {caption && <p className="type-meta text-muted-foreground mt-3">{caption}</p>}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, CircleDashed, Download, GalleryHorizontal, Loader2, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDashed, Download, Loader2, Send, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InfoHint } from "@/components/InfoHint";
 import { publishingApi } from "@/areas/publishing/api";
 import { useApi } from "@/hooks/useApi";
 import { carouselApi, type Carousel, type CarouselSlide, type SlideVerdict } from "@/lib/api/carousel";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -39,9 +41,9 @@ export function CarouselResult({ runId, version = 0, onDelete }: { runId: string
 }
 
 const VERDICT: Record<SlideVerdict, { label: string; icon: typeof CheckCircle2; className: string }> = {
-  pass: { label: "Passed the checks", icon: CheckCircle2, className: "text-emerald-600 dark:text-emerald-400" },
-  fail: { label: "Failed a check", icon: AlertTriangle, className: "text-destructive" },
-  unverified: { label: "Unverified — no vision model looked", icon: CircleDashed, className: "text-muted-foreground" },
+  pass: { label: "Passed the checks", icon: CheckCircle2, className: "text-ok-ink" },
+  fail: { label: "Failed a check", icon: AlertTriangle, className: "text-bad-ink" },
+  unverified: { label: "Unverified: no vision model looked", icon: CircleDashed, className: "text-muted-foreground" },
 };
 
 export function CarouselPanel({ carousel: c, onDelete }: { carousel: Carousel; onDelete?: () => Promise<void> }) {
@@ -81,74 +83,73 @@ export function CarouselPanel({ carousel: c, onDelete }: { carousel: Carousel; o
   }
 
   return (
-    <div className="bg-card mb-4 grid gap-3.5 rounded-[14px] p-4.5">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <GalleryHorizontal className="size-[15px] shrink-0 self-center" strokeWidth={1.8} />
-        <span className="text-[14.5px] font-medium tracking-tight">{c.title ?? "Carousel"}</span>
-        <span className="text-muted-foreground text-[13px]">
-          {c.width}×{c.height} · {c.slides.length} of 6 slides
-          {any ? ` · ${passed} passed` : ""}
-          {c.attempts > 1 ? ` · coded ${c.attempts} times` : ""}
+    <div className="mb-4 grid gap-4">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="type-section">{c.title ?? "Carousel"}</h3>
+        <InfoHint wide label="How this carousel was made" className="-ml-1">
+          <p>
+            Coded by {c.coderModel ?? "the workspace model"}
+            {c.visionModel ? `, checked by ${c.visionModel}` : ""}. The six were drawn as one strip and cut apart; every slide was also measured for text outside its frame or across a cut.
+          </p>
+          {c.visionNote && <p className="text-muted-foreground">{plain(c.visionNote)}</p>}
+        </InfoHint>
+        <span className="type-small text-muted-foreground">
+          {[`${c.width}×${c.height}`, `${c.slides.length} of 6 slides`, any ? `${passed} passed` : "", c.attempts > 1 ? `coded ${c.attempts} times` : ""].filter(Boolean).join(", ")}
         </span>
       </div>
-      <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-        Coded by {c.coderModel ?? "the workspace model"}
-        {c.visionModel ? `, checked by ${c.visionModel}` : ""}. The six were drawn as one strip and cut apart; every slide was also measured for text outside its frame or across a cut.
-        {c.visionNote ? ` ${c.visionNote}` : ""}
-      </p>
-      {c.error && <p className="text-destructive text-[13px] leading-relaxed">{c.error}</p>}
+      {c.error && <p className="type-small bg-bad-bg text-bad-ink rounded-lg px-3 py-2">{plain(c.error)}</p>}
 
       {/* THE STRIP, as it swipes: the one picture the six were cut from, so a
           shape that runs across a cut can be seen joining up. */}
       {c.strip && (
-        <div className="overflow-x-auto rounded-[10px] border">
+        <div className="overflow-x-auto rounded-xl" tabIndex={0} role="region" aria-label="The six slides as one strip">
           <img src={c.strip} alt={`All six slides of ${c.title ?? "the carousel"}, side by side`} loading="lazy" className="block h-40 w-auto max-w-none" />
         </div>
       )}
       {c.stripIssues.length > 0 && (
-        <ul className="text-muted-foreground grid gap-0.5 text-[12px] leading-snug">
-          {c.stripIssues.map((i) => <li key={i}>– {i}</li>)}
+        <ul className="type-meta text-muted-foreground grid list-disc gap-0.5 pl-4">
+          {c.stripIssues.map((i) => <li key={i}>{plain(i)}</li>)}
         </ul>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
         {c.slides.map((s) => <SlideCard key={s.n} runId={c.runId} slide={s} ratio={`${c.width} / ${c.height}`} />)}
       </div>
 
       {c.caption && (
         <div className="grid gap-1">
-          <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">Caption</div>
-          <p className="text-[13.5px] leading-relaxed whitespace-pre-line">{c.caption}</p>
+          <h4 className="type-small text-muted-foreground">Caption</h4>
+          <p className="type-body whitespace-pre-line">{c.caption}</p>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {any && (
           <Button asChild variant="outline" size="sm">
             <a href={carouselApi.zip(c.runId)} download>
-              <Download className="size-[14px]" strokeWidth={1.8} />
+              <Download />
               Download all as a zip
             </a>
           </Button>
         )}
         {complete && (
-          <Button variant="outline" size="sm" disabled={sending} onClick={() => void sendToPublishing()}>
-            {sending ? <Loader2 className="size-[14px] animate-spin" /> : <Send className="size-[14px]" strokeWidth={1.8} />}
+          <Button size="sm" disabled={sending} onClick={() => void sendToPublishing()}>
+            {sending ? <Loader2 className="animate-spin" /> : <Send />}
             Send to publishing
           </Button>
         )}
         {onDelete && (
-          <Button variant={armed ? "destructive" : "ghost"} size="sm" disabled={busy} className="ml-auto"
+          <Button variant={armed ? "destructive" : "ghost"} size="sm" disabled={busy} className={cn("sm:ml-auto", !armed && "text-muted-foreground")}
             onClick={() => (armed ? void remove() : setArmed(true))}>
-            {busy ? <Loader2 className="size-[14px] animate-spin" /> : <Trash2 className="size-[14px]" strokeWidth={1.8} />}
+            {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
             {armed ? "Delete it and the six pictures" : "Delete"}
           </Button>
         )}
       </div>
-      {problem && <p className="text-destructive text-[13px]">{problem}</p>}
+      {problem && <p role="alert" className="type-small text-bad-ink">{plain(problem)}</p>}
       {sent && (
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
-          {sent} All six slides go as one post. <Link to="/social/publishing" className="underline decoration-dotted">Open the queue</Link>.
+        <p role="status" className="type-small text-muted-foreground">
+          {plain(sent)} All six slides go as one post. <Link to="/social/publishing" className="text-foreground underline underline-offset-2">Open the queue</Link>.
         </p>
       )}
     </div>
@@ -159,25 +160,25 @@ function SlideCard({ runId, slide: s, ratio }: { runId: string; slide: CarouselS
   const v = VERDICT[s.verdict] ?? VERDICT.unverified;
   return (
     <figure className="grid min-w-0 content-start gap-1.5">
-      <div className="bg-muted overflow-hidden rounded-[10px] border" style={{ aspectRatio: ratio }}>
+      <div className="bg-control overflow-hidden rounded-xl" style={{ aspectRatio: ratio }}>
         {s.image
           ? <a href={s.image} target="_blank" rel="noreferrer"><img src={s.image} alt={`Slide ${s.n}: ${s.headline}`} loading="lazy" className="size-full object-contain" /></a>
-          : <span className="text-muted-foreground grid size-full place-items-center p-2 text-center text-[12px]">No picture{s.note ? ` — ${s.note}` : ""}</span>}
+          : <span className="type-meta text-muted-foreground grid size-full place-items-center p-2 text-center">No picture{s.note ? `. ${plain(s.note)}` : ""}</span>}
       </div>
       <figcaption className="grid gap-1">
-        <div className="flex items-center gap-1.5 text-[12.5px]">
+        <div className="type-small flex items-center gap-1.5">
           <span className="text-muted-foreground tabular-nums">{s.n}</span>
-          <v.icon className={cn("size-[13px] shrink-0", v.className)} strokeWidth={1.9} aria-label={v.label} />
-          <span className={cn("truncate", v.className)} title={v.label}>{s.verdict}{s.history.length > 1 && s.history[0]?.verdict === "fail" ? ` · fixed on try ${s.history.length}` : ""}</span>
+          <v.icon className={cn("size-3.5 shrink-0", v.className)} strokeWidth={1.9} aria-label={v.label} />
+          <span className={cn("truncate", v.className)} title={v.label}>{s.verdict}{s.history.length > 1 && s.history[0]?.verdict === "fail" ? `, fixed on try ${s.history.length}` : ""}</span>
           {s.image && (
-            <a href={carouselApi.slideDownload(runId, s.n)} download className="text-muted-foreground hover:text-foreground ml-auto" aria-label={`Download slide ${s.n}`} title="Download this slide">
-              <Download className="size-[13px]" strokeWidth={1.8} />
+            <a href={carouselApi.slideDownload(runId, s.n)} download className="text-muted-foreground hover:bg-control hover:text-foreground relative ml-auto grid size-6 place-items-center rounded-full" aria-label={`Download slide ${s.n}`} title="Download this slide">
+              <Download className="size-3.5" strokeWidth={1.8} />
             </a>
           )}
         </div>
         {s.issues.length > 0 && (
-          <ul className="text-muted-foreground grid gap-0.5 text-[11.5px] leading-snug">
-            {s.issues.map((i) => <li key={i}>– {i}</li>)}
+          <ul className="type-meta text-muted-foreground grid list-disc gap-0.5 pl-4">
+            {s.issues.map((i) => <li key={i}>{plain(i)}</li>)}
           </ul>
         )}
       </figcaption>

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { RoleIcon } from "@/components/org/RoleIcon";
 import { standing } from "@/components/org/roleLook";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import type { Subagent } from "@/lib/api/subagents";
 
@@ -46,14 +47,14 @@ export function SubagentRow({
   return (
     <Link
       to={to}
-      title={`${sa.name} — ${sa.title}. ${
+      title={`${sa.name}, ${sa.title}. ${
         last
-          ? `Last run ${ago(last.finishedAt ?? last.queuedAt)}: ${last.title}`
+          ? `Last run ${ago(last.finishedAt ?? last.queuedAt)}: ${plain(last.title, ": ")}`
           : "Nothing run yet."
       }`}
       className={cn(
-        "hover:bg-accent group flex items-center gap-2 rounded-md transition-colors",
-        dense ? "px-1.5 py-[3px]" : "-mx-1.5 px-1.5 py-1.5",
+        "hover:bg-control focus-visible:ring-ring group flex items-center gap-2 rounded-lg transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset",
+        dense ? "px-1.5 py-1" : "-mx-1.5 px-1.5 py-1.5",
         /* A worker the owner has switched off is drawn faded rather than
            hidden. It is still on the org — somebody has to be able to switch
            it back on, and a missing row is not a way to say "off". */
@@ -65,15 +66,12 @@ export function SubagentRow({
         className={dense ? "size-7" : "size-9"}
       />
       <span
-        className={cn(
-          "min-w-0 truncate",
-          dense ? "text-[12.5px]" : "text-[13.5px]",
-        )}
+        className="type-small min-w-0 truncate"
       >
         {label ?? sa.name}
       </span>
       {!dense && (
-        <span className="text-muted-foreground hidden shrink-0 text-[12.5px] sm:inline">
+        <span className="type-meta text-muted-foreground hidden shrink-0 sm:inline">
           {sa.title}
         </span>
       )}
@@ -81,7 +79,7 @@ export function SubagentRow({
       <span
         className={cn("ml-auto size-1.5 shrink-0 rounded-full", state.tone)}
       />
-      <span className="text-muted-foreground shrink-0 text-[12px]">
+      <span className="type-meta text-muted-foreground shrink-0">
         {state.word}
       </span>
 
@@ -91,7 +89,7 @@ export function SubagentRow({
           been a run — `standing` has already said "never run" and repeating it
           as "never" would be the same absence twice. */}
       {!dense && last && (
-        <span className="text-muted-foreground hidden w-[64px] shrink-0 text-right text-[12px] sm:block">
+        <span className="type-meta text-muted-foreground hidden w-[64px] shrink-0 text-right sm:block">
           {ago(last.finishedAt ?? last.queuedAt)}
         </span>
       )}

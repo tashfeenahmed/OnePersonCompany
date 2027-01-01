@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Camera, ExternalLink, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { InfoHint } from "@/components/InfoHint";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
+import { PageBody, Problem, Quiet } from "@/components/ventures/PageBody";
 import { useApi } from "@/hooks/useApi";
 import type { Venture } from "@/lib/api";
 import { BrandMeasuredSection } from "@/areas/seoops/BrandMeasuredSection";
@@ -10,7 +14,8 @@ import {
   type Rebrand,
   type RenderedReading,
 } from "@/lib/api/ventures";
-import { bytes } from "@/lib/format";
+import { bytes, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 
 /**
  * WHAT THE SITE ACTUALLY LOOKS LIKE, AND WHAT COLOURS IT ACTUALLY USES.
@@ -84,216 +89,204 @@ export function Site({ venture }: { venture: Venture }) {
     rebrand?.rendered ?? mine?.rendered?.reading ?? null;
   const renderedAt = rebrand ? rebrand.rendered.readAt : (mine?.rendered?.ts ?? null);
 
+  const colour = rebrand?.color ?? venture.color;
+  const taken = mine?.picture ?? null;
+  const age = taken?.ageDays ?? null;
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16">
-      <div className="mx-auto flex w-full max-w-[940px] flex-col gap-6">
-        {error && <p className="text-destructive text-[13.5px]">{error}</p>}
-        {failed && <p className="text-destructive text-[13.5px]">{failed}</p>}
+    <PageBody>
+      {error && <Problem>{error}</Problem>}
+      {failed && <Problem>{failed}</Problem>}
 
-        {!venture.website && (
-          <p className="text-muted-foreground text-[13.5px]">
-            {venture.name} has no website, so there is nothing to photograph and
-            nothing to read. Add one on the edit page.
-          </p>
-        )}
+      {!venture.website && (
+        <Quiet>
+          {venture.name} has no website, so there is nothing to photograph and nothing to read. Add one on the edit page.
+        </Quiet>
+      )}
 
-        {venture.website && (
-          <>
-            {/* ------------------------------------------------ picture */}
-            <section>
-              <div className="mb-2 flex items-center gap-2">
-                <h2 className="text-[14px] font-medium">The page</h2>
-                {venture.website && (
-                  <a
-                    href={venture.website}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
-                  >
-                    open it
-                    <ExternalLink className="size-3" strokeWidth={1.6} />
-                  </a>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto"
-                  disabled={busy !== null || !browser?.found}
-                  title={browser?.found ? undefined : (browser?.error ?? undefined)}
-                  onClick={() => void capture()}
-                >
-                  <Camera className="size-3.5" strokeWidth={1.6} />
-                  {busy === "shot" ? "Photographing…" : "Capture now"}
-                </Button>
-              </div>
-
-              {browser && (
-                <p className="text-muted-foreground mb-2 text-[12.5px] leading-snug">
-                  {browser.found ? browser.note : browser.error}
-                  {browser.found && (
-                    <>
-                      {" "}
-                      Taken with{" "}
-                      <span title={browser.path ?? undefined}>
+      {venture.website && (
+        <>
+          <div className="grid items-start gap-x-4 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]">
+            {/* -------------------------------------------------- picture */}
+            <section className="min-w-0">
+              <SectionHeading
+                className="mb-3"
+                info={browser && (
+                  <>
+                    <p>{plain((browser.found ? browser.note : browser.error) ?? "")}</p>
+                    {browser.found && (
+                      <p className="text-muted-foreground">
+                        Taken with{" "}
                         {browser.source === "configured"
                           ? "the browser configured under Site capture"
                           : "a browser found on this machine"}
-                      </span>
-                      .
-                    </>
-                  )}
-                </p>
-              )}
+                        {browser.path && <>: <span className="break-all">{browser.path}</span></>}.
+                      </p>
+                    )}
+                  </>
+                )}
+                actions={
+                  <>
+                    <Button asChild variant="ghost" size="sm">
+                      <a href={venture.website} target="_blank" rel="noreferrer">
+                        Open it
+                        <ExternalLink className="size-3.5" strokeWidth={1.7} />
+                      </a>
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={busy !== null || !browser?.found} onClick={() => void capture()}>
+                      <Camera className="size-3.5" strokeWidth={1.7} />
+                      {busy === "shot" ? "Photographing…" : "Capture now"}
+                    </Button>
+                  </>
+                }
+              >
+                The page
+              </SectionHeading>
 
-              {mine?.picture ? (
-                <figure className="flex flex-col gap-1.5">
+              {/* A browser that cannot be found is why the button is off, so
+                  it is said here and not only behind the "i". */}
+              {browser && !browser.found && browser.error && <Quiet className="mb-3">{plain(browser.error)}</Quiet>}
+
+              {taken ? (
+                <figure>
                   <img
-                    src={`${mine.picture.url}${shotAt ? `?t=${shotAt}` : ""}`}
-                    alt={`${venture.name}, ${new Date(mine.picture.ts).toLocaleString()}`}
-                    width={mine.last?.width ?? undefined}
-                    height={mine.last?.height ?? undefined}
-                    className="w-full rounded-[14px] border"
+                    src={`${taken.url}${shotAt ? `?t=${shotAt}` : ""}`}
+                    alt={`${venture.name}, ${new Date(taken.ts).toLocaleString()}`}
+                    width={mine?.last?.width ?? undefined}
+                    height={mine?.last?.height ?? undefined}
+                    className="bg-card w-full rounded-2xl"
                   />
-                  <figcaption className="text-muted-foreground text-[12.5px]">
-                    Captured {new Date(mine.picture.ts).toLocaleString()}
-                    {mine.picture.ageDays !== null &&
-                      ` · ${mine.picture.ageDays === 0 ? "today" : `${mine.picture.ageDays} days ago`}`}
-                    {mine.last?.width && mine.last.height
-                      ? ` · ${mine.last.width}×${mine.last.height}`
-                      : ""}
-                    {mine.last?.bytes ? ` · ${bytes(mine.last.bytes)}` : ""}
-                    {data && ` · re-taken every ${data.refreshEveryDays} days`}
-                    {mine.due && " · due for a fresh one"}
-                    {mine.picture.onDisk === false &&
-                      " · the file is no longer on disk, so this will not load"}
+                  <figcaption className="type-small text-muted-foreground mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <span>
+                      Captured {when(taken.ts, { year: true })}
+                      {age !== null && `, ${age < 1 ? "today" : `${Math.round(age)} ${Math.round(age) === 1 ? "day" : "days"} ago`}`}
+                    </span>
+                    {mine?.due && <Badge variant="warn">Due for a fresh one</Badge>}
+                    <InfoHint label="About this picture">
+                      {mine?.last?.width && mine.last.height && <p>{mine.last.width} by {mine.last.height} pixels{mine.last.bytes ? `, ${bytes(mine.last.bytes)}` : ""}</p>}
+                      {age !== null && <p>{age} days old</p>}
+                      {data && <p className="text-muted-foreground">Taken again every {data.refreshEveryDays} days.</p>}
+                    </InfoHint>
                   </figcaption>
+                  {taken.onDisk === false && (
+                    <Problem className="mt-2">The file is no longer on disk, so this will not load.</Problem>
+                  )}
                 </figure>
               ) : (
-                <p className="text-muted-foreground text-[13.5px]">
-                  {loading
-                    ? "Reading the capture table…"
-                    : "No picture has ever been taken of this one."}
-                </p>
+                <Quiet>{loading ? "Reading the capture table…" : "No picture has ever been taken of this one."}</Quiet>
               )}
 
               {/* The newest ATTEMPT, when it is not the newest picture: a
                   failed run does not delete the last good photograph, and an
                   old picture with no explanation looks like a stale page. */}
               {mine?.last && !mine.last.ok && (
-                <p className="text-destructive mt-1.5 text-[12.5px]">
-                  The last attempt, {new Date(mine.last.ts).toLocaleString()},
-                  failed: {mine.last.error ?? "no reason was recorded."}
-                </p>
+                <Problem className="mt-2">
+                  The last attempt, {when(mine.last.ts, { year: true })}, failed: {mine.last.error ?? "no reason was recorded."}
+                </Problem>
               )}
             </section>
 
-            {/* -------------------------------------------------- brand */}
-            <section>
-              <div className="mb-2 flex items-center gap-2">
-                <h2 className="text-[14px] font-medium">The two readings</h2>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ml-auto"
-                  disabled={busy !== null || !browser?.found}
-                  onClick={() => void reread()}
-                >
-                  <RefreshCw className="size-3.5" strokeWidth={1.6} />
-                  {busy === "brand"
-                    ? "Rendering…"
-                    : "Re-read brand from the rendered page"}
-                </Button>
-              </div>
-              <p className="text-muted-foreground mb-2.5 text-[12.5px] leading-snug">
-                The static reading is parsed from the HTML the server sent and
-                its stylesheets; the rendered one is taken from the DOM after a
-                browser ran the page. They are kept apart because a coarser
-                measurement must not overwrite a finer one.
-              </p>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Reading
-                  title="Static — from the HTML"
-                  when={venture.brand.enrichedAt}
-                  note={
-                    venture.brand.error ??
-                    "The venture’s own. This is where the favicon, the title and the ranked palette on every other page come from."
-                  }
-                  bad={!!venture.brand.error}
-                  pageTitle={venture.brand.title}
-                  swatches={venture.brand.palette.ranked.map((c) => c.hex)}
-                  extra={
-                    [
-                      venture.brand.fonts.length
-                        ? `Fonts: ${venture.brand.fonts.join(", ")}`
-                        : null,
-                      /* What could not be measured, and why — the half of the
-                         reading that says where it stopped. */
-                      ...venture.brand.notes,
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || null
-                  }
-                />
-                <Reading
-                  title="Rendered — from the DOM"
-                  when={renderedAt}
-                  note={
-                    rendered
-                      ? `${rendered.counts} colours counted across the rendered page.`
-                      : "Never read. Nothing on this venture comes from a rendered page yet."
-                  }
-                  pageTitle={rendered?.title ?? null}
-                  swatches={(rendered?.palette.ranked ?? []).map((c) => c.hex)}
-                  extra={rendered?.notes.length ? rendered.notes.join(" ") : null}
-                />
-              </div>
-
-              {/* WHICH ONE IS IN USE. Two palettes on a page with no statement
-                  about which one the app draws is a screen that measured
-                  something and answered nothing. */}
-              <div className="mt-3 rounded-[14px] bg-card px-3 py-2.5">
-                <div className="flex items-center gap-2 text-[13.5px]">
-                  <span
-                    className="size-[14px] rounded-[5px] border"
-                    style={{ background: rebrand?.color ?? venture.color }}
+            {/* ---------------------------------------------------- colours */}
+            <section className="min-w-0">
+              <SectionHeading className="mb-3">Colours</SectionHeading>
+              <div className="flex flex-col gap-4">
+                {/* WHICH ONE IS IN USE. Two palettes on a page with no statement
+                    about which one the app draws is a screen that measured
+                    something and answered nothing. */}
+                <Panel as="div">
+                  <PanelHeader
+                    title="In use"
+                    infoLabel="About the colour in use"
+                    info={
+                      <p>
+                        {plain(rebrand
+                          ? rebrand.brandNote
+                          : "The favicon, the title and the ranked palette are read from the raw HTML and are never touched by a rendered reading.")}
+                      </p>
+                    }
                   />
-                  <span>
-                    {venture.name}’s colour is{" "}
-                    {(rebrand?.color ?? venture.color).toUpperCase()}
-                  </span>
-                  <span className="text-muted-foreground text-[12.5px]">
-                    {source(rebrand?.colorSource ?? venture.colorSource)}
-                  </span>
-                </div>
-                <p className="text-muted-foreground mt-1.5 text-[12.5px] leading-snug">
-                  {rebrand
-                    ? rebrand.note
-                    : venture.colorSource === "owner"
-                      ? "It was typed by the owner, so no measurement may replace it."
-                      : "Re-reading the rendered page may replace it, and will say so when it does."}
-                </p>
-                <p className="text-muted-foreground mt-1.5 text-[12.5px] leading-snug">
-                  {rebrand
-                    ? rebrand.brandNote
-                    : "The brand block — the favicon, the title, the ranked palette — is read from the raw HTML by the venture’s own enrichment and is never touched by a rendered reading."}
-                </p>
-              </div>
+                  <div className="mt-2 flex items-center gap-3">
+                    <span aria-hidden className="size-10 shrink-0 rounded-[11px]" style={{ background: colour }} />
+                    <div>
+                      <p className="type-card">{colour.toUpperCase()}</p>
+                      <p className="type-meta text-muted-foreground">{source(rebrand?.colorSource ?? venture.colorSource)}</p>
+                    </div>
+                  </div>
+                  <p className="type-meta text-muted-foreground mt-3">
+                    {plain(rebrand
+                      ? rebrand.note
+                      : venture.colorSource === "owner"
+                        ? "Typed by you, so no measurement may replace it."
+                        : "Reading the rendered page again may replace it, and will say so when it does.")}
+                  </p>
+                </Panel>
 
-              {/* A THIRD READING, AND THE ONLY ONE TAKEN IN A LIVE DOCUMENT.
-                  The two above are both parses of text — one of the HTML that
-                  was shipped, one of the DOM after the browser ran. Neither
-                  can ask what a colour RESOLVED to or how much of the page is
-                  painted with it. This one does, through the DevTools
-                  protocol, and it says on every field which of the three (or
-                  the owner) produced it. It is opt-in per venture and never
-                  overwrites either reading above. */}
-              <BrandMeasuredSection venture={venture.slug} />
+                {/* A THIRD READING, AND THE ONLY ONE TAKEN IN A LIVE DOCUMENT.
+                    The two below are both parses of text: one of the HTML that
+                    was shipped, one of the DOM after the browser ran. Neither
+                    can ask what a colour RESOLVED to or how much of the page is
+                    painted with it. This one does, and it says on every field
+                    which of the three (or the owner) produced it. It is opt-in
+                    per venture and never overwrites either reading. */}
+                <BrandMeasuredSection venture={venture.slug} />
+              </div>
             </section>
-          </>
-        )}
-      </div>
-    </div>
+          </div>
+
+          {/* ---------------------------------------------------- readings */}
+          <section>
+            <SectionHeading
+              className="mb-3"
+              info={
+                <p>
+                  The static reading is parsed from the HTML the server sent and its stylesheets; the rendered one is
+                  taken from the page after a browser ran it. They are kept apart because a coarser measurement must not
+                  overwrite a finer one.
+                </p>
+              }
+              actions={
+                <Button size="sm" variant="ghost" disabled={busy !== null || !browser?.found} onClick={() => void reread()}>
+                  <RefreshCw className={busy === "brand" ? "size-3.5 animate-spin" : "size-3.5"} strokeWidth={1.7} />
+                  {busy === "brand" ? "Rendering…" : "Read the rendered page again"}
+                </Button>
+              }
+            >
+              The two readings
+            </SectionHeading>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Reading
+                title="Static, from the HTML"
+                when={venture.brand.enrichedAt}
+                note={
+                  venture.brand.error ??
+                  "The venture’s own. The favicon, the title and the ranked palette on every other page come from here."
+                }
+                bad={!!venture.brand.error}
+                pageTitle={venture.brand.title}
+                swatches={venture.brand.palette.ranked.map((c) => c.hex)}
+                fonts={venture.brand.fonts}
+                /* What could not be measured, and why: the half of the
+                   reading that says where it stopped. */
+                extra={venture.brand.notes}
+              />
+              <Reading
+                title="Rendered, from the page"
+                when={renderedAt}
+                note={
+                  rendered
+                    ? `${rendered.counts} colours counted across the rendered page.`
+                    : "Never read. Nothing on this venture comes from a rendered page yet."
+                }
+                pageTitle={rendered?.title ?? null}
+                swatches={(rendered?.palette.ranked ?? []).map((c) => c.hex)}
+                extra={rendered?.notes ?? []}
+              />
+            </div>
+          </section>
+        </>
+      )}
+    </PageBody>
   );
 }
 
@@ -301,11 +294,12 @@ export function Site({ venture }: { venture: Venture }) {
  *  is the content rather than the treatment. */
 function Reading({
   title,
-  when,
+  when: at,
   note,
   bad,
   pageTitle,
   swatches,
+  fonts = [],
   extra,
 }: {
   title: string;
@@ -314,47 +308,32 @@ function Reading({
   bad?: boolean;
   pageTitle: string | null;
   swatches: string[];
-  extra: string | null;
+  fonts?: string[];
+  extra: string[];
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-[14px] bg-card p-3">
-      <div className="text-[13.5px] font-medium">{title}</div>
-      <div className="text-muted-foreground text-[12.5px]">
-        {when ? new Date(when).toLocaleString() : "never"}
-      </div>
-      {pageTitle && <div className="text-[13.5px]">{pageTitle}</div>}
+    <Panel as="div">
+      <PanelHeader
+        title={title}
+        meta={when(at, { year: true, nullText: "never" })}
+        info={extra.length > 0 && extra.map((e) => <p key={e}>{plain(e)}</p>)}
+      />
+      {pageTitle && <p className="type-body mt-2">{pageTitle}</p>}
       {swatches.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {swatches.slice(0, 8).map((hex) => (
-            <span
-              key={hex}
-              title={hex}
-              className="size-[16px] rounded-[5px] border"
-              style={{ background: hex }}
-            />
+            <span key={hex} title={hex} className="ring-foreground/10 size-5 rounded-md ring-1 ring-inset" style={{ background: hex }} />
           ))}
         </div>
       )}
-      <p
-        className={
-          bad
-            ? "text-destructive text-[12.5px] leading-snug"
-            : "text-muted-foreground text-[12.5px] leading-snug"
-        }
-      >
-        {note}
-      </p>
-      {extra && (
-        <p className="text-muted-foreground text-[12.5px] leading-snug">{extra}</p>
-      )}
-    </div>
+      {fonts.length > 0 && <p className="type-small mt-2.5">{fonts.join(", ")}</p>}
+      {bad ? <Problem className="mt-2.5">{note}</Problem> : <p className="type-meta text-muted-foreground mt-2.5">{plain(note)}</p>}
+    </Panel>
   );
 }
 
 function source(kind: "owner" | "site" | "default"): string {
-  if (kind === "owner") return "chosen by the owner";
+  if (kind === "owner") return "chosen by you";
   if (kind === "site") return "measured from the site";
   return "one of the seven defaults";
 }
-
-

@@ -1,6 +1,6 @@
 import { useParams } from "react-router-dom";
-import { SubTabs } from "@/components/TabStrip";
-import { PageShell } from "@/components/PageShell";
+import { PageBody, PageTabs } from "@/components/DataPage";
+import { PageHeader } from "@/components/PageHeader";
 import { Ledger } from "./Ledger";
 import { Renewals } from "./Renewals";
 import { Allocation } from "./Allocation";
@@ -23,11 +23,11 @@ import { Power } from "./Power";
  */
 
 const TABS = [
-  { key: "ledger", label: "Ledger", sub: "Every recurring cost, per currency. A yearly bill counts as a twelfth a month; a one-off counts as nothing. A price nobody knows is a dash, not a zero." },
-  { key: "renewals", label: "Renewals", sub: "What renews next, and what you decided about it. Recording a decision here cancels nothing at the provider." },
-  { key: "allocation", label: "Allocation", sub: "How each shared bill is split between ventures. What is left unallocated stays unallocated — nobody's margin carries it." },
-  { key: "profit", label: "Profit", sub: "Revenue in, costs out, one row per currency. A closed month is an actual; the month running is a part-month with the projection method named." },
-  { key: "power", label: "Power", sub: "What the machine under the desk draws, so local inference is priced beside the providers it undercuts." },
+  { key: "ledger", label: "Ledger", sub: "Every recurring cost, per currency. A yearly bill counts as a twelfth each month. A one-off counts in neither total. A price nobody knows is a dash, not a zero." },
+  { key: "renewals", label: "Renewals", sub: "What renews next, and what you decided about it. A decision here cancels nothing at the provider." },
+  { key: "allocation", label: "Allocation", sub: "How each shared bill is split between ventures. What you do not split stays unallocated, and no venture's margin carries it." },
+  { key: "profit", label: "Profit", sub: "Revenue in and costs out, one row per currency. A closed month is an actual. The running month is a part-month, and the page names how it was projected." },
+  { key: "power", label: "Power", sub: "What the machine under the desk draws, so you can compare local inference with the providers it replaces." },
 ];
 
 export function Finance() {
@@ -36,21 +36,24 @@ export function Finance() {
   const current = TABS.find((t) => t.key === key)!;
 
   return (
-    <PageShell title="Finance" sub={current.sub} wide>
-      <SubTabs
-        tabs={TABS.map((t) => ({
-          key: t.key,
-          label: t.label,
-          to: t.key === "ledger" ? "/finance" : `/finance/${t.key}`,
-        }))}
-        activeKey={key}
-      />
-
-      {key === "ledger" && <Ledger />}
-      {key === "renewals" && <Renewals />}
-      {key === "allocation" && <Allocation />}
-      {key === "profit" && <Pnl />}
-      {key === "power" && <Power />}
-    </PageShell>
+    <>
+      <PageHeader title="Finance" info={<p>{current.sub}</p>}>
+        <PageTabs
+          tabs={TABS.map((t) => ({
+            key: t.key,
+            label: t.label,
+            to: t.key === "ledger" ? "/finance" : `/finance/${t.key}`,
+          }))}
+          activeKey={key}
+        />
+      </PageHeader>
+      <PageBody key={key}>
+        {key === "ledger" && <Ledger />}
+        {key === "renewals" && <Renewals />}
+        {key === "allocation" && <Allocation />}
+        {key === "profit" && <Pnl />}
+        {key === "power" && <Power />}
+      </PageBody>
+    </>
   );
 }

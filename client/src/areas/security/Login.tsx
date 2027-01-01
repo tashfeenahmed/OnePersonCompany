@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Lock, Loader2 } from "lucide-react";
+import { InfoHint } from "@/components/InfoHint";
+import { Problem } from "@/components/ventures/PageBody";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -65,52 +67,61 @@ export function Login() {
   const d = status.data;
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-      <div className="w-full max-w-[360px]">
-        <div className="mb-5 flex items-center gap-2.5">
-          <Lock className="size-4" strokeWidth={1.8} />
-          <h1 className="text-[20px] font-normal tracking-[-0.02em]">
-            {d && !d.enabled ? "This dashboard has no password" : "Sign in"}
-          </h1>
-        </div>
+    <div className="flex min-h-0 flex-1 items-center justify-center px-4 pb-[6vh]">
+      <div className="w-full max-w-[380px]">
+        <span aria-hidden className="bg-primary text-primary-foreground mb-5 grid size-9 place-items-center rounded-[10px]">
+          <Lock className="size-4" strokeWidth={1.9} />
+        </span>
+        <h1 className="text-[26px] leading-8 font-semibold tracking-[-0.025em]">
+          {d && !d.enabled ? "This dashboard has no password" : "Sign in"}
+        </h1>
 
         {status.error && (
-          <p className="text-muted-foreground text-[14px] leading-relaxed">
+          <p className="type-body text-muted-foreground mt-2">
             The API is not answering ({status.error}), so there is nothing to sign in to yet.
           </p>
         )}
 
         {d && !d.enabled && (
-          <p className="text-muted-foreground text-[14px] leading-relaxed">
-            /api is open to anything that can reach the port, which is the state this box ships in
-            and is fine while it is on loopback. Set a password in Settings → Security if it is ever
-            going to be reachable from anywhere else.
-          </p>
+          <>
+            <p className="type-body text-muted-foreground mt-2">
+              Anything that can reach this port can open it. That is fine while it is only reachable from this machine.
+            </p>
+            <p className="type-body text-muted-foreground mt-2">
+              Set a password in Settings, under Security, if it will ever be reachable from anywhere else.
+            </p>
+          </>
         )}
 
         {d?.enabled && !d.authenticated && (
-          <form onSubmit={(e) => void submit(e)} className="grid gap-3">
-            <div className="grid gap-1.5">
+          <form onSubmit={(e) => void submit(e)} className="mt-6 grid gap-4">
+            <div className="grid gap-2">
               <Label htmlFor="pw">Password</Label>
               <Input
                 id="pw"
                 type="password"
                 autoFocus
                 autoComplete="current-password"
+                aria-invalid={problem ? true : undefined}
+                className="h-11"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            <Button type="submit" disabled={busy || !password}>
-              {busy && <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />}
+            {problem && <Problem>{problem}</Problem>}
+            <Button type="submit" size="lg" className="h-11" disabled={busy || !password}>
+              {busy && <Loader2 className="size-4 animate-spin" strokeWidth={1.8} />}
               {busy ? "Checking…" : "Sign in"}
             </Button>
-            {problem && <p className="text-destructive text-[13.5px]">{problem}</p>}
-            <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-              One password, one owner — this is a lock on a door, not a user system. If it has been
-              forgotten, the service key in <span className="font-mono">server/data/service-key</span> on
-              this machine still opens the API, and the password can be removed from a shell.
-            </p>
+            <div>
+              <InfoHint label="Forgotten the password" text="Forgotten the password?">
+                <p>
+                  The service key in <span className="font-mono">server/data/service-key</span> on this machine still
+                  opens the API, and the password can be removed from a shell.
+                </p>
+                <p className="text-muted-foreground">One password, one owner. It is a lock on a door, not a user system.</p>
+              </InfoHint>
+            </div>
           </form>
         )}
       </div>

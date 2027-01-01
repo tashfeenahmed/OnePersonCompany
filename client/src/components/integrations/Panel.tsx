@@ -1,9 +1,14 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { ListPlus, RefreshCw } from "lucide-react";
+import { SectionHeading } from "@/components/Panel";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { calm } from "@/components/settings/hint";
 import { cn } from "@/lib/utils";
+
+/** The server's own sentences arrive with long dashes and capitals in them. */
+const tidy = (children: ReactNode) =>
+  Children.map(children, c => (typeof c === "string" ? calm(c) : c));
 
 /**
  * THE FURNITURE EVERY INTEGRATION PANEL SHARES, and the reason it is shared.
@@ -19,55 +24,52 @@ import { cn } from "@/lib/utils";
  * live in ./format.ts beside it.
  */
 
-/** A titled block: the rule, the uppercase heading, the freshness line on the
- *  right and an optional "Collect now". */
+/** A titled block: the heading, the freshness line and an optional "Collect
+ *  now" on its right. Space above it does the separating. */
 export function PanelSection({
   title,
+  info,
   meta,
+  actions,
   onCollect,
   collecting,
   children,
 }: {
   title: string;
+  /** What the figures leave out, one press away from the heading. */
+  info?: ReactNode;
   meta?: ReactNode;
+  actions?: ReactNode;
   onCollect?: () => void;
   collecting?: boolean;
   children: ReactNode;
 }) {
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          {title}
-        </div>
-        {meta && (
-          <span className="text-muted-foreground ml-auto text-[12.5px]">{meta}</span>
-        )}
-        {onCollect && (
-          <Button
-            variant="outline"
-            size="sm"
-            className={meta ? undefined : "ml-auto"}
-            onClick={onCollect}
-            disabled={collecting}
-          >
+    <section className="mt-9">
+      <SectionHeading
+        className="mb-3"
+        info={info}
+        meta={meta && <span className="inline-block first-letter:uppercase">{meta}</span>}
+        actions={onCollect ? (
+          <Button variant="outline" size="sm" onClick={onCollect} disabled={collecting}>
             <RefreshCw
               className={cn("size-3.5", collecting && "animate-spin")}
               strokeWidth={1.8}
             />
             {collecting ? "Collecting…" : "Collect now"}
           </Button>
-        )}
-      </div>
+        ) : actions}
+      >
+        {title}
+      </SectionHeading>
       {children}
-    </>
+    </section>
   );
 }
 
 /** One tile. The VALUE IS ALREADY FORMATTED by the caller — this component
  *  never touches a number, so it cannot round one, and a caller that means
- *  "nothing was measured" passes an em dash rather than a nought. */
+ *  "nothing was measured" passes a hyphen rather than a nought. */
 export type Tile = {
   v: ReactNode;
   /** The label under the figure, and the row's key. */
@@ -96,55 +98,39 @@ export type Tile = {
  */
 export function Tiles({ items, className }: { items: Tile[]; className?: string }) {
   return (
-    <div className={cn("mb-4 flex flex-wrap gap-2", className)}>
+    <div className={cn("mb-3 flex flex-wrap gap-3", className)}>
       {items.map((t) => (
         <div
           key={t.k}
           title={t.title}
-          className="bg-card min-w-[132px] flex-1 rounded-[14px] px-4.5 py-3.5"
+          className="surface min-w-[136px] flex-1 px-4 py-3.5"
         >
-          <div
-            className={cn(
-              "font-normal",
-              t.text
-                ? "truncate text-[16px] tracking-[-0.02em]"
-                : "text-[20px] tracking-[-0.03em] tabular-nums",
-            )}
-          >
+          <div className="type-meta text-muted-foreground first-letter:uppercase">{t.k}</div>
+          <div className={cn("mt-1", t.text ? "type-section leading-[26px] wrap-anywhere" : "type-figure-sm")}>
             {t.v}
           </div>
-          <div className="text-muted-foreground mt-0.5 text-[12.5px]">{t.k}</div>
         </div>
       ))}
     </div>
   );
 }
 
-/** The bordered list every panel puts its per-thing rows in. */
+/** The one surface every panel puts its per-thing rows in. Space separates
+ *  the rows; there is no line between them. */
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="overflow-hidden rounded-[14px] bg-card">{children}</div>;
+  return <div className="surface px-1.5 py-2">{children}</div>;
 }
 
 export function Row({
   children,
-  first,
   className,
 }: {
   children: ReactNode;
+  /** Kept for the panels that still say which row comes first. */
   first?: boolean;
   className?: string;
 }) {
-  return (
-    <div
-      className={cn(
-        "px-3.5 py-2.5",
-        !first && "border-line-soft border-t",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
+  return <div className={cn("type-small px-3 py-2.5", className)}>{children}</div>;
 }
 
 /**
@@ -165,22 +151,22 @@ export function MeterBar({
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-baseline gap-2 text-[13px]">
-        <span className="text-muted-foreground min-w-0 truncate font-mono">{label}</span>
+      <div className="type-small flex items-baseline gap-2">
+        <span className="text-muted-foreground min-w-0 truncate">{label}</span>
         <span className="ml-auto shrink-0 tabular-nums">
           {meter ? `${meter.percent}%` : <span className="text-muted-foreground">not read</span>}
         </span>
-        {right && <span className="text-muted-foreground shrink-0 text-[12.5px]">{right}</span>}
+        {right && <span className="text-muted-foreground type-meta shrink-0">{right}</span>}
       </div>
-      <div className="bg-accent mt-1 h-1.5 overflow-hidden rounded-full">
+      <div className="bg-control mt-1 h-[5px] overflow-hidden rounded-[3px]">
         {meter && (
           <div
             className={cn(
-              "h-full rounded-full",
+              "h-full rounded-[3px]",
               meter.level === "critical"
                 ? "bg-destructive"
                 : meter.level === "warn"
-                  ? "bg-amber-500"
+                  ? "bg-warn"
                   : "bg-ok",
             )}
             style={{ width: `${Math.min(100, Math.max(1, meter.percent))}%` }}
@@ -191,12 +177,11 @@ export function MeterBar({
   );
 }
 
-/** The grey folded line panels use for a source's own caveat — the same
- *  treatment tool call lines get, because both are the machine's own words. */
+/** The quiet line panels use for a source's own caveat. */
 export function Note({ children }: { children: ReactNode }) {
   return (
-    <p className="text-muted-foreground mt-2.5 text-[12.5px] leading-relaxed">
-      {children}
+    <p className="type-meta text-muted-foreground mt-2.5 max-w-[760px] first-letter:uppercase">
+      {tidy(children)}
     </p>
   );
 }
@@ -210,9 +195,9 @@ export function Note({ children }: { children: ReactNode }) {
  * own sentence: "connected, and the last collection found nothing" is a
  * different thing from "not connected", and both are different from an error.
  *
- * TWO PLACEMENTS, ONE IDEA. The default follows a section rule, because on an
- * integration panel this stands in place of a whole `PanelSection`. `boxed`
- * draws the dashed placeholder instead, for an empty state INSIDE a section —
+ * TWO PLACEMENTS, ONE IDEA. The default keeps a section's distance, because on
+ * an integration panel this stands in place of a whole `PanelSection`. `boxed`
+ * draws a quiet surface instead, for an empty state INSIDE a section —
  * a column with no cards, a dashboard with no widgets — where it has to occupy
  * the space the list would have taken or the page jumps when the first row
  * arrives. Four copies of that box had drifted to four paddings; this is one.
@@ -235,46 +220,27 @@ export function PanelEmpty({
   className?: string;
 }) {
   const link = action && (
-    <Link
-      to={action.to}
-      className="text-foreground hover:bg-accent ml-auto shrink-0 rounded-lg border px-2.5 py-1"
-    >
-      {action.label}
-    </Link>
+    <Button asChild variant="outline" size="sm" className="ml-auto shrink-0">
+      <Link to={action.to}>{action.label}</Link>
+    </Button>
   );
 
   /* The row only becomes a flex row when there is something to push to the
      far end of it. Without that guard a sentence containing a link or an
      emphasis would have each of its parts laid out as a flex item, breaking
      the one thing this component draws. */
-  if (boxed)
-    return (
-      <div
-        className={cn(
-          "border-line-soft text-muted-foreground rounded-[14px] border border-dashed px-4 py-6 text-[13.5px]",
-          action ? "flex items-center gap-3" : "text-center",
-          className,
-        )}
-      >
-        {children}
-        {link}
-      </div>
-    );
-
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <p
-        className={cn(
-          "text-muted-foreground text-[14px]",
-          action && "flex items-center gap-3",
-          className,
-        )}
-      >
-        {children}
-        {link}
-      </p>
-    </>
+    <div
+      className={cn(
+        "type-body text-muted-foreground",
+        boxed ? "surface px-4 py-5" : "mt-8",
+        action && "flex flex-wrap items-center gap-3",
+        className,
+      )}
+    >
+      {children}
+      {link}
+    </div>
   );
 }
 
@@ -317,23 +283,23 @@ export function Suggest({
     <div className="mt-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={onSuggest} disabled={busy}>
-          <Sparkles className="size-3.5" strokeWidth={1.8} />
+          <ListPlus className="size-3.5" strokeWidth={1.8} />
           Suggest from ventures
         </Button>
         {items !== null && !items.length && (
-          <span className="text-muted-foreground text-[13px]">{nothing}</span>
+          <span className="type-small text-muted-foreground">{nothing}</span>
         )}
-        {problem && <span className="text-destructive text-[13px]">{problem}</span>}
+        {problem && <span className="type-small text-bad-ink">{problem}</span>}
       </div>
 
       {!!items?.length && (
-        <div className="mt-2 rounded-[14px] bg-card p-3.5">
-          <div className="mb-1.5 text-[13.5px] font-medium">
+        <div className="surface mt-2 p-4">
+          <div className="type-card mb-1.5">
             {items.length} {noun}
             {items.length === 1 ? "" : "s"} not on the list yet
           </div>
-          <p className="text-muted-foreground font-mono text-[12.5px] leading-relaxed">
-            {items.join(" · ")}
+          <p className="type-small text-muted-foreground wrap-anywhere">
+            {items.join(", ")}
           </p>
           {note && <Note>{note}</Note>}
           <Button size="sm" className="mt-3" onClick={onAdd} disabled={busy}>

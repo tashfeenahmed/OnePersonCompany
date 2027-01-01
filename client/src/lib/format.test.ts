@@ -180,7 +180,9 @@ test("money keeps the currency it was earned in and never converts", () => {
      three screens. A$11.58 and $11.58 are different amounts of money. */
   assert.equal(money(12, "EUR"), "€12.00");
   assert.equal(money(12, "AUD"), "A$12.00");
-  assert.equal(money(12, "usd"), "US$12.00");
+  assert.equal(money(12, "usd"), "$12.00");
+  assert.equal(money(-12, "USD"), "-$12.00");
+  assert.equal(money(12, "CAD"), "CA$12.00", "every other dollar keeps its letters");
 });
 
 test("money keeps the cents above a thousand unless the caller drops them", () => {
@@ -243,6 +245,7 @@ test("splitMoney parts a currency string at the cents and nothing else", () => {
   assert.deepEqual(splitMoney("€63.47"), { whole: "€63", cents: ".47" });
   assert.deepEqual(splitMoney("≈US$1,015.36"), { whole: "≈US$1,015", cents: ".36" });
   assert.deepEqual(splitMoney("-US$5.00"), { whole: "-US$5", cents: ".00" });
+  assert.deepEqual(splitMoney("-$5.00"), { whole: "-$5", cents: ".00" });
   assert.equal(splitMoney("$212"), null);
   assert.equal(splitMoney("8h 35m"), null);
   assert.equal(splitMoney("12.5%"), null);

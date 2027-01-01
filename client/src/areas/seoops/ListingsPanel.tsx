@@ -2,11 +2,14 @@ import { SelectField, SelectOption } from "@/components/ui/select-field";
 import type { ComponentProps } from "react";
 import { Badge } from "@/components/ui/badge";
 import { useState } from "react";
-import { Loader2, RefreshCw } from "lucide-react";
+import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Field } from "@/components/DataPage";
+import { plain } from "@/lib/plain";
 import { ago, pct } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Note, PanelSection, Row, Rows, Tiles } from "@/components/integrations/Panel";
 import { seoopsApi, type ListingCell, type ListingState } from "@/lib/api/seoops";
 
@@ -34,25 +37,18 @@ const TONE: Record<ListingState, ComponentProps<typeof Badge>["variant"]> = {
   submitted: "ok",
   /* Evidence, not a tick — so it reads as "look at this", not "done". */
   detected: "warn",
-  pending: "outline",
-  skipped: "secondary",
-  not_listed: "secondary",
-};
-
-/** The two edges the variants cannot carry: nothing has been asked for yet,
- *  and a row somebody deliberately took out of the count. */
-const EDGE: Partial<Record<ListingState, string>> = {
-  pending: "border-dashed",
-  skipped: "opacity-60",
+  pending: "muted",
+  skipped: "muted",
+  not_listed: "muted",
 };
 
 const LABEL: Record<ListingState, string> = {
-  confirmed: "confirmed",
-  submitted: "submitted",
-  detected: "detected",
-  pending: "preparing",
-  skipped: "skipped",
-  not_listed: "not listed",
+  confirmed: "Confirmed",
+  submitted: "Submitted",
+  detected: "Detected",
+  pending: "Preparing",
+  skipped: "Skipped",
+  not_listed: "Not listed",
 };
 
 export function ListingsPanel({ venture }: { venture?: string }) {
@@ -125,7 +121,7 @@ export function ListingsPanel({ venture }: { venture?: string }) {
       meta={
         <span className="flex items-center gap-3">
           <span>
-            {d.catalogue.count} directories · {d.catalogue.detectable} can be probed
+            {d.catalogue.count} directories, {d.catalogue.detectable} can be probed
           </span>
           <Button variant="outline" size="sm" disabled={detecting} onClick={() => void detect()}>
             {detecting ? (
@@ -142,102 +138,101 @@ export function ListingsPanel({ venture }: { venture?: string }) {
         items={[
           { v: String(totals.confirmed), k: "confirmed by you" },
           { v: String(totals.submitted), k: "submitted, waiting" },
-          { v: String(totals.detected), k: "detected — evidence, not a tick" },
+          { v: String(totals.detected), k: "detected, which is evidence and not a tick" },
           { v: String(totals.skipped), k: "skipped as not applicable" },
         ]}
       />
 
-      {problem && <p className="text-destructive mb-2 text-[13.5px]">{problem}</p>}
+      {problem && <p role="alert" className="type-small text-bad-ink mb-2">{problem}</p>}
 
       <Rows>
         {shown.map((v, i) => (
           <Row key={v.ventureId} first={i === 0}>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-[14px] font-medium">{v.venture}</span>
-              {v.host && <span className="text-muted-foreground font-mono text-[12.5px]">{v.host}</span>}
-              <span className="text-muted-foreground ml-auto text-[12.5px] tabular-nums">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <span className="type-card">{v.venture}</span>
+              {v.host && <span className="type-small text-muted-foreground">{v.host}</span>}
+              <span className="type-small text-muted-foreground tabular-nums sm:ml-auto">
                 {v.summary.confirmed + v.summary.submitted} of {v.summary.of - v.summary.skipped} worked
-                {v.summary.donePct === null ? " — every row skipped" : ` · ${pct(v.summary.donePct / 100)}`}
+                {v.summary.donePct === null ? ", every row skipped" : `, ${pct(v.summary.donePct / 100)}`}
               </span>
             </div>
 
-            <div className="border-line-soft mt-2 overflow-hidden rounded-[11px] border">
-              {v.directories.map((cell, j) => {
+            <div className="mt-2 space-y-1">
+              {v.directories.map((cell) => {
                 const key = `${v.ventureId}:${cell.directory}`;
+                const unfolded = open === key;
                 return (
-                  <div key={cell.directory} className={cn(j > 0 && "border-line-soft border-t")}>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 text-[13px]">
+                  <div key={cell.directory}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <button
-                        className="hover:text-foreground text-left"
-                        onClick={() => setOpen(open === key ? null : key)}
-                        title={cell.note}
+                        type="button"
+                        aria-expanded={unfolded}
+                        className="type-body focus-visible:ring-ring hover:text-foreground -ml-1 flex items-center gap-1 rounded-md px-1 py-1 text-left outline-none focus-visible:ring-2"
+                        onClick={() => setOpen(unfolded ? null : key)}
+                        title={plain(cell.note)}
                       >
+                        <ChevronRight aria-hidden className={cn("text-muted-foreground size-3.5 shrink-0 transition-transform duration-150", unfolded && "rotate-90")} strokeWidth={1.8} />
                         <span className="font-medium">{cell.name}</span>
-                        <span className="text-muted-foreground"> · {cell.tier}</span>
+                        <span className="type-small text-muted-foreground">{cell.tier}</span>
                       </button>
 
-                      <Badge variant={TONE[cell.state]} className={EDGE[cell.state]}>
-                        {LABEL[cell.state]}
-                      </Badge>
+                      {/* The menu on the right says every state; the colour is for the three that mean something has happened. */}
+                      {TONE[cell.state] !== "muted" && <Badge variant={TONE[cell.state]}>{LABEL[cell.state]}</Badge>}
 
                       {cell.setBy && (
-                        <span className="text-muted-foreground text-[12px]">
+                        <span className="type-small text-muted-foreground">
                           by {cell.setBy === "owner" ? "you" : "a probe"}
                         </span>
                       )}
 
-                      <SelectField aria-label="Listing status"
-                        className="border-line-soft bg-card ml-auto rounded-[8px] px-1.5 py-0.5 text-[12.5px]"
-                        value={cell.state}
-                        disabled={busy === key}
-                        onValueChange={(value) => void set(v.ventureId, cell, { state: value as ListingState })}
-                      >
-                        {d.states.map((s) => (
-                          <SelectOption key={s} value={s}>
-                            {LABEL[s]}
-                          </SelectOption>
-                        ))}
-                      </SelectField>
-
-                      <a
-                        href={cell.url ?? cell.submitUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-muted-foreground hover:text-foreground text-[12.5px]"
-                      >
-                        {cell.url ? "open listing" : "submit"}
-                      </a>
+                      <span className="ml-auto flex items-center gap-1.5">
+                        <SelectField aria-label={`Status of ${cell.name}`}
+                          className="w-32"
+                          value={cell.state}
+                          disabled={busy === key}
+                          onValueChange={(value) => void set(v.ventureId, cell, { state: value as ListingState })}
+                        >
+                          {d.states.map((s) => (
+                            <SelectOption key={s} value={s}>
+                              {LABEL[s]}
+                            </SelectOption>
+                          ))}
+                        </SelectField>
+                        <Button asChild variant="ghost" size="sm" className="text-muted-foreground w-24 font-normal">
+                          <a href={cell.url ?? cell.submitUrl} target="_blank" rel="noreferrer">{cell.url ? "Open listing" : "Submit"}</a>
+                        </Button>
+                      </span>
                     </div>
 
-                    {open === key && (
-                      <div className="border-line-soft bg-muted/20 border-t px-2.5 py-2">
-                        <p className="text-muted-foreground mb-2 text-[12.5px] leading-relaxed">
-                          {cell.note}
+                    {unfolded && (
+                      <div className="dashboard-enter pt-1 pb-3 sm:pl-[18px]">
+                        <p className="type-small text-muted-foreground mb-3 max-w-[84ch]">
+                          {plain(cell.note)}
                           {cell.detectableBy
-                            ? ` A probe can look at this one (${cell.detectableBy}); it may only ever move the row forward to “detected”.`
-                            : " Nothing here can probe this one — it is yours to work through."}
+                            ? ` A probe can look at this one (${cell.detectableBy}). It may only move the row forward to “Detected”.`
+                            : " Nothing here can probe this one. It is yours to work through."}
                         </p>
-                        <div className="flex flex-wrap gap-2">
-                          <input
-                            className="border-line-soft bg-card min-w-[220px] flex-1 rounded-[8px] px-3 py-1.5 text-[13px]"
-                            placeholder="Listing url (https only)"
-                            defaultValue={cell.url ?? ""}
-                            onBlur={(e) => {
-                              if (e.target.value.trim() === (cell.url ?? "")) return;
-                              void set(v.ventureId, cell, { url: e.target.value.trim() || null });
-                            }}
-                          />
-                          <input
-                            className="border-line-soft bg-card min-w-[220px] flex-1 rounded-[8px] px-3 py-1.5 text-[13px]"
-                            placeholder="Your note — why skipped, what you sent, what to chase"
-                            defaultValue={cell.ownerNote ?? ""}
-                            onBlur={(e) => {
-                              if (e.target.value.trim() === (cell.ownerNote ?? "")) return;
-                              void set(v.ventureId, cell, { note: e.target.value.trim() || null });
-                            }}
-                          />
+                        <div className="flex flex-wrap gap-3">
+                          <Field label="Listing URL (https only)" className="min-w-[220px] flex-1">
+                            <Input
+                              defaultValue={cell.url ?? ""}
+                              onBlur={(e) => {
+                                if (e.target.value.trim() === (cell.url ?? "")) return;
+                                void set(v.ventureId, cell, { url: e.target.value.trim() || null });
+                              }}
+                            />
+                          </Field>
+                          <Field label="Your note: why skipped, what you sent, what to chase" className="min-w-[220px] flex-1">
+                            <Input
+                              defaultValue={cell.ownerNote ?? ""}
+                              onBlur={(e) => {
+                                if (e.target.value.trim() === (cell.ownerNote ?? "")) return;
+                                void set(v.ventureId, cell, { note: e.target.value.trim() || null });
+                              }}
+                            />
+                          </Field>
                         </div>
-                        <div className="text-muted-foreground mt-2 flex flex-wrap gap-3 text-[12px]">
+                        <div className="type-small text-muted-foreground mt-2 flex flex-wrap gap-x-4">
                           {cell.submittedAt && <span>submitted {ago(cell.submittedAt)}</span>}
                           {cell.confirmedAt && <span>confirmed {ago(cell.confirmedAt)}</span>}
                           {cell.detectedAt && <span>first detected {ago(cell.detectedAt)}</span>}
@@ -260,10 +255,10 @@ export function ListingsPanel({ venture }: { venture?: string }) {
         </Note>
       )}
       {d.catalogue.errors.map((e) => (
-        <Note key={e}>{e}</Note>
+        <Note key={e}>{plain(e)}</Note>
       ))}
       {d.notes.map((n) => (
-        <Note key={n}>{n}</Note>
+        <Note key={n}>{plain(n)}</Note>
       ))}
     </PanelSection>
   );

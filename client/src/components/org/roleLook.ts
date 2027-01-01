@@ -94,11 +94,11 @@ export function standing(sa: Subagent): { word: string; tone: string } {
       word: sa.queued === 1 ? "1 waiting" : `${sa.queued} waiting`,
       tone: "bg-warn",
     };
-  if (!sa.enabled) return { word: "off", tone: "bg-border" };
+  if (!sa.enabled) return { word: "off", tone: "bg-line-strong" };
   if (sa.lastRun)
     return {
       word: statusWord(sa.lastRun.status),
       tone: statusTone(sa.lastRun.status),
     };
-  return { word: "never run", tone: "bg-border" };
+  return { word: "never run", tone: "bg-line-strong" };
 }

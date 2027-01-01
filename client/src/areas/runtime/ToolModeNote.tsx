@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { StateWord, type Tone } from "@/components/integrations/Instance";
+import { Panel } from "@/components/Panel";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { useModelProviders } from "@/hooks/useModelProviders";
 import { runtimeApi } from "@/lib/api/runtime";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 
 /**
  * WHAT THIS CONNECTION ACTUALLY GIVES YOU — text, or tools.
@@ -27,11 +29,7 @@ import { cn } from "@/lib/utils";
  * down, key refused) says so and offers the button again. Drawing that as
  * "text-only" would blame a model for a network.
  */
-const TONE: Record<string, string> = {
-  tools: "bg-ok",
-  text: "bg-warn",
-  error: "bg-muted-foreground",
-};
+const TONE: Record<string, Tone> = { tools: "ok", text: "warn", error: "idle" };
 
 const WORD: Record<string, string> = {
   tools: "Tools",
@@ -65,18 +63,11 @@ export function ToolModeNote() {
   }
 
   return (
-    <div className="bg-card border-line-soft mt-3 rounded-[14px] p-4.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn("size-[7px] rounded-[3px]", mode ? TONE[mode] : "bg-muted-foreground")}
-          aria-hidden
-        />
-        <span className="text-[14px] font-medium">
-          What this connection gives: {mode ? WORD[mode] : "not measured"}
-        </span>
-        {d.stale && (
-          <span className="text-muted-foreground text-[12.5px]">measured over a week ago</span>
-        )}
+    <Panel className="type-small">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1">
+        <h3 className="type-card">What this connection gives</h3>
+        <StateWord tone={mode ? TONE[mode] ?? "idle" : "idle"}>{mode ? WORD[mode] : "Not measured"}</StateWord>
+        {d.stale && <span className="type-meta text-muted-foreground">measured over a week ago</span>}
         <Button
           variant="outline"
           size="sm"
@@ -88,24 +79,22 @@ export function ToolModeNote() {
         </Button>
       </div>
 
-      <p className="text-muted-foreground mt-2 text-[13.5px]">{d.why}</p>
+      <p className="text-muted-foreground mt-1">{plain(d.why)}</p>
+      {d.detail && <p className="text-muted-foreground mt-1">{plain(d.detail)}</p>}
+      {problem && <p role="alert" className="text-bad-ink mt-1">{plain(problem)}</p>}
 
-      {d.detail && <p className="text-muted-foreground mt-1 text-[12.5px]">{d.detail}</p>}
-      {problem && <p className="text-destructive mt-1 text-[12.5px]">{problem}</p>}
-
-      <p className="text-muted-foreground mt-2 text-[12.5px]">
-        {d.model ? `Measured for ${d.provider} · ${d.model}` : "No model named on this provider"}
-        {d.measuredAt ? ` · ${d.measuredAt.slice(0, 16).replace("T", " ")} UTC` : ""}
-        {" · "}
+      <p className="type-meta text-muted-foreground mt-2">
+        {d.model ? `${mode ? "Measured for" : "For"} ${d.provider}, ${d.model}` : "No model named on this provider"}
+        {d.measuredAt ? `, ${d.measuredAt.slice(0, 16).replace("T", " ")} UTC` : ""}.{" "}
         {d.settings.tools
-          ? `at most ${d.settings.maxToolCalls} tool calls and ${d.settings.toolSeconds}s per turn, ` +
+          ? `At most ${d.settings.maxToolCalls} tool calls and ${d.settings.toolSeconds}s per turn, ` +
             (d.settings.actions ? "writes allowed (irreversible actions refused)" : "reads only")
-          : "tool use switched off"}
-        {" · "}
-        <Link className="underline" to="/plugins/runtime">
-          change
+          : "Tool use switched off"}
+        .{" "}
+        <Link className="text-foreground underline underline-offset-2" to="/plugins/runtime">
+          Change
         </Link>
       </p>
-    </div>
+    </Panel>
   );
 }

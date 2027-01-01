@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Eye, Loader2, ScanEye } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { seoopsApi } from "@/lib/api/seoops";
 
 /**
@@ -23,11 +25,13 @@ import { seoopsApi } from "@/lib/api/seoops";
  * drew null as "not supported" would send the owner off to change a model that
  * was never the problem.
  */
-const TONE: Record<string, string> = {
-  ok: "bg-ok-bg text-ok",
-  broken: "bg-destructive/15 text-destructive",
-  unsure: "bg-warn/15 text-warn",
+const TONE: Record<string, { tone: "ok" | "destructive" | "warn"; word: string }> = {
+  ok: { tone: "ok", word: "OK" },
+  broken: { tone: "destructive", word: "Broken" },
+  unsure: { tone: "warn", word: "Unsure" },
 };
+
+const Spinner = () => <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />;
 
 export function VisualQaSection() {
   const doc = useApi(() => seoopsApi.vision(), []);
@@ -47,126 +51,80 @@ export function VisualQaSection() {
     }
   }
 
-  if (doc.error)
-    return <p className="text-muted-foreground mt-6 text-[13.5px]">Visual QA is not answering: {doc.error}</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">Visual QA is not answering: {doc.error}</p>;
   if (!doc.data) return null;
   const d = doc.data;
   const opted = d.ventures.filter((v) => v.optedIn);
   const judged = d.ventures.filter((v) => v.verdict);
+  const kept = judged.length - opted.filter((v) => v.verdict).length;
 
   return (
-    <div className="mt-8">
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Visual verdicts — a model, not a measurement
-        </div>
-        <div className="ml-auto flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy === "probe"}
-            onClick={() => void act(() => seoopsApi.probe(), "probe")}
-          >
-            {busy === "probe" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <ScanEye className="size-3.5" strokeWidth={1.8} />
-            )}
-            Probe for image input
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy === "run" || !opted.length}
-            onClick={() => void act(() => seoopsApi.runVision(), "run")}
-          >
-            {busy === "run" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <Eye className="size-3.5" strokeWidth={1.8} />
-            )}
-            Look at {opted.length} opted-in venture{opted.length === 1 ? "" : "s"}
-          </Button>
-        </div>
-      </div>
+    <section className="pt-3">
+      <SectionHeading
+        info={<><p>These are a model's opinions of the same pictures, not measurements.</p>{d.notes.map((n) => <p key={n}>{plain(n)}</p>)}</>}
+      >
+        What a model sees
+      </SectionHeading>
 
-      <p className="text-muted-foreground mb-3 max-w-[760px] text-[13px] leading-relaxed">
-        <span
-          className={cn(
-            "mr-1.5 rounded-full px-1.5 py-px text-[12px]",
-            d.capability.supportsImages === true
-              ? "bg-ok-bg text-ok"
-              : d.capability.supportsImages === false
-                ? "bg-destructive/15 text-destructive"
-                : "border border-dashed",
-          )}
-        >
+      <p className="type-small text-muted-foreground mt-1 mb-3 max-w-[84ch]">
+        <Badge className="mr-1.5" variant={d.capability.supportsImages === true ? "ok" : d.capability.supportsImages === false ? "destructive" : "muted"}>
           {d.capability.supportsImages === true
-            ? "images accepted"
+            ? "Images accepted"
             : d.capability.supportsImages === false
-              ? "images refused"
-              : "not known either way"}
-        </span>
-        {d.capability.detail}
-        {d.capability.probedAt && <span className="opacity-70"> Probed {ago(d.capability.probedAt)}.</span>}
+              ? "Images refused"
+              : "Images: not known"}
+        </Badge>
+        {plain(d.capability.detail)}
+        {d.capability.probedAt && ` Probed ${ago(d.capability.probedAt)}.`}
       </p>
 
-      {problem && <p className="text-destructive mb-3 text-[13.5px]">{problem}</p>}
+      <div className="mb-3 flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" disabled={busy === "probe"} onClick={() => void act(() => seoopsApi.probe(), "probe")}>
+              {busy === "probe" ? <Spinner /> : <ScanEye className="size-3.5" strokeWidth={1.8} />}
+              Probe for image input
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy === "run" || !opted.length} onClick={() => void act(() => seoopsApi.runVision(), "run")}>
+              {busy === "run" ? <Spinner /> : <Eye className="size-3.5" strokeWidth={1.8} />}
+              Look at {opted.length} opted-in venture{opted.length === 1 ? "" : "s"}
+            </Button>
+      </div>
+
+      {problem && <p role="alert" className="type-body text-bad-ink mb-3">{problem}</p>}
 
       {!opted.length ? (
-        <p className="text-muted-foreground text-[13.5px]">
+        <p className="type-body text-muted-foreground max-w-[76ch]">
           No venture is opted in, so nothing is looked at and nothing is spent. Add slugs to “Vision ventures” under
-          Integrations → SEO Ops.
+          Integrations, SEO Ops.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[14px] bg-card">
-          {opted.map((v, i) => (
-            <div
-              key={v.ventureId}
-              className={cn("px-3.5 py-2.5 text-[13.5px]", i > 0 && "border-line-soft border-t")}
-            >
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                {v.verdict ? (
-                  <span className={cn("rounded-full px-1.5 py-px text-[12px]", TONE[v.verdict])}>{v.verdict}</span>
-                ) : (
-                  <span className="text-muted-foreground rounded-full border border-dashed px-1.5 py-px text-[12px]">
-                    not judged
-                  </span>
-                )}
-                <span className="font-medium">{v.venture}</span>
-                <span className="text-muted-foreground ml-auto text-[12.5px]">
+        <Panel as="div" className="space-y-3">
+          {opted.map((v) => (
+            <div key={v.ventureId}>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="type-body font-medium">{v.venture}</span>
+                <Badge variant={(v.verdict && TONE[v.verdict]?.tone) || "muted"}>{v.verdict ? (TONE[v.verdict]?.word ?? v.verdict) : "Not judged"}</Badge>
+                <span className="type-small text-muted-foreground sm:ml-auto">
                   {v.shotTs ? `about the capture of ${ago(v.shotTs)}` : "no capture"}
                   {v.model ? ` · ${v.model}` : ""}
                 </span>
               </div>
               {v.issues.map((issue) => (
-                <div key={`${issue.kind}-${issue.where}`} className="mt-1 text-[13px]">
-                  <span className="font-medium">{issue.kind}</span>{" "}
-                  <span className="text-muted-foreground">
-                    — {issue.where} (confidence {issue.confidence})
-                  </span>
-                </div>
+                <p key={`${issue.kind}-${issue.where}`} className="type-small text-muted-foreground mt-0.5">
+                  <span className="text-foreground">{plain(issue.kind)}:</span> {plain(issue.where)} (confidence {issue.confidence})
+                </p>
               ))}
-              {v.error && <p className="text-muted-foreground mt-1 text-[12.5px]">{v.error}</p>}
+              {v.error && <p className="type-small text-bad-ink mt-0.5">{v.error}</p>}
             </div>
           ))}
-        </div>
+        </Panel>
       )}
 
       {judged.length > 0 && opted.length !== judged.length && (
-        <p className="text-muted-foreground mt-2 text-[12.5px]">
-          {judged.length - opted.filter((v) => v.verdict).length} venture(s) have a stored verdict but are no longer
-          opted in. Their verdicts are kept and are about the capture named on each.
+        <p className="type-small text-muted-foreground mt-2">
+          {kept} {kept === 1 ? "venture has" : "ventures have"} a stored verdict but {kept === 1 ? "is" : "are"} no longer
+          opted in. {kept === 1 ? "The verdict is" : "Their verdicts are"} kept, about the capture named on each.
         </p>
       )}
-
-      <div className="mt-3">
-        {d.notes.map((n) => (
-          <p key={n} className="text-muted-foreground mb-1.5 max-w-[760px] text-[12.5px] leading-relaxed">
-            {n}
-          </p>
-        ))}
-      </div>
-    </div>
+    </section>
   );
 }

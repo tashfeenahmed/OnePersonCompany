@@ -1,4 +1,4 @@
-import { Mail, Sparkles } from "lucide-react";
+import { Mail, Palette } from "lucide-react";
 import { appPage } from "../../../shared/navigation";
 
 /* ONE MAIL ROW, BECAUSE THERE IS ONE MAIL PAGE. Triage, Outbox and Nurture
@@ -20,7 +20,7 @@ export const MAIL_PAGES = [
    still resolve — see App.tsx — they are just redirects now rather than
    places the sidebar sends anybody. */
 export const SOCIAL_PAGES = [
-  { slug: "studio", label: "Studio", icon: Sparkles },
+  { slug: "studio", label: "Studio", icon: Palette },
 ].map(page => ({ ...page, to: appPage(page.slug) }));
 
 /**

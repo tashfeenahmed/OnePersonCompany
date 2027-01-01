@@ -17,20 +17,23 @@
  * time of day with no date attached to it.
  */
 
-export {
-  ago,
-  bytes,
-  count,
-  /** Seconds, not milliseconds — average visit length and box uptime. */
-  durationS as duration,
-  pct,
-  when,
-} from "@/lib/format";
+import * as format from "@/lib/format";
+import { plain } from "@/lib/plain";
+
+export { ago, when } from "@/lib/format";
+
+/* The shared formatters write a missing figure as a long dash. A panel writes
+   it as a hyphen, like every other empty value on screen. */
+export const bytes = (...args: Parameters<typeof format.bytes>) => plain(format.bytes(...args));
+export const count = (...args: Parameters<typeof format.count>) => plain(format.count(...args));
+export const pct = (...args: Parameters<typeof format.pct>) => plain(format.pct(...args));
+/** Seconds, not milliseconds — average visit length and box uptime. */
+export const duration = (...args: Parameters<typeof format.durationS>) => plain(format.durationS(...args));
 
 /** A clock time out of one of Google's RFC3339 strings, in the offset the
  *  event was created in — nothing here is normalised to UTC. */
 export function clock(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return iso;
   return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

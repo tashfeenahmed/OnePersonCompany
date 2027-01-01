@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Search } from "lucide-react";
+import { BrandTile } from "@/components/BrandTile";
+import { PageHeader } from "@/components/PageHeader";
+import { SectionHeading } from "@/components/Panel";
 import { SubTabs } from "@/components/TabStrip";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BrandTile } from "@/components/BrandTile";
-import { PageShell, TopBar } from "@/components/PageShell";
-import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CATEGORIES, PLUGINS } from "@/data/plugins";
 import { useStore } from "@/lib/store";
 import { useApi } from "@/hooks/useApi";
@@ -84,38 +86,51 @@ export function Plugins() {
       : ([[null, visible]] as const);
 
   return (
-    <>
-      <TopBar label="Integrations">
-        <button className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]">
-          <Plus className="size-3.5" strokeWidth={1.6} />
-          Add custom
-        </button>
-      </TopBar>
-
-      <PageShell
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
         title="Integrations"
-        sub={
+        info={
           <>
-            <b className="text-foreground font-medium">{on}</b> of{" "}
-            <b className="text-foreground font-medium">{total}</b> connected.
-            Keys are stored in the encrypted vault and never shown again once
-            saved.
+            <p>Keys are stored in the encrypted vault and never shown again once saved.</p>
+            <p>
+              A card is live when the server holds something for it: real credentials and real
+              data, read from the API. A card that names a vault entry has nothing on the server
+              yet, and shows what this browser remembers.
+            </p>
+          </>
+        }
+        meta={<span>{on} of {total} connected</span>}
+        actions={
+          <>
+            <div className="relative">
+              <Search
+                className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2"
+                strokeWidth={1.6}
+                aria-hidden
+              />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search integrations…"
+                aria-label="Search integrations"
+                className="h-8 w-[calc(100vw-9.5rem)] pl-8 sm:w-60"
+              />
+            </div>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  <Plus className="size-3.5" strokeWidth={1.8} />
+                  Add custom
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" aria-label="Add a custom integration">
+                Every integration here is custom built. If one is missing, it has not been wired up
+                yet, and there is no form that adds one.
+              </PopoverContent>
+            </Popover>
           </>
         }
       >
-        <div className="relative mb-4">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-[15px] -translate-y-1/2"
-            strokeWidth={1.6}
-          />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search integrations…"
-            className="pl-8"
-          />
-        </div>
-
         <SubTabs
           tabs={CATEGORIES.map((c) => ({
             key: c.id,
@@ -129,124 +144,71 @@ export function Plugins() {
           }))}
           activeKey={cat}
           onSelect={setCat}
-          className="mb-4.5"
+          className="mt-1.5 mb-0 -ml-2.5"
         />
+      </PageHeader>
 
-        {!visible.length && (
-          <p className="text-muted-foreground py-8 text-[14px]">
-            Nothing matches that. Every integration here is custom built — if it
-            is missing, it has not been wired up yet.
-          </p>
-        )}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 md:px-7">
+        <div className="flex w-full max-w-[1440px] flex-col gap-8">
+          {!visible.length && (
+            <p className="type-body text-muted-foreground py-8">
+              Nothing matches that. Every integration here is custom built. If it is missing, it
+              has not been wired up yet.
+            </p>
+          )}
 
-        {grouped.map(([label, items]) => (
-          <div key={label ?? "flat"}>
-            {label && (
-              <div className="text-muted-foreground mt-6 mb-2.5 text-[12px] tracking-[0.06em] uppercase first:mt-1">
-                {label}
-              </div>
-            )}
-            <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(268px,1fr))]">
-              {items.map((p) => (
-                <Link
-                  key={p.id}
-                  to={`/integrations/${p.id}`}
-                  className="bg-card hover:bg-card-hover flex items-start gap-3 rounded-[14px] p-4.5 text-left transition-colors active:translate-y-px"
-                >
-                  <BrandTile
-                    icon={p.icon}
-                    name={p.name}
-                    mono={p.mono}
-                    tint={p.tint}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[14.5px] font-medium tracking-tight">
-                        {p.name}
-                      </span>
-                      <span
-                        className={cn(
-                          "ml-auto size-1.5 shrink-0 rounded-full",
-                          connected[p.id] ? "bg-ok" : "bg-border",
-                        )}
-                      />
-                    </div>
-                    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-[13px]">
-                      {p.desc}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {rows.has(p.id) && (
-                        <Badge
-                          variant="outline"
-                          className="font-normal"
-                          title={
-                            p.fields.length
-                              ? "Backed by the API — real credentials, real data"
-                              : "Backed by the API — no key to paste, but the state and the data are real"
-                          }
-                        >
-                          live
-                        </Badge>
-                      )}
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          connected[p.id] &&
-                            "bg-ok-bg text-ok border-transparent",
-                        )}
-                      >
-                        {connected[p.id]
-                          ? "Connected"
-                          : p.fields.length
-                            ? "Set up"
-                            : "No key needed"}
-                      </Badge>
-                      {/* WHAT IS BEHIND THE DOT. A live plugin says how many
-                          accounts it holds and how many of them are failing —
-                          because "Connected" over two accounts where one has
-                          been revoked is true and useless. A catalog-only
-                          plugin has no accounts to count, so it keeps naming
-                          the vault entry it would write. */}
-                      {rows.has(p.id)
-                        ? (() => {
-                            const row = rows.get(p.id);
-                            if (!row?.accounts.length) return null;
-                            const failing = row.accounts.filter(
-                              (a) => a.connected && a.lastError,
-                            ).length;
-                            return (
-                              <>
-                                <Badge variant="secondary">
-                                  {row.accounts.length} account
-                                  {row.accounts.length === 1 ? "" : "s"}
-                                </Badge>
-                                {!!failing && (
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-destructive border-transparent"
-                                  >
-                                    {failing} failing
-                                  </Badge>
-                                )}
-                              </>
-                            );
-                          })()
-                        : p.secret && (
-                            <Badge
-                              variant="secondary"
-                              className="font-mono font-normal"
-                            >
-                              {p.secret}
-                            </Badge>
+          {grouped.map(([label, items]) => (
+            <section key={label ?? "flat"}>
+              {label && (
+                <SectionHeading className="mb-3">
+                  {label}
+                  <span className="type-small text-muted-foreground ml-2">{items.length}</span>
+                </SectionHeading>
+              )}
+              <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(268px,1fr))]">
+                {items.map((p) => {
+                  const row = rows.get(p.id);
+                  const failing = row?.accounts.filter((a) => a.connected && a.lastError).length ?? 0;
+                  return (
+                    <Link
+                      key={p.id}
+                      to={`/integrations/${p.id}`}
+                      className="surface hover:bg-card-hover focus-visible:ring-ring flex items-start gap-3 p-4 text-left outline-none transition-colors focus-visible:ring-2"
+                    >
+                      <BrandTile icon={p.icon} name={p.name} mono={p.mono} tint={p.tint} className="rounded-[10px]" />
+                      <div className="flex min-w-0 flex-1 flex-col self-stretch">
+                        <span className="type-card">{p.name}</span>
+                        <p className="type-small text-muted-foreground mt-0.5 mb-3 line-clamp-2">
+                          {p.desc}
+                        </p>
+                        {/* WHAT IS BEHIND THE STATE. "Connected" over two
+                            accounts where one has been revoked is true and
+                            useless, so the failing one is counted beside it. A
+                            catalog-only plugin has no accounts to count, so it
+                            names the vault entry it would write, and green is
+                            kept for what the server answered itself. */}
+                        <div className="type-meta text-muted-foreground mt-auto flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                          <Badge variant={connected[p.id] && (row || !server.data) ? "ok" : "muted"}>
+                            {connected[p.id] ? "Connected" : p.fields.length ? "Set up" : "No key needed"}
+                          </Badge>
+                          {!!failing && <Badge variant="destructive">{failing} failing</Badge>}
+                          {!!row?.accounts.length && (
+                            <span>{row.accounts.length} account{row.accounts.length === 1 ? "" : "s"}</span>
                           )}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
-      </PageShell>
-    </>
+                          {!row && !!server.data && connected[p.id] && <span>in this browser only</span>}
+                          {!row && p.secret && (
+                            <span className="min-w-0 truncate font-mono">{p.secret}</span>
+                          )}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

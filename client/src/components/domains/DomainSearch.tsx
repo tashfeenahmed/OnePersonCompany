@@ -2,8 +2,14 @@ import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Check, Copy, Globe2, List, LoaderCircle, Search, Square } from "lucide-react";
+import { Segmented } from "@/components/Segmented";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/ui/state";
+import { Textarea } from "@/components/ui/textarea";
 import { call } from "@/lib/api";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { DOMAIN_BULK_LIMIT, type DomainAvailability, type DomainSearchAccount, type DomainSearchPlan, type DomainSearchResult } from "../../../../shared/domainSearch";
 
@@ -86,62 +92,68 @@ export function DomainSearch() {
     catch { setError("Could not copy. Select the domain names to copy them manually."); }
   }
 
+  const input = mode === "all" ? name : bulk;
+  const described = `${id}-hint${error ? ` ${id}-error` : ""}`;
   return <div className="space-y-4" data-domain-search>
-    <p className="text-sm text-muted-foreground">Find a name for your next venture.</p>
-    {loadingError ? <p role="alert" className="text-sm text-destructive">{loadingError} <button className="underline" onClick={() => setLoadVersion(n => n + 1)}>Retry</button></p>
-      : accounts === null ? <p className="text-sm text-muted-foreground">Loading registrars…</p>
-      : !accounts.length ? <p className="text-sm text-muted-foreground">Connect Dynadot or Spaceship to check availability. <Link to="/integrations" className="text-foreground underline">Connect a registrar</Link></p> : <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-background p-1" role="group" aria-label="Domain search mode">
-          {([['all', 'All TLDs', Globe2], ['bulk', 'Bulk', List]] as const).map(([value, label, Icon]) => <button key={value} type="button" disabled={busy} aria-pressed={mode === value}
-            onClick={() => { setMode(value); reset(); }} className={cn("flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors disabled:opacity-50", mode === value ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}><Icon className="size-4" />{label}</button>)}
-        </div>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground" htmlFor={`${id}-registrar`}>Check with
-          <SelectField id={`${id}-registrar`} disabled={busy} value={accountId} onValueChange={(value) => { setAccountId(Number(value)); reset(); }} className="max-w-[240px] rounded-lg border bg-background px-2 py-2 text-foreground">
+    <p className="type-small text-muted-foreground">Find a name for your next venture.</p>
+    {loadingError ? <p role="alert" className="type-small text-bad-ink flex flex-wrap items-center gap-2">{loadingError} <Button size="sm" variant="outline" onClick={() => setLoadVersion(n => n + 1)}>Retry</Button></p>
+      : accounts === null ? <Loading what="registrars" />
+      : !accounts.length ? <p className="type-small text-muted-foreground">Connect Dynadot or Spaceship to check availability. <Button asChild size="sm" variant="outline" className="mt-2 flex w-fit"><Link to="/integrations">Connect a registrar</Link></Button></p> : <>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {/* The mode and the registrar hold still while a search runs: both
+            would throw away the answers that are still arriving. */}
+        <fieldset disabled={busy} className="min-w-0 disabled:opacity-50">
+          <Segmented label="Domain search mode" value={mode} onChange={value => { setMode(value); reset(); }} options={[
+            { key: "all", label: <span className="inline-flex items-center gap-1.5"><Globe2 className="size-4" aria-hidden />All TLDs</span> },
+            { key: "bulk", label: <span className="inline-flex items-center gap-1.5"><List className="size-4" aria-hidden />Bulk</span> },
+          ]} />
+        </fieldset>
+        <label className="type-small text-muted-foreground flex min-w-0 items-center gap-2" htmlFor={`${id}-registrar`}><span className="shrink-0">Check with</span>
+          <SelectField id={`${id}-registrar`} disabled={busy} value={accountId} onValueChange={(value) => { setAccountId(Number(value)); reset(); }} className="text-foreground h-8 max-w-[240px]">
             {accounts.map(a => <SelectOption value={a.id} key={a.id}>{a.name}{accounts.filter(x => x.provider === a.provider).length > 1 ? ` · ${a.label}` : ""}</SelectOption>)}
           </SelectField>
         </label>
       </div>
-      <form onSubmit={e => { e.preventDefault(); void run(); }} className="space-y-2">
-        <label htmlFor={`${id}-input`} className="block text-sm font-medium">{mode === "all" ? "Name to search" : "Domain names"}</label>
+      <form onSubmit={e => { e.preventDefault(); void run(); }}>
+        <label htmlFor={`${id}-input`} className="type-small text-muted-foreground mb-1 block">{mode === "all" ? "Name to search" : "Domain names"}</label>
         <div className="flex flex-wrap items-start gap-2">
-          {mode === "all" ? <input id={`${id}-input`} value={name} onChange={e => { setName(e.target.value); reset(); }} disabled={busy} maxLength={100} autoComplete="off" spellCheck={false}
-            placeholder="Your name, without an extension" aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} className="min-w-0 flex-1 rounded-xl border bg-background px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-            : <textarea id={`${id}-input`} value={bulk} onChange={e => { setBulk(e.target.value); reset(); }} disabled={busy} rows={5} maxLength={54_000} autoComplete="off" spellCheck={false}
-              placeholder="One domain per line, including its extension" aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`} className="min-w-0 w-full resize-y rounded-xl border bg-background px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />}
-          <Button type="submit" disabled={busy || !(mode === "all" ? name : bulk).trim()} className="h-11 rounded-xl"><Search className="size-4" />{mode === "all" ? "Search all TLDs" : "Check domains"}</Button>
-          {busy && <Button type="button" variant="outline" className="h-11 rounded-xl" onClick={() => controller.current?.abort()}><Square className="size-3" />Stop</Button>}
+          {mode === "all" ? <Input id={`${id}-input`} value={name} onChange={e => { setName(e.target.value); reset(); }} disabled={busy} maxLength={100} autoComplete="off" spellCheck={false}
+            placeholder="Your name, without an extension" aria-describedby={described} className="min-w-48 flex-1" />
+            : <Textarea id={`${id}-input`} value={bulk} onChange={e => { setBulk(e.target.value); reset(); }} disabled={busy} rows={5} maxLength={54_000} autoComplete="off" spellCheck={false}
+              placeholder="One domain per line, including its extension" aria-describedby={described} className="w-full resize-y" />}
+          <Button type="submit" disabled={busy || !input.trim()}><Search />{mode === "all" ? "Search all TLDs" : "Check domains"}</Button>
+          {busy && <Button type="button" variant="outline" onClick={() => controller.current?.abort()}><Square className="size-3" />Stop</Button>}
         </div>
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">{mode === "all" ? "All extensions in IANA’s directory. Some are restricted or aren’t sold by your registrar." : `Up to ${DOMAIN_BULK_LIMIT} domains. Separate with lines, spaces or commas; duplicates are removed.`}</p>
-        {error && <p id={`${id}-error`} role="alert" className="text-sm text-destructive">{error}</p>}
+        <p id={`${id}-hint`} className="type-meta text-muted-foreground mt-1.5">{mode === "all" ? "All extensions in IANA’s directory. Some are restricted or aren’t sold by your registrar." : `Up to ${DOMAIN_BULK_LIMIT} domains. Separate with lines, spaces or commas; duplicates are removed.`}</p>
+        {error && <p id={`${id}-error`} role="alert" className="type-small text-bad-ink mt-1.5">{error}</p>}
       </form>
-      {(plan || busy) && <div className="border-t pt-4 space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
-          {busy && <LoaderCircle className="size-3.5 motion-safe:animate-spin" />}
+      {(plan || busy) && <div className="space-y-3 pt-1">
+        <div className="type-small flex flex-wrap items-center gap-x-3 gap-y-1.5" role="status">
+          {busy && <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden />}
           <span>{plan ? `${results.length.toLocaleString()} of ${plan.domains.length.toLocaleString()} checked${busy ? "" : remaining ? " · Paused" : " · Complete"}` : "Preparing search…"}</span>
-          <span className="text-ok">{available.length} available</span>
+          <span className="text-ok-ink">{available.length} available</span>
           {!busy && remaining && <Button variant="outline" size="sm" onClick={() => void run(true)}>Continue search</Button>}
-          {!!available.length && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void copyAvailable()}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? "Copied" : "Copy available"}</Button>}
+          {!!available.length && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => void copyAvailable()}>{copied ? <Check /> : <Copy />}{copied ? "Copied" : "Copy available"}</Button>}
         </div>
-        {plan && <progress className="h-1 w-full accent-[var(--foreground)]" aria-label="Domains checked" value={results.length} max={plan.domains.length} />}
+        {plan && <div role="progressbar" aria-label="Domains checked" aria-valuemin={0} aria-valuenow={results.length} aria-valuemax={plan.domains.length} className="bg-control h-1.5 overflow-hidden rounded-full"><div className="bg-primary h-full rounded-full transition-[width] duration-300" style={{ width: `${plan.domains.length ? results.length / plan.domains.length * 100 : 0}%` }} /></div>}
         {!!results.length && <>
           <div className="flex flex-wrap gap-2">
-            <SelectField aria-label="Filter availability" value={filter} onValueChange={(value) => { setFilter(value as typeof filter); setLimit(50); }} className="rounded-lg border bg-background p-2 text-xs"><SelectOption value="all">All results</SelectOption>{Object.entries(LABELS).map(([key, label]) => <SelectOption key={key} value={key}>{label}</SelectOption>)}</SelectField>
-            <input aria-label="Filter domain results" value={query} onChange={e => { setQuery(e.target.value); setLimit(50); }} placeholder="Filter names or extensions…" className="min-w-0 flex-1 rounded-lg border bg-background p-2 text-xs" />
+            <SelectField aria-label="Filter availability" value={filter} onValueChange={(value) => { setFilter(value as typeof filter); setLimit(50); }} className="h-8"><SelectOption value="all">All results</SelectOption>{Object.entries(LABELS).map(([key, label]) => <SelectOption key={key} value={key}>{label}</SelectOption>)}</SelectField>
+            <Input aria-label="Filter domain results" value={query} onChange={e => { setQuery(e.target.value); setLimit(50); }} placeholder="Filter names or extensions" className="h-8 min-w-40 flex-1" />
           </div>
-          <div className="max-h-[420px] overflow-auto rounded-xl border">
-            <table className="w-full text-left text-sm"><thead className="sticky top-0 bg-card text-xs text-muted-foreground"><tr><th className="px-3 py-2 font-medium">Domain</th><th className="px-3 py-2 font-medium">Availability</th><th className="px-3 py-2"><span className="sr-only">Registrar</span></th></tr></thead>
-              <tbody>{visible.slice(0, limit).map(result => <tr key={result.domain} className="border-t">
-                <td className="break-all px-3 py-3 font-medium">{result.domain}{result.premium && <span className="ml-2 text-xs font-normal text-warn">Premium</span>}</td>
-                <td className={cn("px-3 py-3 text-xs", result.status === "available" ? "text-ok" : "text-muted-foreground")}><span>{LABELS[result.status]}</span>{result.note && <p className="mt-1 max-w-64 text-[11px]">{result.note}</p>}</td>
-                <td className="px-3 py-3 text-right">{result.status === "available" && <a target="_blank" rel="noopener noreferrer" aria-label={`Open ${result.domain} at ${account?.name}`} className="inline-flex items-center gap-1 text-xs underline underline-offset-4"
-                  href={account?.provider === "spaceship" ? `https://www.spaceship.com/domains/?query=${encodeURIComponent(result.domain)}` : `https://www.dynadot.com/domain/search?domain=${encodeURIComponent(result.domain)}`}>View<ArrowUpRight className="size-3" /></a>}</td>
+          <div className="-mx-2 max-h-[420px] overflow-auto">
+            <table className="type-small w-full text-left"><thead className="bg-card type-meta text-muted-foreground sticky top-0"><tr><th className="px-2 py-1.5 font-normal">Domain</th><th className="px-2 py-1.5 font-normal">Availability</th><th className="px-2 py-1.5"><span className="sr-only">Registrar</span></th></tr></thead>
+              <tbody>{visible.slice(0, limit).map(result => <tr key={result.domain} className="hover:bg-control transition-colors duration-150">
+                <td className="rounded-l-lg px-2 py-1.5 font-medium break-all">{result.domain}{result.premium && <Badge variant="warn" className="ml-2">Premium</Badge>}</td>
+                <td className={cn("px-2 py-1.5", result.status === "available" ? "text-ok-ink" : "text-muted-foreground")}><span>{LABELS[result.status]}</span>{result.note && <p className="type-meta text-muted-foreground max-w-64">{plain(result.note)}</p>}</td>
+                <td className="rounded-r-lg px-2 py-1.5 text-right">{result.status === "available" && <Button asChild size="sm" variant="outline"><a target="_blank" rel="noopener noreferrer" aria-label={`Open ${result.domain} at ${account?.name}`}
+                  href={account?.provider === "spaceship" ? `https://www.spaceship.com/domains/?query=${encodeURIComponent(result.domain)}` : `https://www.dynadot.com/domain/search?domain=${encodeURIComponent(result.domain)}`}>View<ArrowUpRight /></a></Button>}</td>
               </tr>)}</tbody>
             </table>
-            {!visible.length && <p className="p-4 text-sm text-muted-foreground">No matching results{busy ? " yet" : ""}.</p>}
-            {visible.length > limit && <button className="w-full border-t p-3 text-xs hover:bg-accent" onClick={() => setLimit(n => n + 50)}>Show 50 more · {visible.length - limit} remaining</button>}
+            {!visible.length && <p className="type-small text-muted-foreground px-2 py-4">No matching results{busy ? " yet" : ""}.</p>}
+            {visible.length > limit && <Button variant="ghost" size="sm" className="mx-2 my-2" onClick={() => setLimit(n => n + 50)}>Show 50 more · {visible.length - limit} remaining</Button>}
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">Results from {account?.name}, cached for up to 5 minutes. Availability can change; confirm eligibility and price with the registrar.{plan?.catalogStale ? " Using the last saved TLD directory; its refresh failed." : ""}</p>
+          <p className="type-meta text-muted-foreground">Results from {account?.name}, cached for up to 5 minutes. Availability can change; confirm eligibility and price with the registrar.{plan?.catalogStale ? " Using the last saved TLD directory; its refresh failed." : ""}</p>
         </>}
       </div>}
     </>}

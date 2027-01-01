@@ -1,16 +1,20 @@
-import { SelectField, SelectOption } from "@/components/ui/select-field";
-import { useUndoActions } from "@/components/interactions/UndoActions";
-import { AnimatedDetails } from "@/components/interactions/AnimatedDetails";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Check, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { SubTabs } from "@/components/TabStrip";
+import { Check, Pencil, Play, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Disclosure } from "@/components/Disclosure";
+import { InfoHint } from "@/components/InfoHint";
 import { Tiles } from "@/components/integrations/Panel";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { useUndoActions } from "@/components/interactions/UndoActions";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { SubTabs } from "@/components/TabStrip";
+import { Button } from "@/components/ui/button";
+import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { Switch } from "@/components/ui/switch";
 import { useApi } from "@/hooks/useApi";
 import { announceAlerts } from "@/hooks/useOpenAlerts";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import {
   alertsApi,
@@ -63,22 +67,29 @@ export function Alerts() {
 
   const s = summary.data;
   const stats: [string, string][] = [
-    [s ? String(s.rules.enabled) : "—", s?.rules.enabled === 1 ? "rule watching" : "rules watching"],
-    [s ? String(s.open.trips) : "—", s?.open.trips === 1 ? "open trip" : "open trips"],
-    [s ? String(s.open.unreadable) : "—", "unreadable"],
-    [s?.lastPassAt ? ago(s.lastPassAt) : "never", "last checked"],
+    [s ? String(s.rules.enabled) : "-", s?.rules.enabled === 1 ? "rule watching" : "rules watching"],
+    [s ? String(s.open.trips) : "-", s?.open.trips === 1 ? "open trip" : "open trips"],
+    [s ? String(s.open.unreadable) : "-", "unreadable"],
+    [s?.lastPassAt ? ago(s.lastPassAt) : "Never", "last checked"],
   ];
 
   return (
-    <>
-      <TopBar label="Alerts">
-        <Checker onDone={reload} />
-      </TopBar>
-
-      <PageShell
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
         title="Alerts"
-        sub="Comparisons you wrote down, checked against this box's own documents a minute after every collection. A trip is a figure crossing a line you drew — not a judgement — and a document that could not be read is said so in its own words rather than reported as a fall to zero."
-        wide
+        info={
+          <>
+            <p>
+              Comparisons you wrote down, checked against this box's own documents a minute after every
+              collection.
+            </p>
+            <p>
+              A trip is a figure crossing a line you drew, not a judgement. A document that could not be
+              read is said so in its own words rather than reported as a fall to zero.
+            </p>
+          </>
+        }
+        actions={<Checker onDone={reload} />}
       >
         <SubTabs
           tabs={[
@@ -86,21 +97,26 @@ export function Alerts() {
             { key: "briefing", to: "/alerts/briefing", label: "Briefing" },
           ]}
           activeKey={onBriefing ? "briefing" : "rules"}
-          rule
+          className="mt-1.5 mb-0 -ml-2.5"
         />
+      </PageHeader>
 
-        {onBriefing ? (
-          <BriefingPanel />
-        ) : (
-          <>
-            <Tiles items={stats.map(([v, k]) => ({ v, k }))} />
-
-            <Rules onChanged={reload} refreshTick={tick} />
-            <Events onChanged={reload} tick={tick} />
-          </>
-        )}
-      </PageShell>
-    </>
+      <div key={onBriefing ? "briefing" : "rules"} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-16 md:px-7">
+        <div className="w-full max-w-[1440px]">
+          {onBriefing ? (
+            <BriefingPanel />
+          ) : (
+            <>
+              <Tiles items={stats.map(([v, k]) => ({ v, k }))} className="max-sm:grid max-sm:grid-cols-2" />
+              <div className="mt-6 grid items-start gap-x-4 gap-y-9 xl:grid-cols-2">
+                <Rules onChanged={reload} refreshTick={tick} />
+                <Events onChanged={reload} tick={tick} />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -110,9 +126,11 @@ function Checker({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   return (
-    <div className="flex items-center gap-2">
-      {said && <span className="text-muted-foreground text-[12.5px]">{said}</span>}
-      <button
+    <>
+      {said && <span role="status" className="type-meta text-muted-foreground max-w-[60vw] text-right">{plain(said)}</span>}
+      <Button
+        variant="outline"
+        size="sm"
         disabled={busy}
         onClick={() => {
           setBusy(true);
@@ -121,7 +139,7 @@ function Checker({ onDone }: { onDone: () => void }) {
             .evaluate()
             .then((r) =>
               setSaid(
-                `${r.evaluated} checked · ${r.tripped} tripped · ${r.unreadable} unreadable`,
+                `${r.evaluated} checked, ${r.tripped} tripped, ${r.unreadable} unreadable`,
               ),
             )
             .catch((e: unknown) => setSaid(e instanceof Error ? e.message : String(e)))
@@ -130,12 +148,11 @@ function Checker({ onDone }: { onDone: () => void }) {
               onDone();
             });
         }}
-        className="text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]"
       >
-        <RefreshCw className={cn("size-3.5", busy && "animate-spin")} strokeWidth={1.6} />
+        <RefreshCw className={cn("size-3.5", busy && "animate-spin")} strokeWidth={1.8} />
         Check now
-      </button>
-    </div>
+      </Button>
+    </>
   );
 }
 
@@ -158,46 +175,53 @@ function Rules({ onChanged, refreshTick }: { onChanged: () => void; refreshTick:
   };
 
   return (
-    <section className="mb-8">
-      <div className="mb-2 flex items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Rules
-        </div>
-        <button
-          onClick={() => setEditing(editing === "new" ? null : "new")}
-          className="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 text-[12.5px]"
-        >
-          <Plus className="size-3.5" strokeWidth={1.6} />
-          New rule
-        </button>
-      </div>
+    <section className="min-w-0">
+      <SectionHeading
+        className="mb-3"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={editing === "new"}
+            onClick={() => setEditing(editing === "new" ? null : "new")}
+          >
+            <Plus className="size-3.5" strokeWidth={1.8} />
+            New rule
+          </Button>
+        }
+      >
+        Rules{rules.length > 0 && <span className="type-small text-muted-foreground ml-2">{rules.length}</span>}
+      </SectionHeading>
 
       {editing === "new" && (
-        <RuleEditor
-          rule={null}
-          skills={skills}
-          operators={operators}
-          onSaved={() => {
-            setEditing(null);
-            refresh();
-          }}
-          onCancel={() => setEditing(null)}
-        />
+        <Panel className="mb-3">
+          <h3 className="type-card mb-3">New rule</h3>
+          <RuleEditor
+            rule={null}
+            skills={skills}
+            operators={operators}
+            onSaved={() => {
+              setEditing(null);
+              refresh();
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        </Panel>
       )}
 
       {doc.error ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           The rules could not be read.{" "}
-          <span className="text-destructive">{doc.error}</span>
+          <span className="text-bad-ink">{plain(doc.error)}</span>
         </p>
       ) : !rules.length ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           {doc.loading
             ? "Reading the rules…"
             : "No rules yet. This box suggests a few on first start for plugins that are connected; if there are none here, none of those plugins is connected."}
         </p>
       ) : (
-        <div className="flex flex-col">
+        <div className="surface px-1.5 py-2">
           {rules.map((r) => (
             <div key={r.id}>
               <RuleRow
@@ -230,16 +254,18 @@ function Rules({ onChanged, refreshTick }: { onChanged: () => void; refreshTick:
                 }}
               />
               {editing === r.id && (
-                <RuleEditor
-                  rule={r}
-                  skills={skills}
-                  operators={operators}
-                  onSaved={() => {
-                    setEditing(null);
-                    refresh();
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
+                <div className="px-3 pt-1 pb-4">
+                  <RuleEditor
+                    rule={r}
+                    skills={skills}
+                    operators={operators}
+                    onSaved={() => {
+                      setEditing(null);
+                      refresh();
+                    }}
+                    onCancel={() => setEditing(null)}
+                  />
+                </div>
               )}
             </div>
           ))}
@@ -255,7 +281,7 @@ function sentence(r: AlertRule): string {
   const params = Object.entries(r.params)
     .map(([k, v]) => `${k}=${v}`)
     .join(" ");
-  const head = `${r.skill}${r.view && r.view !== "default" ? `/${r.view}` : ""}${params ? ` (${params})` : ""} · ${r.path}`;
+  const head = `${r.skill}${r.view && r.view !== "default" ? `/${r.view}` : ""}${params ? ` (${params})` : ""}: ${r.path}`;
   if (r.op === "changed") return `${head} changes`;
   if (r.op === "dropped_by_pct")
     return `${head} falls ${r.threshold}% below its reading ${minutes(r.windowMinutes)} earlier`;
@@ -265,7 +291,7 @@ function sentence(r: AlertRule): string {
 }
 
 function minutes(m: number | null): string {
-  if (!m) return "—";
+  if (!m) return "-";
   if (m % 1440 === 0) return `${m / 1440}d`;
   if (m % 60 === 0) return `${m / 60}h`;
   return `${m}m`;
@@ -289,105 +315,94 @@ function RuleRow({
   onDelete: () => void;
 }) {
   return (
-    <div
-      className={cn(
-        "border-line-soft flex flex-col gap-1 border-b py-2.5 last:border-b-0",
-        editing && "bg-accent/40 -mx-2 rounded-t-[10px] px-2",
-      )}
-    >
-      <div className="flex items-center gap-2.5">
-        <Switch checked={rule.enabled} onCheckedChange={onToggle} aria-label="Enabled" />
-        <span className={cn("text-[14px]", !rule.enabled && "text-muted-foreground")}>
-          {rule.name}
-        </span>
-        {rule.seeded && (
-          <span
-            title={rule.managedSource ? "Automatically watches complete daily data. Configure it in Insights or disable this watch." : "Suggested by this box on first start, not chosen by you. Edit or delete it like any other."}
-            className="text-muted-foreground border-line-soft rounded-full border px-1.5 py-px text-[11px]"
-          >
-            {rule.managedSource ? "automatic" : "suggested"}
-          </span>
-        )}
-        <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px] tabular-nums">
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-3 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <Switch checked={rule.enabled} onCheckedChange={onToggle} aria-label={`${rule.name}: enabled`} className="mt-0.5" />
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+          <span className={cn("type-card", !rule.enabled && "text-muted-foreground")}>{rule.name}</span>
+          {rule.seeded && (
+            <InfoHint label={`Why “${rule.name}” is here`} text={rule.managedSource ? "automatic" : "suggested"}>
+              {rule.managedSource
+                ? "Automatically watches complete daily data. Configure it in Insights or disable this watch."
+                : "Suggested by this box on first start, not chosen by you. Edit or delete it like any other."}
+            </InfoHint>
+          )}
+        </div>
+
+        <p className="type-small text-muted-foreground wrap-anywhere">{plain(sentence(rule))}</p>
+
+        <p className="type-meta text-muted-foreground mt-0.5 tabular-nums">
           {/* THE LAST VALUE READ, WHICH IS NOT THE LAST VALUE THAT TRIPPED. A
               null with an error beside it is a rule that cannot read its
               document; a null with no error is a rule nothing has asked yet. */}
           {rule.lastError ? (
-            <span className="text-destructive">unreadable</span>
+            <span className="text-bad-ink">Unreadable</span>
           ) : rule.lastValue !== null ? (
-            <>reads {rule.lastValue}</>
+            <>Reads <span className="text-foreground font-medium">{rule.lastValue}</span></>
           ) : (
-            "not read yet"
+            "Not read yet"
           )}
-          {rule.lastEvaluatedAt && ` · ${ago(rule.lastEvaluatedAt)}`}
-        </span>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {!rule.managedSource && <><IconButton title="Read it now" onClick={onTest}>
-            <Play className="size-3.5" strokeWidth={1.6} />
-          </IconButton>
-          <button
-            onClick={onEdit}
-            className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-[8px] px-1.5 py-1 text-[12.5px]"
-          >
-            {editing ? "Close" : "Edit"}
-          </button></>}
-          {rule.managedSource && <Link to="/insights" className="px-2 text-xs text-muted-foreground">Anomaly settings</Link>}
-          <IconButton title="Delete this rule and its events" onClick={onDelete}>
-            <Trash2 className="size-3.5" strokeWidth={1.6} />
-          </IconButton>
-        </div>
-      </div>
-
-      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 pl-[46px] font-mono text-[12.5px]">
-        {sentence(rule)}
-        {!rule.managedSource && (rule.forMinutes > 0 || rule.consecutive > 1) && <span>· persists {rule.forMinutes}m and {rule.consecutive} checks</span>}
-        {rule.pendingSince && <span>· condition present since {ago(rule.pendingSince)} ({rule.pendingHits} checks)</span>}
-      </div>
-
-      {rule.lastError && (
-        <p className="text-destructive pl-[46px] text-[12.5px]">{rule.lastError}</p>
-      )}
-
-      {tested !== undefined && (
-        <p className="pl-[46px] text-[12.5px]">
-          {typeof tested === "string" ? (
-            <span className="text-destructive">{tested}</span>
-          ) : !tested.readable ? (
-            <span className="text-destructive">{tested.why}</span>
-          ) : (
-            <span className="text-muted-foreground">
-              Read {tested.value}
-              {tested.undecidable
-                ? ` — ${tested.undecidable}, so it cannot be judged yet.`
-                : tested.wouldTrip
-                  ? " — this would trip."
-                  : " — this would not trip."}
-            </span>
-          )}
+          {rule.lastEvaluatedAt && `, ${ago(rule.lastEvaluatedAt)}`}
+          {!rule.managedSource && (rule.forMinutes > 0 || rule.consecutive > 1) && `. Must persist ${rule.forMinutes}m and ${rule.consecutive} checks`}
+          {rule.pendingSince && `. Condition present since ${ago(rule.pendingSince)} (${rule.pendingHits} checks)`}
         </p>
-      )}
-    </div>
-  );
-}
 
-function IconButton({
-  title,
-  onClick,
-  children,
-}: {
-  title: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      title={title}
-      aria-label={title}
-      onClick={onClick}
-      className="text-muted-foreground hover:bg-accent hover:text-foreground grid place-items-center rounded-[8px] p-1.5"
-    >
-      {children}
-    </button>
+        {rule.lastError && <p className="type-small text-bad-ink mt-1 wrap-anywhere">{plain(rule.lastError)}</p>}
+
+        {tested !== undefined && (
+          <p role="status" className="type-small mt-1">
+            {typeof tested === "string" ? (
+              <span className="text-bad-ink">{plain(tested)}</span>
+            ) : !tested.readable ? (
+              <span className="text-bad-ink">{plain(tested.why ?? "")}</span>
+            ) : (
+              <>
+                Read {tested.value}
+                {tested.undecidable
+                  ? `: ${plain(tested.undecidable)}, so it cannot be judged yet.`
+                  : tested.wouldTrip
+                    ? ". This would trip."
+                    : ". This would not trip."}
+              </>
+            )}
+          </p>
+        )}
+      </div>
+
+      <div className="flex shrink-0 items-center gap-0.5 max-sm:col-start-2 max-sm:mt-1 max-sm:-ml-1.5 sm:-mr-1">
+        {!rule.managedSource && (
+          <>
+            <Button variant="ghost" size="icon-sm" title="Read it now" aria-label={`Read “${rule.name}” now`} onClick={onTest}>
+              <Play className="size-3.5" strokeWidth={1.6} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              title={editing ? "Close" : "Edit"}
+              aria-label={editing ? `Close “${rule.name}”` : `Edit “${rule.name}”`}
+              aria-expanded={editing}
+              onClick={onEdit}
+            >
+              {editing ? <X className="size-3.5" strokeWidth={1.6} /> : <Pencil className="size-3.5" strokeWidth={1.6} />}
+            </Button>
+          </>
+        )}
+        {rule.managedSource && (
+          <Button asChild variant="ghost" size="xs">
+            <Link to="/insights">Anomaly settings</Link>
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Delete this rule and its events"
+          aria-label={`Delete “${rule.name}” and its events`}
+          onClick={onDelete}
+        >
+          <Trash2 className="size-3.5" strokeWidth={1.6} />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -406,30 +421,52 @@ function Events({ onChanged, tick }: { onChanged: () => void; tick: number }) {
   const events = doc.data?.events ?? [];
 
   return (
-    <section>
-      <div className="mb-2 flex items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          Incident history
-        </div>
-        <div className="ml-auto flex flex-wrap gap-2 text-xs">
-          <SelectField aria-label="Incident status" className="bg-background rounded border p-1" value={status} onValueChange={(value) => { setStatus(value); setOffset(0); }}><SelectOption value="all">All events</SelectOption><SelectOption value="active">Active incidents</SelectOption><SelectOption value="unseen">Active, unacknowledged</SelectOption><SelectOption value="recovered">Recovered incidents</SelectOption></SelectField>
-          <SelectField aria-label="Incident history period" className="bg-background rounded border p-1" value={days} onValueChange={(value) => { setDays(Number(value)); setOffset(0); }}><SelectOption value={14}>14 days</SelectOption><SelectOption value={30}>30 days</SelectOption><SelectOption value={90}>90 days</SelectOption><SelectOption value={400}>400 days</SelectOption></SelectField>
-        </div>
-      </div>
+    <section className="min-w-0">
+      <SectionHeading
+        className="mb-3"
+        actions={
+          <>
+            <SelectField
+              aria-label="Incident status"
+              size="sm"
+              value={status}
+              onValueChange={(value) => { setStatus(value); setOffset(0); }}
+            >
+              <SelectOption value="all">All events</SelectOption>
+              <SelectOption value="active">Active incidents</SelectOption>
+              <SelectOption value="unseen">Active, unacknowledged</SelectOption>
+              <SelectOption value="recovered">Recovered incidents</SelectOption>
+            </SelectField>
+            <SelectField
+              aria-label="Incident history period"
+              size="sm"
+              value={days}
+              onValueChange={(value) => { setDays(Number(value)); setOffset(0); }}
+            >
+              <SelectOption value={14}>14 days</SelectOption>
+              <SelectOption value={30}>30 days</SelectOption>
+              <SelectOption value={90}>90 days</SelectOption>
+              <SelectOption value={400}>400 days</SelectOption>
+            </SelectField>
+          </>
+        }
+      >
+        Incident history
+      </SectionHeading>
 
       {doc.error ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           The events could not be read.{" "}
-          <span className="text-destructive">{doc.error}</span>
+          <span className="text-bad-ink">{plain(doc.error)}</span>
         </p>
       ) : !events.length ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           {doc.loading
             ? "Reading the ledger…"
             : "No incidents match this period and status."}
         </p>
       ) : (
-        <div className="flex flex-col">
+        <div className="surface px-1.5 py-2">
           {events.map((e) => (
             <EventRow
               key={e.id}
@@ -441,90 +478,96 @@ function Events({ onChanged, tick }: { onChanged: () => void; tick: number }) {
           ))}
         </div>
       )}
-      <div className="mt-3 flex gap-3 text-xs"><button disabled={offset === 0} className="disabled:opacity-40" onClick={() => setOffset(Math.max(0, offset - 50))}>Newer events</button><button disabled={events.length < 50} className="disabled:opacity-40" onClick={() => setOffset(offset + 50)}>Older events</button></div>
+      {(offset > 0 || events.length >= 50) && (
+        <div className="mt-3 flex gap-2">
+          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Newer events</Button>
+          <Button variant="outline" size="sm" disabled={events.length < 50} onClick={() => setOffset(offset + 50)}>Older events</Button>
+        </div>
+      )}
     </section>
   );
 }
 
 const KIND_WORD: Record<AlertEvent["kind"], string> = {
-  trip: "tripped",
-  unreadable: "could not be read",
-  test: "tested by hand",
+  trip: "Tripped",
+  unreadable: "Could not be read",
+  test: "Tested by hand",
 };
+
+const STORE: Record<string, string> = { play: "Android", appstore: "iOS" };
 
 function EventRow({ event, onAck }: { event: AlertEvent; onAck: () => void }) {
   return (
-    <div className="border-line-soft flex flex-col gap-1 border-b py-2.5 last:border-b-0">
-      <div className="grid grid-cols-[6px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-2 sm:grid-cols-[6px_minmax(0,1fr)_auto]">
-        {/* The dot says which of the three kinds this is, and the word beside
-            it says it in words — a colour alone would make "could not be read"
-            and "tripped" a thing to decode. */}
-        <span
-          className={cn(
-            "mt-1.5 size-1.5 shrink-0 rounded-full",
-            event.clearedAt ? "bg-chart-1" : event.kind === "trip"
-              ? "bg-warn"
-              : event.kind === "unreadable"
-                ? "bg-destructive"
-                : "bg-muted-foreground",
-          )}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="min-w-0 break-words text-[14px]">{event.context?.title ?? event.ruleName ?? `rule ${event.ruleId}`}</span>
-            <span className="text-muted-foreground text-[12.5px]">
-              {event.clearedAt ? "recovered · opened" : KIND_WORD[event.kind]} · {ago(event.ts)}
-            </span>
-            {event.acknowledgedAt && (
-              <span className="text-muted-foreground text-[12.5px]">· acknowledged</span>
-            )}
-          </div>
-          <p className="text-muted-foreground mt-0.5 text-[13.5px] leading-[1.5]">
-            {event.context?.summary ?? event.message}
-          </p>
-          {event.clearedAt && <p className="mt-1 text-xs text-muted-foreground">Cleared {ago(event.clearedAt)} · {event.recoveryMessage}</p>}
-          {event.context && event.context.apps.length > 0 && (
-            <ul className="mt-2 space-y-1 text-[12.5px] leading-[1.5]">
-              {event.context.apps.map(app => (
-                <li key={`${app.store}:${app.app}`} className="break-words">
-                  <span title={app.app}>{app.name}</span>
-                  {app.store && <span className="text-muted-foreground"> · {app.store === "play" ? "Android" : app.store === "appstore" ? "iOS" : app.store}</span>}
-                  {app.reason && <span className="text-muted-foreground"> — {app.reason}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-          {event.context?.summary && (
-            <AnimatedDetails className="text-muted-foreground mt-2 text-[12px]">
-              <summary className="cursor-pointer">Rule details</summary>
-              <p className="mt-1">{event.ruleName}</p>
-              <p className="mt-0.5 break-words">{event.message}</p>
-            </AnimatedDetails>
-          )}
-          {/* THE NARRATION, AND THE HONEST ABSENCE OF ONE. A model wrote the
-              first from figures that were read; the second says why there is
-              none. Neither is ever filled in from memory. */}
-          {event.narration ? (
-            <p className="border-line-soft mt-1.5 border-l-2 pl-2.5 text-[13.5px] leading-[1.55]">
-              {event.narration}
-            </p>
-          ) : event.narrationNote ? (
-            <p className="text-muted-foreground mt-1.5 text-[12.5px]">
-              No narration — {event.narrationNote}
-            </p>
-          ) : null}
-        </div>
-        {event.kind !== "test" && !event.acknowledgedAt && !event.clearedAt && (
-          <button
-            onClick={onAck}
-            title="Mark as seen. The rule keeps watching."
-            className="text-muted-foreground hover:bg-accent hover:text-foreground col-start-2 flex items-center gap-1 justify-self-start rounded-[8px] px-1.5 py-1 text-[12.5px] sm:col-start-3 sm:row-start-1 sm:justify-self-end"
-          >
-            <Check className="size-3.5" strokeWidth={1.6} />
-            Acknowledge
-          </button>
+    <div className="grid grid-cols-[6px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[6px_minmax(0,1fr)_auto]">
+      {/* The dot says which of the three kinds this is, and the word beside
+          it says it in words — a colour alone would make "could not be read"
+          and "tripped" a thing to decode. */}
+      <span
+        aria-hidden
+        className={cn(
+          "mt-[7px] size-1.5 shrink-0 rounded-full",
+          event.clearedAt ? "bg-ok" : event.kind === "trip"
+            ? "bg-warn"
+            : event.kind === "unreadable"
+              ? "bg-destructive"
+              : "bg-muted-foreground",
         )}
+      />
+      <div className="type-small min-w-0">
+        <p className="type-card wrap-anywhere">{plain(event.context?.title ?? event.ruleName ?? `Rule ${event.ruleId}`)}</p>
+        <p className="type-meta text-muted-foreground">
+          {event.clearedAt ? `Recovered, opened ${ago(event.ts)}` : `${KIND_WORD[event.kind]} ${ago(event.ts)}`}
+          {event.acknowledgedAt && ", acknowledged"}
+        </p>
+        <p className="text-muted-foreground mt-1 wrap-anywhere">{plain(event.context?.summary ?? event.message)}</p>
+        {event.clearedAt && (
+          <p className="type-meta text-muted-foreground mt-1">
+            Cleared {ago(event.clearedAt)}{event.recoveryMessage ? `. ${plain(event.recoveryMessage)}` : ""}
+          </p>
+        )}
+        {event.context && event.context.apps.length > 0 && (
+          <ul className="mt-2 grid gap-1">
+            {event.context.apps.map(app => (
+              <li key={`${app.store}:${app.app}`} className="wrap-anywhere">
+                <span title={app.app}>{app.name}</span>
+                {app.store && <span className="text-muted-foreground"> ({STORE[app.store] ?? app.store})</span>}
+                {app.reason && <span className="text-muted-foreground">: {plain(app.reason)}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {event.context?.summary && (
+          <Disclosure summary="Rule details" className="mt-1" bodyClassName="pt-1">
+            <p>{event.ruleName}</p>
+            <p className="text-muted-foreground wrap-anywhere">{plain(event.message)}</p>
+          </Disclosure>
+        )}
+        {/* THE NARRATION, AND THE HONEST ABSENCE OF ONE. A model wrote the
+            first from figures that were read; the second says why there is
+            none. Neither is ever filled in from memory. */}
+        {event.narration ? (
+          <div className="mt-2">
+            <p className="type-meta text-muted-foreground">Written by a model from these figures</p>
+            <p>{event.narration}</p>
+          </div>
+        ) : event.narrationNote ? (
+          <p className="type-meta text-muted-foreground mt-1.5">
+            No narration: {plain(event.narrationNote)}
+          </p>
+        ) : null}
       </div>
+      {event.kind !== "test" && !event.acknowledgedAt && !event.clearedAt && (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={onAck}
+          title="Mark as seen. The rule keeps watching."
+          className="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1 sm:justify-self-end"
+        >
+          <Check className="size-3.5" strokeWidth={1.8} />
+          Acknowledge
+        </Button>
+      )}
     </div>
   );
 }

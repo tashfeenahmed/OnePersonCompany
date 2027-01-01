@@ -1178,7 +1178,7 @@ export function DailyBars({
       )}
       <div className="text-muted-foreground mb-1 text-[11.5px] tabular-nums">{axisLabel(max, unit)}</div>
       <div
-        className="border-line-soft flex items-end gap-[3px] border-b"
+        className="flex items-end gap-[clamp(1px,0.3%,3px)]"
         style={{ height: H }}
         onPointerLeave={() => {
           setHot(null);
@@ -1417,7 +1417,7 @@ export function Donut({
             </>
           )}
         </svg>
-        <div className="flex min-w-0 flex-1 flex-col" onPointerLeave={() => setActive(null)}>
+        <div className="flex min-w-[220px] flex-1 flex-col" onPointerLeave={() => setActive(null)}>
           {slices.map((s, i) => (
             <div
               key={s.label}
@@ -1439,7 +1439,7 @@ export function Donut({
                 {/* A row with no length has no share — a dash, not "0%",
                     which would claim it was measured at nothing. */}
                 <span className="shrink-0 tabular-nums">
-                  {sum > 0 && s.value > 0 ? pct(s.value / sum, { digits: 0 }) : "—"}
+                  {sum > 0 && s.value > 0 ? pct(s.value / sum, { digits: 0 }) : "-"}
                 </span>
               </span>
             </div>
@@ -1626,9 +1626,9 @@ export function Profile({
       </div>
       {series && series.length > 1 && <Sparkline series={series} at={at} unit={unit} />}
       {rows && rows.length > 0 && (
-        <div className="border-line-soft mt-2.5 flex flex-col gap-1.5 border-t pt-2.5">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-baseline gap-2 text-[13px]">
+        <div className="mt-4 flex flex-col gap-1.5">
+          {rows.map(([k, v], i) => (
+            <div key={i} className="flex items-baseline gap-2 text-[13px]">
               <span className="truncate">{k}</span>
               <span className="text-muted-foreground ml-auto text-[12.5px] whitespace-nowrap tabular-nums">{v}</span>
             </div>
@@ -1786,7 +1786,7 @@ export function Dumbbell({
 export function MeterRow({ meter }: { meter: Meter }) {
   const tone = toneOf(meter);
   const color = TONE_COLOR[tone];
-  const said = `${meter.label} — ${Math.round(meter.value)}% now${
+  const said = `${meter.label}, ${Math.round(meter.value)}% now${
     meter.note ? ` · ${meter.note}` : ""
   } · watch at ${meter.warn}%, act at ${meter.crit}%`;
 
@@ -1804,7 +1804,7 @@ export function MeterRow({ meter }: { meter: Meter }) {
               tone === "warn" ? "text-warn" : "text-destructive",
             )}
           >
-            {tone === "bad" ? "act" : "watch"}
+            {tone === "bad" ? "Act now" : "Watch"}
           </span>
         )}
         <span className="text-muted-foreground ml-auto shrink-0 text-[12px] tabular-nums">
@@ -1901,7 +1901,7 @@ export function Proportion({ parts, label }: { parts: ProportionPart[]; label?: 
             <i aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: colour(p, i), opacity: 0.9 }} />
             <span className="truncate">{p.label}</span>
             <b className="text-foreground shrink-0 font-medium tabular-nums">
-              {p.text ?? (total > 0 ? pct(share(p), { digits: 0 }) : "—")}
+              {p.text ?? (total > 0 ? pct(share(p), { digits: 0 }) : "-")}
             </b>
           </span>
         ))}
@@ -2101,7 +2101,7 @@ export function Figures({
                      and "Ads" render as one word — while the figures below
                      them are correctly spaced, which reads as a typo in the
                      header rather than as missing padding. */
-                  "border-line-soft border-b pb-1 font-normal",
+                  "type-meta pb-1.5 font-normal",
                   i === 0 ? "text-left" : "pl-3 text-right",
                 )}
               >
@@ -2120,7 +2120,7 @@ export function Figures({
                 <td
                   key={i}
                   className={cn(
-                    "border-line-soft/60 border-b py-1 whitespace-nowrap",
+                    "py-1.5 whitespace-nowrap",
                     i === 0 ? "pr-3 text-left" : "pl-3 text-right tabular-nums",
                     /* A checklist cell reads by colour as well as by glyph. */
                     i > 0 && cell === "✓" && "text-ok font-medium",
@@ -2261,7 +2261,7 @@ export function Runway({
             <div
               key={r.label}
               role="listitem"
-              aria-label={`${r.label} — ${said(r)}`}
+              aria-label={`${r.label}, ${said(r)}`}
               className={cn(
                 "-mx-1 flex items-center gap-2 rounded-md px-1 py-0.5 text-[12.5px] transition-colors",
                 hot === r.label && "bg-muted/60",
@@ -2448,7 +2448,7 @@ export function Feed({ items, caption }: { items: FeedItem[]; caption?: string }
       {items.map((item, i) => (
         <article
           key={`${item.href ?? item.title}-${item.at}-${i}`}
-          className="border-line-soft flex gap-3 border-b py-3 first:pt-0 last:border-0 last:pb-0"
+          className="flex gap-3 py-3 first:pt-0 last:pb-0"
         >
           {item.image && <FeedImage src={item.image} alt={`Picture on ${item.title}'s post`} href={item.href} />}
           <div className="min-w-0 flex-1">
@@ -2464,7 +2464,7 @@ export function Feed({ items, caption }: { items: FeedItem[]; caption?: string }
                   )}
                 />
               )}
-              <span className="truncate font-medium">{item.title}</span>
+              <span className="min-w-0 font-medium">{item.title}</span>
               <span className="text-muted-foreground ml-auto shrink-0 text-[11.5px] tabular-nums">
                 {item.at}
               </span>
@@ -2483,7 +2483,7 @@ export function Feed({ items, caption }: { items: FeedItem[]; caption?: string }
                 ))}
                 {item.href && (
                   <a
-                    className="ml-auto shrink-0 underline underline-offset-2 hover:text-foreground"
+                    className="hover:text-foreground ml-auto shrink-0"
                     href={item.href}
                     target="_blank"
                     rel="noreferrer"
@@ -2537,7 +2537,7 @@ function GalleryTile({ item, shape }: { item: GalleryItem; shape: "portrait" | "
     <>
       <div
         className={cn(
-          "bg-muted border-line-soft relative overflow-hidden rounded-[10px] border",
+          "bg-muted relative overflow-hidden rounded-[10px]",
           shape === "portrait" ? "aspect-[3/4]" : "aspect-square",
         )}
       >
@@ -2598,7 +2598,7 @@ function FeedImage({ src, alt, href }: { src: string; alt: string; href?: string
       alt={alt}
       loading="lazy"
       onError={() => setBroken(true)}
-      className="border-line-soft size-14 rounded-[10px] border object-cover"
+      className="size-14 rounded-[10px] object-cover"
     />
   );
   return (

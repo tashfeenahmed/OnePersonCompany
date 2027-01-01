@@ -3,6 +3,7 @@ import { useApi } from "@/hooks/useApi";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
 import { integrations } from "@/lib/api/integrations";
+import { plain } from "@/lib/plain";
 import { ago, count } from "./format";
 import { EntityLinks } from "./EntityLinks";
 import { Note, PanelEmpty, PanelSection, Row, Rows, Tiles } from "./Panel";
@@ -51,7 +52,7 @@ export function BlueskyPanel({ onCollected }: { onCollected?: () => void }) {
     return (
       <PanelEmpty>
         No handles are set, so there is nobody to read. Add them in Settings
-        above — the public API needs no key, only a list.
+        above. The public API needs no key, only a list.
       </PanelEmpty>
     );
 
@@ -68,7 +69,7 @@ export function BlueskyPanel({ onCollected }: { onCollected?: () => void }) {
         items={[
           {
             v: count(last30.posts),
-            k: last30.anyTruncated ? "posts in 30 days — at least" : "posts in 30 days",
+            k: last30.anyTruncated ? "posts in 30 days, at least" : "posts in 30 days",
           },
           { v: count(last30.likes), k: "likes on those posts, now" },
           { v: count(last30.reposts), k: "reposts by others" },
@@ -82,22 +83,20 @@ export function BlueskyPanel({ onCollected }: { onCollected?: () => void }) {
           return (
             <Row key={h.handle} first={i === 0}>
               <div className="flex flex-wrap items-baseline gap-2">
-                <span className="text-[14px] font-medium">
+                <span className="type-card">
                   {h.displayName ?? `@${h.handle}`}
                 </span>
-                <span className="text-muted-foreground font-mono text-[12.5px]">
+                <span className="text-muted-foreground type-meta">
                   @{h.handle}
                 </span>
                 {w30?.held && w30.truncated && (
-                  <Badge variant="secondary" className="font-normal">
-                    truncated — a floor
-                  </Badge>
+                  <Badge variant="muted">Truncated: a minimum</Badge>
                 )}
-                <span className="text-muted-foreground ml-auto text-[12.5px]">
+                <span className="text-muted-foreground ml-auto type-meta">
                   read {ago(h.profile.seenAt)}
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] tabular-nums">
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 type-small tabular-nums">
                 <span>{count(h.profile.followers)} followers</span>
                 <span className="text-muted-foreground">
                   {h.growth.change === null
@@ -117,12 +116,12 @@ export function BlueskyPanel({ onCollected }: { onCollected?: () => void }) {
                 )}
               </div>
               {h.growth.note && (
-                <p className="text-muted-foreground mt-1 text-[12.5px]">
-                  {h.growth.note}
+                <p className="text-muted-foreground mt-1 type-meta">
+                  {plain(h.growth.note)}
                 </p>
               )}
               {h.lastError && (
-                <p className="text-destructive mt-1 text-[12.5px]">{h.lastError}</p>
+                <p className="text-bad-ink mt-1 type-meta">{plain(h.lastError)}</p>
               )}
               <EntityLinks
                 map={map.data}

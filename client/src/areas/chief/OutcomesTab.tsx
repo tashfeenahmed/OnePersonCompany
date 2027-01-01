@@ -1,11 +1,16 @@
 import { SelectField, SelectOption } from "@/components/ui/select-field";
 import { useMemo, useState } from "react";
-import { Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { count, pct } from "@/lib/format";
+import { Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { count, day, pct } from "@/lib/format";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { Fact } from "@/areas/pipeline/WorkflowParts";
+import { SettingField } from "@/components/studio/SettingField";
+import { logLine } from "@/components/studio/sentence";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/useApi";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 import { outcomesApi, type Outcome } from "@/lib/api/chief";
 import { alertsApi } from "@/lib/api/proactive";
 
@@ -14,8 +19,8 @@ import { alertsApi } from "@/lib/api/proactive";
  *
  * THE CAVEAT IS ON THE PAGE AND NOT IN A TOOLTIP. Everything here is two
  * figures either side of a date; nothing controls for anything else that
- * happened in the window. That sentence is printed above the list rather than
- * hidden behind a question mark, because a page of green arrows with the
+ * happened in the window. "Correlation, not causation" is printed beside the
+ * heading rather than hidden behind a question mark, because a page of green arrows with the
  * disclaimer one hover away is a page that teaches the opposite of what it
  * says.
  *
@@ -38,36 +43,39 @@ export function OutcomesTab() {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
-  if (doc.error) return <p className="text-destructive text-[14.5px]">{doc.error}</p>;
-  if (!doc.data)
-    return <p className="text-muted-foreground text-[14.5px]">Reading the outcomes…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">{plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-body text-muted-foreground">Reading the outcomes…</p>;
 
   const { outcomes, summary, schedule } = doc.data;
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="text-muted-foreground text-[13.5px]">
-        One thing you did, one metric, a baseline taken when the link was made
-        and readings at {schedule.offsetsDays.join(", ")} days after the action.
-        <strong className="text-foreground font-medium">
-          {" "}
-          This is correlation, not causation
-        </strong>{" "}
-        — two figures either side of a date, with nothing controlled for.
-        Anything inside ±{schedule.flatBandPct}% reads as flat, because a small
-        site's numbers move that much between Tuesdays.
+    <section className="flex flex-col gap-3">
+      <SectionHeading
+        meta="This is correlation, not causation."
+        info={
+          <>
+            <p>
+              One thing you did, one metric, a baseline taken when the link was made, and readings at{" "}
+              {schedule.offsetsDays.join(", ")} days after the action.
+            </p>
+            <p>
+              That is two figures either side of a date, with nothing controlled for. Anything inside plus or minus{" "}
+              {schedule.flatBandPct}% reads as flat, because a small site's numbers move that much between Tuesdays.
+            </p>
+          </>
+        }
+        actions={
+          <Button size="sm" variant={adding ? "outline" : "default"} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+            {adding ? <X /> : <Plus />}
+            {adding ? "Close the form" : "Track something"}
+          </Button>
+        }
+      >
+        Outcomes
+      </SectionHeading>
+      <p className="type-small text-muted-foreground tabular-nums">
+        {summary.up} up, {summary.down} down, {summary.flat} flat, {summary.pending} too early, {summary.unreadable} unreadable
       </p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => setAdding((a) => !a)}>
-          <Plus className="size-3.5" strokeWidth={1.6} />
-          Track something
-        </Button>
-        <span className="text-muted-foreground text-[12.5px] tabular-nums">
-          {summary.up} up · {summary.down} down · {summary.flat} flat ·{" "}
-          {summary.pending} too early · {summary.unreadable} unreadable
-        </span>
-      </div>
 
       {adding && (
         <TrackForm
@@ -79,10 +87,10 @@ export function OutcomesTab() {
         />
       )}
 
-      {failure && <p className="text-destructive text-[13.5px]">{failure}</p>}
+      {failure && <p role="alert" className="type-small bg-bad-bg text-bad-ink rounded-lg px-3 py-2">{plain(failure)}</p>}
 
       {outcomes.length === 0 ? (
-        <p className="text-muted-foreground text-[14.5px]">
+        <p className="type-body text-muted-foreground">
           Nothing is being tracked. Link a thing you did to a number and this
           page will read it again in a week.
         </p>
@@ -119,18 +127,18 @@ export function OutcomesTab() {
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
-const VERDICT: Record<Outcome["verdict"], { word: string; tone: string }> = {
-  up: { word: "up", tone: "text-ok" },
-  down: { word: "down", tone: "text-destructive" },
-  flat: { word: "flat", tone: "text-muted-foreground" },
+const VERDICT: Record<Outcome["verdict"], { word: string; tone: "ok" | "destructive" | "muted" | "warn" }> = {
+  up: { word: "Up", tone: "ok" },
+  down: { word: "Down", tone: "destructive" },
+  flat: { word: "Flat", tone: "muted" },
   /* NOT "no change". Too early and no change are different findings and the
      one thing this page must never do is turn the first into the second. */
-  pending: { word: "too early", tone: "text-muted-foreground" },
-  unreadable: { word: "not measured", tone: "text-warn-foreground" },
+  pending: { word: "Too early", tone: "muted" },
+  unreadable: { word: "Not measured", tone: "warn" },
 };
 
 function OutcomeCard({
@@ -148,30 +156,28 @@ function OutcomeCard({
   const nextDue = outcome.due.find((d) => !d.overdue) ?? null;
 
   return (
-    <div className="border-line-soft bg-card rounded-[14px] p-5">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-[14.5px] font-medium">{outcome.title}</span>
+    <Panel as="article">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h3 className="type-card min-w-0">{outcome.title}</h3>
+        <Badge variant={v.tone}>{v.word}</Badge>
         {outcome.ventureName && (
-          <span className="text-muted-foreground text-[12.5px]">{outcome.ventureName}</span>
+          <span className="type-small text-muted-foreground ml-auto">{outcome.ventureName}</span>
         )}
-        <span className={cn("ml-auto text-[13.5px] font-medium", v.tone)}>{v.word}</span>
       </div>
 
-      <p className="text-muted-foreground mt-0.5 text-[12.5px]">
-        {outcome.action.text} · done {outcome.action.at.slice(0, 10)} (
-        {outcome.action.daysAgo} days ago) · metric{" "}
-        <code className="text-[12px]">{outcome.metric.address}</code>
-        {outcome.metric.unit && ` · ${outcome.metric.unit}`}
+      <p className="type-small text-muted-foreground mt-0.5">
+        {outcome.action.text}, done {day(outcome.action.at, { year: true, utc: true })} ({outcome.action.daysAgo} days ago). Metric{" "}
+        <code className="type-meta break-all">{outcome.metric.address}</code>
+        {outcome.metric.unit && `, ${outcome.metric.unit}`}
       </p>
 
-      <div className="mt-3 flex flex-wrap items-end gap-6">
+      <dl className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-3">
         <Figure label="Before" value={outcome.before} />
         <Figure label="After" value={outcome.after} />
-        <div>
-          <div className="text-muted-foreground text-[12px]">Change</div>
-          <div className="text-[16px] tabular-nums">
+        <Fact label="Change">
+          <span className="type-figure-sm tabular-nums">
             {outcome.delta === null ? (
-              <span className="text-muted-foreground">—</span>
+              "-"
             ) : (
               <>
                 {outcome.delta > 0 ? "+" : ""}
@@ -179,63 +185,56 @@ function OutcomeCard({
                 {/* Null pct is a real answer: a percentage of a zero baseline
                     is not a percentage, and the delta stands on its own. */}
                 {outcome.pct !== null && (
-                  <span className="text-muted-foreground ml-1.5 text-[13px]">
+                  <span className="type-small text-muted-foreground ml-1.5">
                     {outcome.pct > 0 ? "+" : ""}
                     {pct(outcome.pct / 100)}
                   </span>
                 )}
                 {outcome.pct === null && outcome.before === 0 && (
-                  <span className="text-muted-foreground ml-1.5 text-[13px]">
-                    from nothing — no percentage
+                  <span className="type-small text-muted-foreground ml-1.5">
+                    from nothing, so no percentage
                   </span>
                 )}
               </>
             )}
-          </div>
-        </div>
-        <div className="min-w-[140px] flex-1">
+          </span>
+        </Fact>
+        <div className="max-w-[260px] min-w-[140px] flex-1 sm:ml-auto">
           <Gapline readings={outcome.readings} />
         </div>
-      </div>
+      </dl>
 
-      <p className="text-muted-foreground mt-2 text-[12px] leading-snug">
-        {outcome.window}{" "}
+      <p className="type-meta text-muted-foreground mt-3">
+        {logLine(outcome.window)}{" "}
         {nextDue &&
-          `Next reading due ${nextDue.dueAt.slice(0, 10)} (day ${nextDue.dayOffset}).`}
+          `Next reading due ${day(nextDue.dueAt, { year: true, utc: true })} (day ${nextDue.dayOffset}).`}
       </p>
       {outcome.baseline?.error && (
-        <p className="text-warn-foreground mt-1 text-[12px]">
-          Baseline: {outcome.baseline.error}
+        <p className="type-meta text-warn-ink mt-1">
+          Baseline: {plain(outcome.baseline.error)}
         </p>
       )}
 
-      <div className="mt-2 flex gap-1.5">
-        <Button size="xs" variant="ghost" disabled={busy} onClick={onRead}>
-          {busy ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : (
-            <RefreshCw className="size-3" strokeWidth={1.6} />
-          )}
+      <div className="mt-2.5 -ml-2 flex gap-1">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onRead}>
+          {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           Read it now
         </Button>
-        <Button size="xs" variant="ghost" disabled={busy} onClick={onRemove}>
-          <Trash2 className="size-3" strokeWidth={1.6} />
+        <Button size="sm" variant="ghost" className="hover:bg-bad-bg hover:text-bad-ink" disabled={busy} onClick={onRemove}>
+          <Trash2 />
           Stop tracking
         </Button>
       </div>
-    </div>
+    </Panel>
   );
 }
 
+/** NOT ZERO. A hyphen for a figure nothing here could read. */
 function Figure({ label, value }: { label: string; value: number | null }) {
   return (
-    <div>
-      <div className="text-muted-foreground text-[12px]">{label}</div>
-      <div className="text-[16px] tabular-nums">
-        {/* NOT ZERO. An em dash for a figure this box could not read. */}
-        {value === null ? <span className="text-muted-foreground">—</span> : fmt(value)}
-      </div>
-    </div>
+    <Fact label={label}>
+      <span className="type-figure-sm tabular-nums">{value === null ? "-" : fmt(value)}</span>
+    </Fact>
   );
 }
 
@@ -287,14 +286,15 @@ function Gapline({ readings }: { readings: { value: number | null }[] }) {
 
   if (!pts)
     return (
-      <span className="text-muted-foreground text-[12px]">
+      <span className="type-meta text-muted-foreground">
         Not enough readings to draw a shape yet.
       </span>
     );
 
   return (
     <div>
-      <svg
+      {/* Readings with a gap on both sides make no line, so there is none to leave room for. */}
+      {pts.segments.length > 0 && <svg
         width="100%"
         height={pts.H}
         viewBox={`0 0 ${pts.W} ${pts.H}`}
@@ -314,12 +314,12 @@ function Gapline({ readings }: { readings: { value: number | null }[] }) {
             vectorEffect="non-scaling-stroke"
           />
         ))}
-      </svg>
+      </svg>}
       {pts.gaps > 0 && (
-        <span className="text-muted-foreground text-[12px]">
-          {pts.gaps} reading{pts.gaps === 1 ? "" : "s"} could not be taken — the
+        <p className="type-meta text-muted-foreground mt-1">
+          {pts.gaps} reading{pts.gaps === 1 ? "" : "s"} could not be taken. The
           line breaks rather than dropping to zero.
-        </span>
+        </p>
       )}
     </div>
   );
@@ -352,25 +352,25 @@ function TrackForm({
   const chosen = skills.find((s) => s.id === form.skill) ?? null;
 
   return (
-    <div className="border-line-soft bg-card rounded-[14px] p-5">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Row label="What you did" hint="The line you will read in a month.">
+    <Panel as="div" className="flex flex-col gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <SettingField label="What you did" hint="The line you will read in a month.">
           <Input value={form.title} onChange={(e) => set("title", e.target.value)} />
-        </Row>
-        <Row label="The day you did it" hint="YYYY-MM-DD. Every reading is offset from this, not from today.">
+        </SettingField>
+        <SettingField label="The day you did it" hint="YYYY-MM-DD. Every reading is offset from this, not from today.">
           <Input value={form.actionAt} onChange={(e) => set("actionAt", e.target.value)} />
-        </Row>
-        <Row label="Venture" hint="Its slug, or leave empty for work that is not about one.">
+        </SettingField>
+        <SettingField label="Venture" hint="Its slug, or leave empty for work that is not about one.">
           <Input value={form.venture} onChange={(e) => set("venture", e.target.value)} />
-        </Row>
-        <Row label="Unit" hint="What the figure is counted in. Left empty it stays null — nothing here will guess it.">
+        </SettingField>
+        <SettingField label="Unit" hint="What the figure is counted in. Left empty it stays unknown, nothing here will guess it.">
           <Input value={form.unit} onChange={(e) => set("unit", e.target.value)} />
-        </Row>
-        <Row label="Metric — which document" hint="From the live skills catalogue. A disconnected one will fail its baseline and say so.">
+        </SettingField>
+        <SettingField label="Metric: which document" hint="From the live skills catalogue. A disconnected one will fail its baseline and say so.">
           <SelectField aria-label="Metric document"
+            className="w-full justify-between"
             value={form.skill}
             onValueChange={(value) => set("skill", value)}
-            className="border-input bg-background h-8 rounded-lg border px-2 text-[14px]"
           >
             <SelectOption value="">Choose a skill…</SelectOption>
             {skills.map((s) => (
@@ -380,12 +380,12 @@ function TrackForm({
               </SelectOption>
             ))}
           </SelectField>
-        </Row>
-        <Row label="Which view" hint="Most documents have one. Some have several cuts of the same data.">
+        </SettingField>
+        <SettingField label="Which view" hint="Most documents have one. Some have several cuts of the same data.">
           <SelectField aria-label="Metric view"
+            className="w-full justify-between"
             value={form.view}
             onValueChange={(value) => set("view", value)}
-            className="border-input bg-background h-8 rounded-lg border px-2 text-[14px]"
           >
             {(chosen?.views ?? [{ key: "default" }]).map((v) => (
               <SelectOption key={v.key} value={v.key}>
@@ -393,26 +393,25 @@ function TrackForm({
               </SelectOption>
             ))}
           </SelectField>
-        </Row>
-        <Row
+        </SettingField>
+        <SettingField
           label="The field in it"
-          hint="Dotted, with [n] for arrays: portfolio.window.visits. Open the document first and copy the path — a guessed one records a baseline that says the field does not exist."
+          hint="Dotted, with [n] for arrays: portfolio.window.visits. Open the document first and copy the path. A guessed one records a baseline that says the field does not exist."
         >
           <Input value={form.path} onChange={(e) => set("path", e.target.value)} placeholder="totals.visitors" />
-        </Row>
-        <Row label="Parameters" hint='JSON, sent on every reading so the window never changes: {"days":"30"}'>
+        </SettingField>
+        <SettingField label="Parameters" hint='JSON, sent on every reading so the window never changes: {"days":"30"}'>
           <Input value={form.params} onChange={(e) => set("params", e.target.value)} placeholder="{}" />
-        </Row>
+        </SettingField>
       </div>
 
-      <Row label="What was done, at more length" hint="Optional. Defaults to the title.">
+      <SettingField label="What was done, at more length" hint="Optional. Defaults to the title.">
         <Input value={form.actionText} onChange={(e) => set("actionText", e.target.value)} />
-      </Row>
+      </SettingField>
 
-      <div className="mt-3 flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           size="sm"
-          variant="outline"
           disabled={saving || !form.title.trim() || !form.skill || !form.path.trim()}
           onClick={() => {
             setSaving(true);
@@ -444,29 +443,11 @@ function TrackForm({
               .finally(() => setSaving(false));
           }}
         >
-          {saving && <Loader2 className="size-3.5 animate-spin" />}
+          {saving && <Loader2 className="animate-spin" />}
           Take the baseline and track it
         </Button>
-        {failure && <span className="text-destructive text-[12.5px]">{failure}</span>}
+        {failure && <span role="alert" className="type-small text-bad-ink">{plain(failure)}</span>}
       </div>
-    </div>
-  );
-}
-
-function Row({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mt-3 grid gap-1 first:mt-0">
-      <span className="text-[13.5px] font-medium">{label}</span>
-      {children}
-      <span className="text-muted-foreground text-[12px] leading-snug">{hint}</span>
-    </div>
+    </Panel>
   );
 }

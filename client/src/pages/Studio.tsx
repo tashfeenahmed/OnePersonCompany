@@ -3,28 +3,35 @@ import studioHeader from "@/assets/studio/digital-studio.webp";
 import { Suspense, lazy, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArrowLeft,
+  ChevronRight,
   Clapperboard,
-  ChevronDown,
   Film,
   GalleryHorizontal,
+  History,
   Image as ImageIcon,
   Loader2,
-  Menu,
   Play,
+  Plus,
   Scissors,
   Search,
-  Send,
   Shapes,
-  Palette,
-  Sparkles,
-  Timer,
   Tv,
   Video as VideoIcon,
+  type LucideIcon,
 } from "lucide-react";
+import { sentence } from "@/components/studio/sentence";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, PanelHeader } from "@/components/Panel";
+import { SubTabs, type SubTab } from "@/components/TabStrip";
 import { MotionNarration } from "@/components/studio/MotionNarration";
+import { ViewSwitch } from "@/components/studio/TabBody";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VentureSelect } from "@/components/VentureSelect";
@@ -46,6 +53,7 @@ import { socialfeedApi } from "@/areas/socialfeed/api";
 import { useStore, type Venture } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { ago, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { appPage } from "../../../shared/navigation";
 import { studioApi, type StudioFormat, type StudioPost, type StudioReadiness } from "@/lib/api/studio";
 import { autopilotApi, stewieApi, videoApi, youtubeApi, type VideoJob, type YoutubeHit } from "@/lib/api/video";
@@ -55,10 +63,9 @@ import { CarouselResult } from "@/components/studio/CarouselResult";
 import { CAROUSEL_SIZES, DEFAULT_CAROUSEL_SIZE, type CarouselSize } from "../../../shared/carousel";
 import { isLive, runsApi, type RunDetail, type RunSummary } from "@/lib/api/runs";
 
-/* THE THREE PAGES THE RAIL OPENS BESIDE ITSELF, loaded when one is asked for
-   rather than with the Studio: somebody who came here to make a picture
-   should not wait for the publishing queue's code. Each is the same component
-   its own address used to render — nothing was forked. */
+/* THE THREE PAGES BEHIND THE OTHER TABS, loaded when one is asked for rather
+   than with the Studio: somebody who came here to make a picture should not
+   wait for the publishing queue's code. */
 const Autopilot = lazy(() => import("@/areas/video/Autopilot").then((m) => ({ default: m.Autopilot })));
 const Publishing = lazy(() => import("@/areas/publishing/Publishing").then((m) => ({ default: m.Publishing })));
 const References = lazy(() => import("@/pages/References").then((m) => ({ default: m.References })));
@@ -76,27 +83,18 @@ const References = lazy(() => import("@/pages/References").then((m) => ({ defaul
  * page at all: it is drawn under this page's Motion tab and its address
  * redirects here (see App.tsx).
  *
- * THE SHAPE. A title, one row of tabs — Image post, Carousel, UGC clip,
- * Faceless, Shorts, Motion, Stewie — and under the chosen tab the fewest fields that
- * pipeline needs. Everything ever made, of every kind, sits in the rail on
- * the left, newest first, with Autopilot and Publishing at the top of it:
- * the thing that fills the rail on a schedule, and the place a finished
- * piece goes next. Choosing a row opens only that generation’s details.
+ * THE SHAPE. One header with four tabs: Create, Autopilot, Publishing and
+ * References, each an address under /social/studio. Create is a list and what
+ * is open beside it, the way the Inbox is: everything ever made on the left,
+ * newest first, and on the right either the composer or the one generation
+ * that was chosen. The composer has one row of kinds — Image post, Carousel,
+ * UGC clip, Faceless, Shorts, Motion, Stewie — and under the chosen one the
+ * fewest fields that pipeline needs.
  *
- * THE RAIL IS THIS PAGE'S OWN NAVIGATION, AND IT NEVER MOVES. Create,
- * Autopilot, Publishing and References are four addresses under
- * /social/studio, and the last three draw INSIDE the column to the right of
- * the rail rather than replacing the screen — so the list of everything ever
- * made stays where it was, still polling the runs that are moving, while the
- * schedule or the queue is read beside it. That is what the nested `Routes`
- * below are: one mounted rail, four things that can be to the right of it.
- * The pages themselves are untouched and still carry their own PageShell
- * header; their old addresses redirect here (see App.tsx).
- *
- * NO TOP BAR. Every other section page gets the slim strip with its name on
- * it — see pages/SectionPages.tsx — and this one is routed on its own,
- * outside that wrapper, because the rail already says where you are and a
- * strip above it would push the whole page down by its height for nothing.
+ * THE LIST IS ONE PRESS AWAY EVERYWHERE ELSE. The other three tabs have the
+ * page's whole width, and the button in the header opens the same list over
+ * them, still polling the runs that are moving. On a phone that button is how
+ * the list is opened on Create as well.
  *
  * WHAT EACH TAB ACTUALLY CALLS, because the seven are three different things
  * on the server. An image post is one request that holds the line until the
@@ -134,18 +132,18 @@ const References = lazy(() => import("@/pages/References").then((m) => ({ defaul
 // Reel creation is retired from Studio; existing Reel runs remain in history.
 type Make = "image" | "carousel" | "ugc" | "faceless" | "youtube" | "motion" | "stewie";
 
-const MAKES: { key: Make; label: string; icon: typeof Sparkles; about: string }[] = [
+const MAKES: { key: Make; label: string; icon: LucideIcon; about: string }[] = [
   { key: "image", label: "Image post", icon: ImageIcon, about: "A caption and a picture in the venture's own brand." },
-  { key: "carousel", label: "Carousel", icon: GalleryHorizontal, about: "Six slides in the venture's own brand — a hook, four points and a comment-bait ask — coded as HTML, drawn by the browser and checked by a vision model." },
+  { key: "carousel", label: "Carousel", icon: GalleryHorizontal, about: "Six slides in the venture's own brand: a hook, four points and a comment-bait ask. They are coded as HTML, drawn by the browser and checked by a vision model." },
   { key: "ugc", label: "UGC clip", icon: Clapperboard, about: "The product, from its own reference pictures, put in a scene and animated." },
   { key: "faceless", label: "Faceless video", icon: VideoIcon, about: "A script from the venture over stock footage, captions burned in." },
   /* Lucide has no YouTube mark in the version installed here, and drawing
      somebody else's logo by hand is not a thing to do in a tab strip. A
      magnifying glass is the honest icon anyway: what this tab adds is the
      SEARCH — the cutting is the row above. */
-  { key: "youtube", label: "YouTube Shorts", icon: Scissors, about: "One to five vertical clips cut out of a long video — search YouTube and tick the keepers, or paste a link." },
+  { key: "youtube", label: "YouTube Shorts", icon: Scissors, about: "One to five vertical clips cut out of a long video. Search YouTube and tick the keepers, or paste a link." },
   { key: "motion", label: "Motion", icon: Shapes, about: "Animated typography from a scene list, in the venture's colours." },
-  { key: "stewie", label: "Stewie", icon: Tv, about: "Peter explains, Stewie interrupts, over gameplay footage — cloned voices, rendered by OPC's render relay on your GPU machine." },
+  { key: "stewie", label: "Stewie", icon: Tv, about: "Peter explains, Stewie interrupts, over gameplay footage. The voices are cloned, and OPC's render relay renders it on your GPU machine." },
 ];
 
 const PLATFORMS = ["Instagram", "LinkedIn", "X", "Facebook", "TikTok"];
@@ -164,7 +162,7 @@ function palette(v: Venture): string[] {
   return hexes.length ? hexes : [v.color];
 }
 
-/** One row of the rail, whichever kind of thing it is. A run row carries what
+/** One row of the list, whichever kind of thing it is. A run row carries what
  *  is known about the video beside it: the finished job's row for a settled
  *  run, the typed inputs for one still moving — the run row itself is titled
  *  after the venture and says nothing about the format. */
@@ -178,9 +176,17 @@ function isMake(v: string | null): v is Make {
   return MAKES.some((m) => m.key === v);
 }
 
-/** Where the Studio lives, spelled once: the rail's four rows, the address a
+/** Where the Studio lives, spelled once: the four tabs, the address a
  *  generation is opened at, and the parent of the three nested pages. */
 const STUDIO = "/social/studio";
+
+/** What each tab is for. Behind the "i" beside the title. */
+const TAB_INFO: Record<string, string> = {
+  create: "Every way this workspace makes a post or a video. Nothing here posts anything anywhere: a finished piece goes to Publishing as a draft.",
+  autopilot: "Once a day it queues Studio posts and videos for each venture, up to a cadence you set. It never publishes any of it: a post lands in the Studio list and a video on its run page, for you.",
+  publishing: "Where a draft becomes a post. Nothing goes out that you have not approved, and nothing is scheduled that is not approved.",
+  references: "What the generators are handed before they make anything: the pictures, and the brand. Nothing here posts anywhere.",
+};
 
 export function Studio() {
   const { state } = useStore();
@@ -206,9 +212,9 @@ export function Studio() {
   const [chosen, setChosen] = useState<string | null>(state.workspace.defaultVentureId);
   const venture = ventures.find((v) => v.id === chosen) ?? ventures[0] ?? null;
 
-  /* The rail can show one venture's work or everyone's. Null is everyone. */
+  /* The list can show one venture's work or everyone's. Null is everyone. */
   const [railVenture, setRailVenture] = useState<string | null>(null);
-  const [mobileRail, setMobileRail] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
 
   const posts = useApi(() => studioApi.posts(railVenture), [railVenture]);
   const runs = useApi(() => runsApi.list({ kind: "video", venture: railVenture, limit: 60 }), [railVenture]);
@@ -316,56 +322,88 @@ export function Studio() {
       }}
     />
   );
-  const column = openKey ? (
-    <GenerationColumn key={openKey} openKey={openKey} generation={open} ventures={ventures}
-      onChangedPost={replacePost} onDeletedPost={forgetPost} onDeleteRun={deleteRun} />
-  ) : create;
-
-  const rail = <Rail
-    ventures={ventures} railVenture={railVenture} onRailVenture={setRailVenture}
+  const list = (onPick?: () => void) => <GenerationList
+    ventures={ventures} venture={railVenture} onVenture={setRailVenture}
     generations={generations} loading={posts.loading || runs.loading}
     openKey={pathname === STUDIO ? openKey : null}
-    onOpen={key => { openGeneration(key); setMobileRail(false); }}
-    onDelete={deleteGeneration} onNavigate={() => setMobileRail(false)}
+    onOpen={key => { openGeneration(key); onPick?.(); }}
+    onDelete={deleteGeneration} onNew={onPick}
   />;
 
+  const workbench = (
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <aside aria-label="Generations" className="hidden min-h-0 w-[300px] shrink-0 flex-col md:flex">{list()}</aside>
+      {openKey ? (
+        <GenerationColumn key={openKey} openKey={openKey} generation={open} ventures={ventures}
+          onChangedPost={replacePost} onDeletedPost={forgetPost} onDeleteRun={deleteRun} />
+      ) : create}
+    </div>
+  );
+
+  /* What fills the list on its own, and what is waiting to go out: one fact
+     each, so a tab says whether it needs looking at. */
+  const autopilot = useApi(() => autopilotApi.read().catch(() => null), []);
+  const queue = useApi(() => publishingApi.items({ status: "draft" }).catch(() => null), []);
+  const drafts = queue.data?.counts?.draft;
+  const schedule = autopilot.data
+    ? autopilot.data.schedule.enabled ? `Autopilot on, next ${when(autopilot.data.nextRunAt, { nullText: "-" })}` : "Autopilot off"
+    : null;
+  const waiting = drafts ? `${drafts} draft${drafts === 1 ? "" : "s"} in Publishing` : null;
+
+  const segment = pathname.slice(STUDIO.length).split("/")[1] ?? "";
+  const tab = segment in TAB_INFO ? segment : "create";
+  const tabs: SubTab[] = [
+    { key: "create", to: STUDIO, label: "Create" },
+    { key: "autopilot", to: `${STUDIO}/autopilot`, label: "Autopilot", title: schedule ?? undefined },
+    { key: "publishing", to: `${STUDIO}/publishing`, label: "Publishing", count: drafts || undefined, title: waiting ?? undefined },
+    { key: "references", to: `${STUDIO}/references`, label: "References", title: "Logos, photos and style" },
+  ];
+
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
-      <div className="border-line-soft shrink-0 border-b px-4 py-2 md:hidden">
-        <Button size="sm" variant="ghost" onClick={() => setMobileRail(true)}><Menu className="size-4" />Studio menu</Button>
-      </div>
-      <div className="hidden min-h-0 shrink-0 md:flex">{rail}</div>
-      <Sheet open={mobileRail} onOpenChange={setMobileRail}>
-        <SheetContent side="left" className="w-[min(320px,90vw)]! gap-0 p-0 pt-10" aria-describedby={undefined}>
-          <SheetTitle className="sr-only">Studio navigation and generations</SheetTitle>
-          {rail}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader
+        title="Studio"
+        info={<>
+          <p>{TAB_INFO[tab]}</p>
+          {(schedule || waiting) && <p className="text-muted-foreground">{[schedule, waiting].filter(Boolean).join(". ")}.</p>}
+        </>}
+        actions={
+          <Button size="sm" variant="ghost" className={cn(tab === "create" && "md:hidden")} onClick={() => setListOpen(true)}>
+            <History className="size-4" strokeWidth={1.7} />
+            Generations
+            {generations.length > 0 && <span className="type-meta text-muted-foreground tabular-nums">{generations.length}</span>}
+          </Button>
+        }
+      >
+        <SubTabs tabs={tabs} activeKey={tab} className="mt-1.5 mb-0 -ml-2.5" />
+      </PageHeader>
+
+      <Sheet open={listOpen} onOpenChange={setListOpen}>
+        <SheetContent side="right" className="w-[min(360px,92vw)]! gap-0 p-0 pt-3" aria-describedby={undefined}>
+          <SheetTitle className="sr-only">Generations</SheetTitle>
+          {list(() => setListOpen(false))}
         </SheetContent>
       </Sheet>
 
       {/*
-        THE COLUMN, AND THE FOUR THINGS THAT CAN BE IN IT. Relative paths,
-        because this component is mounted at /social/studio/* — see App.tsx.
-
-        Each element brings its own scrolling box: Create's is written below
-        and the other three get PageShell's, which is the same `min-h-0 flex-1
-        overflow-y-auto`. That is what keeps the rail full height and still
-        while the column scrolls under it.
+        FOUR THINGS UNDER ONE HEADER. Relative paths, because this component
+        is mounted at /social/studio/* — see App.tsx.
 
         `references` is declared twice rather than as an optional segment so
         the page keeps reading its tab out of `:tab` exactly as it does at its
         own address, and `publishing/:runId` is here because a campaign run is
         read on that page.
       */}
-      <Suspense fallback={<p role="status" className="p-6">Loading page…</p>}>
+      <Suspense fallback={<p role="status" className="type-small text-muted-foreground px-4 py-6 md:px-7">Loading…</p>}>
         <Routes>
-          <Route index element={column} />
+          <Route index element={workbench} />
           <Route path="autopilot" element={<Autopilot />} />
           <Route path="publishing" element={<Publishing />} />
           <Route path="publishing/:runId" element={<Publishing />} />
           <Route path="references" element={<References />} />
           <Route path="references/:tab" element={<References />} />
           {/* Anything else under the Studio is the Studio. */}
-          <Route path="*" element={column} />
+          <Route path="*" element={workbench} />
         </Routes>
       </Suspense>
     </div>
@@ -386,38 +424,37 @@ function CreateColumn({ make, onMake, ventures, venture, onVenture, readiness, o
   onRun: (id: string) => void;
 }) {
   return (
-    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-20 sm:px-8">
-      <div className="mx-auto w-full max-w-[820px]">
-        <div className="mt-5">
-          <img
-            src={studioHeader}
-            alt="A colorful creative studio with filmmakers, a video editing desk and social post designs"
-            width={1440}
-            height={480}
-            decoding="async"
-            className="block aspect-[3/1] w-full object-contain"
-          />
-        </div>
-        <h1 className="mt-5 mb-6 text-center text-[30px] font-normal tracking-[-0.025em]">
+    <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-1 pb-16 md:px-7">
+      <div className="mx-auto w-full max-w-[760px]">
+        <img
+          src={studioHeader}
+          alt="A colorful creative studio with filmmakers, a video editing desk and social post designs"
+          width={1440}
+          height={480}
+          decoding="async"
+          className="mx-auto block aspect-[3/1] h-auto w-full max-w-[260px] object-contain sm:max-w-[420px]"
+        />
+        <h2 className="mt-3 mb-5 text-center text-[26px] leading-8 font-semibold tracking-[-0.025em]">
           Create anything with AI
-        </h1>
+        </h2>
 
-        <Tabs value={make} onValueChange={onMake} className="items-center">
-          {/* `h-auto`: the primitive fixes a horizontal list at one row's
-              height, and eight tabs wrap at this width — a wrapped row
-              inside a fixed-height list overflows onto the sentence below. */}
-          <TabsList variant="line" className="h-auto! flex-wrap justify-center gap-x-0.5 gap-y-1.5">
+        <Tabs value={make} onValueChange={onMake}>
+          <TabsList aria-label="What to make" className="grid h-auto! w-full grid-cols-4 gap-1 bg-transparent p-0 sm:grid-cols-7">
             {MAKES.map((m) => (
-              <TabsTrigger key={m.key} value={m.key} className="flex-none px-2.5">
-                <m.icon data-icon="inline-start" className="size-3.5" strokeWidth={1.8} />
+              <TabsTrigger
+                key={m.key}
+                value={m.key}
+                className="type-meta text-muted-foreground hover:bg-control data-active:bg-control-hover dark:data-active:bg-control-hover h-auto flex-col justify-start gap-1.5 rounded-xl px-1 py-2.5 font-medium whitespace-normal shadow-none! data-active:text-foreground dark:data-active:border-transparent"
+              >
+                <m.icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
                 {m.label}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
         {ventures.length === 0 ? (
-          <p className="text-muted-foreground text-center text-[14px]">
-            There are no ventures yet, and everything here is made out of one — the name,
+          <p className="type-body text-muted-foreground mx-auto mt-8 max-w-md text-center">
+            There are no ventures yet, and everything here is made out of one: the name,
             the sentence you wrote, the stage and the colours read off the site. Add a
             venture first.
           </p>
@@ -433,7 +470,6 @@ function CreateColumn({ make, onMake, ventures, venture, onVenture, readiness, o
             onRun={onRun}
           />
         )}
-
       </div>
     </div>
   );
@@ -459,19 +495,24 @@ function GenerationColumn({ openKey, generation, ventures, onChangedPost, onDele
     : Promise.resolve(null), [postId, !!post]);
   const selectedPost = post ?? fallback.data;
   return (
-    <section aria-label="Generation details" className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-6 pb-20 sm:px-8">
-      <div className="mx-auto w-full max-w-[820px]">
+    <section aria-label="Generation details" className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 pt-3 pb-16 md:px-7">
+      <div className="w-full max-w-[860px]">
+        <Link to={STUDIO} className="type-small text-muted-foreground hover:text-foreground mb-2 inline-flex items-center gap-1.5 md:hidden">
+          <ArrowLeft className="size-4" strokeWidth={1.7} aria-hidden /> Create
+        </Link>
         {runId ? <RunPanel key={runId} runId={runId} onDelete={() => onDeleteRun(runId)} /> : selectedPost ? (
           <PostCard post={selectedPost}
             palette={(() => { const v = ventures.find((x) => x.id === selectedPost.ventureId); return v ? palette(v) : undefined; })()}
             onChanged={(next) => { fallback.setData(next); onChangedPost(next); }} onDeleted={onDeletedPost} />
         ) : postId && fallback.loading ? (
-          <p role="status" className="text-muted-foreground">Loading generation…</p>
+          <p role="status" className="type-body text-muted-foreground">Loading generation…</p>
         ) : (
-          <div className="bg-card grid gap-3 rounded-[14px] p-4.5">
-            <p role="alert">{fallback.error ?? "This generation could not be found."}</p>
-            {fallback.error && <Button variant="outline" onClick={fallback.reload}>Try again</Button>}
-            <Link to={STUDIO} className="text-muted-foreground text-sm underline decoration-dotted">Back to Create</Link>
+          <div className="grid justify-items-start gap-3 py-6">
+            <p role="alert" className="type-body">{fallback.error ?? "This generation could not be found."}</p>
+            <div className="flex gap-1.5">
+              {fallback.error && <Button variant="outline" size="sm" onClick={fallback.reload}>Try again</Button>}
+              <Button asChild variant="ghost" size="sm"><Link to={STUDIO}>Back to Create</Link></Button>
+            </div>
           </div>
         )}
       </div>
@@ -479,102 +520,53 @@ function GenerationColumn({ openKey, generation, ventures, onChangedPost, onDele
   );
 }
 
-/* ------------------------------------------------------------------ rail */
+/* ------------------------------------------------------------------ list */
 
-function Rail({ ventures, railVenture, onRailVenture, generations, loading, openKey, onOpen, onDelete, onNavigate }: {
+function GenerationList({ ventures, venture, onVenture, generations, loading, openKey, onOpen, onDelete, onNew }: {
   ventures: Venture[];
-  railVenture: string | null;
-  onRailVenture: (id: string | null) => void;
+  venture: string | null;
+  onVenture: (id: string | null) => void;
   generations: Generation[];
   loading: boolean;
   openKey: string | null;
   onOpen: (key: string) => void;
   onDelete: (generation: Generation) => Promise<void>;
-  onNavigate: () => void;
+  onNew?: () => void;
 }) {
-  /* The doors at the top: the screen this page opens on, what fills the rail
-     on its own, where a finished piece goes next, and what every generator is
-     handed before it draws. Each carries one fact so the row says whether it
-     needs looking at. */
-  const autopilot = useApi(() => autopilotApi.read().catch(() => null), []);
-  const queue = useApi(() => publishingApi.items({ status: "draft" }).catch(() => null), []);
-  const drafts = queue.data?.counts?.draft;
-  const { pathname } = useLocation();
-
-  const doors: { to: string; end?: boolean; label: string; icon: typeof Timer; note: string }[] = [
-    /* `end`, so Create stops being the lit row the moment one of the other
-       three is open — every path below is a path under this one. */
-    { to: STUDIO, end: true, label: "Create", icon: Sparkles, note: "" },
-    {
-      to: `${STUDIO}/autopilot`,
-      label: "Autopilot",
-      icon: Timer,
-      note: autopilot.data ? (autopilot.data.schedule.enabled ? `on · next ${when(autopilot.data.nextRunAt)}` : "off") : "",
-    },
-    {
-      to: `${STUDIO}/publishing`,
-      label: "Publishing",
-      icon: Send,
-      note: drafts ? `${drafts} draft${drafts === 1 ? "" : "s"}` : "",
-    },
-    /* What every generator draws on: the logos, reference pictures and
-       the written style guide, per venture. */
-    { to: `${STUDIO}/references`, label: "References", icon: Palette, note: "logos · photos · style" },
-  ];
-
   return (
-    /* A SOLID PANEL RATHER THAN A WASH. This was `bg-sidebar/40`, which let
-       the page through and read as a tint on the column beside it; the rail
-       is a place you navigate from, so it gets a surface of its own — white
-       in the light theme, and the card token in the dark one, because a rail
-       painted literal white in the dark is a lamp. */
-    <aside aria-label="Studio navigation" className="border-line-soft dark:bg-card flex h-full w-full min-w-0 shrink-0 flex-col border-r md:w-[272px] bg-white">
-      <div className="border-line-soft grid gap-0.5 border-b p-2.5">
-        {doors.map((d) => {
-          const active = d.end ? pathname === d.to && !openKey : pathname === d.to || pathname.startsWith(`${d.to}/`);
-          return (
-            <Link key={d.to} to={d.to} onClick={onNavigate} aria-current={active ? "page" : undefined}
-              className={cn("flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors", active ? "bg-accent font-medium" : "hover:bg-accent")}>
-              <d.icon className="size-4 shrink-0" strokeWidth={1.7} />
-              <span className="text-[13.5px]">{d.label}</span>
-              <span className="text-muted-foreground ml-auto truncate text-[12px] font-normal">{d.note}</span>
-            </Link>
-          );
-        })}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* The controls do not scroll with the rows. */}
+      <div className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-2.5 max-md:pr-12 md:pr-3 md:pl-7">
+        <VentureSelect label="Show generations for" ventures={ventures} value={venture} onChange={onVenture} none="Every venture" className="min-w-0 flex-1" />
+        <Button asChild variant="ghost" size="sm" className="shrink-0">
+          <Link to={STUDIO} onClick={onNew}><Plus className="size-4" strokeWidth={1.7} /> New</Link>
+        </Button>
       </div>
-
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1.5">
-        <span className="text-muted-foreground text-[11.5px] font-medium tracking-[0.08em] uppercase">Generations</span>
-        <span className="text-muted-foreground ml-auto text-[12px]">{loading ? "loading…" : generations.length || ""}</span>
-      </div>
-      <div className="px-2.5 pb-2">
-        <VentureSelect ventures={ventures} value={railVenture} onChange={onRailVenture} none="Every venture" className="h-8 w-full text-[13px]" />
-      </div>
-
-      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-3">
+      <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-18px),transparent)] md:pr-1 md:pl-4.5">
+        {loading && generations.length === 0 && <p role="status" className="type-small text-muted-foreground px-2.5 py-2">Loading…</p>}
         {!loading && generations.length === 0 && (
-          <p className="text-muted-foreground px-2 py-2 text-[12.5px] leading-relaxed">
-            Nothing made yet. Whatever you make above lands here, and Autopilot adds to it on a schedule.
+          <p className="type-small text-muted-foreground px-2.5 py-2">
+            Nothing made yet. Whatever you make lands here, and Autopilot adds to it on a schedule.
           </p>
         )}
-        <div className="grid min-w-0 grid-cols-1 gap-px">
+        <div className="grid min-w-0 grid-cols-1 gap-0.5">
           {generations.map((g) => (
             <GenerationRow key={g.key} generation={g} active={g.key === openKey} onClick={() => onOpen(g.key)} onDelete={() => onDelete(g)} />
           ))}
         </div>
       </div>
-    </aside>
+    </div>
   );
 }
 
-const FORMAT_ICON: Record<string, typeof Film> = { carousel: GalleryHorizontal, ugc: Clapperboard, faceless: VideoIcon, shorts: Scissors, reel: Film, motion: Shapes, stewie: Tv };
+const FORMAT_ICON: Record<string, LucideIcon> = { image: ImageIcon, carousel: GalleryHorizontal, ugc: Clapperboard, faceless: VideoIcon, shorts: Scissors, reel: Film, motion: Shapes, stewie: Tv };
 
 function GenerationThumbnail({ src, children }: { src?: string | null; children: ReactNode }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   return (
-    <span className="bg-muted grid size-9 shrink-0 place-items-center overflow-hidden rounded-md">
+    <span className="bg-control text-muted-foreground grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg">
       {src && src !== failedSource ? (
-        <img src={src} alt="" width={36} height={36} loading="lazy" decoding="async"
+        <img src={src} alt="" width={40} height={40} loading="lazy" decoding="async"
           onError={() => setFailedSource(src)} className="size-full object-cover" />
       ) : children}
     </span>
@@ -582,45 +574,41 @@ function GenerationThumbnail({ src, children }: { src?: string | null; children:
 }
 
 function GenerationRow({ generation: g, active, onClick, onDelete }: { generation: Generation; active: boolean; onClick: () => void; onDelete: () => Promise<void> }) {
-  if (g.kind === "post") {
-    const p = g.post;
-    return (
-      <div className={cn("sidebar-row flex min-w-0 items-center rounded-lg", active ? "bg-accent" : "hover:bg-accent/60")}>
-        <button onClick={onClick} aria-current={active ? "true" : undefined} title={p.caption?.split("\n")[0] || p.brief} className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1.5 text-left">
-          <GenerationThumbnail src={p.imageOnDisk ? p.image : null}>
-            <ImageIcon className="text-muted-foreground size-4" strokeWidth={1.6} />
-          </GenerationThumbnail>
-          <span className="min-w-0 flex-1 overflow-hidden">
-            <span className="block truncate text-[13px]">{p.caption?.split("\n")[0] || p.brief}</span>
-            <span className="text-muted-foreground block truncate text-[11.5px]">
-              Image post · {p.format}{p.error ? " · problem" : ""} · {ago(p.ts)}
-            </span>
-          </span>
-        </button>
-        <GenerationMenu title={p.caption?.split("\n")[0] || p.brief} live={false} onDelete={onDelete} />
-      </div>
-    );
-  }
-  const r = g.run;
-  const format = g.carousel ? "carousel" : g.job?.format ?? g.input?.format ?? "";
-  const Icon = FORMAT_ICON[format] ?? VideoIcon;
-  const live = isLive(r.status);
-  const title =
-    g.carousel?.title ?? g.job?.script?.title ?? g.job?.script?.brief ?? g.input?.brief ?? g.input?.url ?? r.ventureName ?? "Video";
+  const post = g.kind === "post" ? g.post : null;
+  const r = g.kind === "run" ? g.run : null;
+  const job = g.kind === "run" ? g.job : null;
+  const deck = g.kind === "run" ? g.carousel : null;
+  const input = g.kind === "run" ? g.input : null;
+  const format = post ? "image" : deck ? "carousel" : job?.format ?? input?.format ?? "";
+  const live = r ? isLive(r.status) : false;
+  const title = post
+    ? post.caption?.split("\n")[0] || post.brief
+    : deck?.title ?? job?.script?.title ?? job?.script?.brief ?? input?.brief ?? input?.url ?? r?.ventureName ?? "Video";
   const what = FORMAT_LABEL[format] ?? "Video";
-  const clips = g.job && g.job.clipCount > 0 ? ` · ${g.job.clipCount} clips`
-    : g.carousel && g.carousel.slides.length ? ` · ${g.carousel.slides.length} slides` : "";
-  const details = `${what}${clips} · ${live ? r.status : r.status === "done" ? (g.job?.onDisk === false ? "file gone" : "done") : r.status} · ${ago(r.queuedAt)}`;
+  const more = post ? post.format
+    : job && job.clipCount > 0 ? `${job.clipCount} clips`
+    : deck && deck.slides.length ? `${deck.slides.length} slides` : "";
+  /* "done" is what every row is that says nothing else, so it is left to the
+     tooltip; a state that is not done is said on the row. */
+  const state = post ? (post.error ? "problem" : "")
+    : live || r?.status !== "done" ? r?.status ?? "" : job?.onDisk === false ? "file gone" : "";
+  const bad = state === "failed" || state === "problem";
+  const at = ago(g.ts);
+  const Icon = FORMAT_ICON[format] ?? VideoIcon;
   return (
-    <div className={cn("sidebar-row flex min-w-0 items-center rounded-lg", active ? "bg-accent" : "hover:bg-accent/60")}>
-      <button onClick={onClick} aria-current={active ? "true" : undefined} title={`${title}\n${details}`} className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2 py-1.5 text-left">
-        <GenerationThumbnail src={live ? null : g.carousel?.thumbnailUrl ?? g.job?.thumbnailUrl}>
-          {live ? <Loader2 className="text-muted-foreground size-4 animate-spin" strokeWidth={1.6} /> : <Icon className="text-muted-foreground size-4" strokeWidth={1.6} />}
+    <div className={cn("sidebar-row flex min-w-0 items-center rounded-xl", active ? "bg-control" : "hover:bg-control/60")}>
+      <button type="button" onClick={onClick} aria-current={active ? "true" : undefined}
+        title={`${title}\n${[what, more, state || (r ? "done" : ""), at].filter(Boolean).join(", ")}`}
+        className="focus-visible:ring-ring flex min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset">
+        <GenerationThumbnail src={live ? null : post ? (post.imageOnDisk ? post.image : null) : deck?.thumbnailUrl ?? job?.thumbnailUrl}>
+          {live ? <Loader2 className="size-4 animate-spin" strokeWidth={1.6} /> : <Icon className="size-4" strokeWidth={1.6} />}
         </GenerationThumbnail>
-        <span className="min-w-0 flex-1 overflow-hidden">
-          <span className="block truncate text-[13px]">{title}</span>
-          <span className={cn("block truncate text-[11.5px]", r.status === "failed" ? "text-destructive" : "text-muted-foreground")}>
-            {details}
+        <span className="min-w-0 flex-1">
+          <span className="type-small block truncate">{title}</span>
+          <span className="type-meta text-muted-foreground flex min-w-0 items-baseline gap-1.5">
+            <span className="min-w-0 truncate">{[what, more].filter(Boolean).join(", ")}</span>
+            {state && <span className={cn("shrink-0", bad && "text-bad-ink font-medium")}>{state}</span>}
+            <span className="ml-auto shrink-0 tabular-nums">{at}</span>
           </span>
         </span>
       </button>
@@ -632,32 +620,20 @@ function GenerationRow({ generation: g, active, onClick, onDelete }: { generatio
 
 /* -------------------------------------------------------------- composer */
 
-function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+/** One setting: its name on the left and the control on the right, the way a
+ *  card's fields are laid out on the board. `stack` is for a control that
+ *  wants the whole width. */
+function Field({ label, children, hint, info, stack = false }: { label: string; children: ReactNode; hint?: ReactNode; info?: ReactNode; stack?: boolean }) {
   return (
-    <div className="grid gap-1.5">
-      <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">{label}</div>
-      {children}
-      {hint && <p className="text-muted-foreground text-[12.5px]">{hint}</p>}
-    </div>
-  );
-}
-
-function Chips<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { key: T; label: ReactNode; sub?: string; title?: string }[] }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {options.map((o) => (
-        <button
-          key={o.key}
-          type="button"
-          title={o.title}
-          aria-pressed={value === o.key}
-          onClick={() => onChange(o.key)}
-          className={cn("rounded-[12px] border px-2.5 py-1.5 text-[13.5px] transition-colors", value === o.key ? "border-foreground" : "hover:border-line-strong")}
-        >
-          {o.label}
-          {o.sub && <span className="text-muted-foreground ml-1.5">{o.sub}</span>}
-        </button>
-      ))}
+    <div className={cn("grid min-w-0 gap-1.5", !stack && "sm:grid-cols-[136px_minmax(0,1fr)] sm:gap-x-3")}>
+      <div className={cn("type-small text-muted-foreground flex items-center gap-1", !stack && "sm:min-h-8")}>
+        {label}
+        {info && <InfoHint label={`About ${label.toLowerCase()}`}>{info}</InfoHint>}
+      </div>
+      <div className="grid min-w-0 gap-1.5">
+        {children}
+        {hint && <p className="type-meta text-muted-foreground">{hint}</p>}
+      </div>
     </div>
   );
 }
@@ -754,7 +730,7 @@ function Composer({ make, ventures, venture, onVenture, readiness, onPost, onRun
         /* A video RUN with no video in it — see the header. The prompt is the
            angle; empty lets the model choose one from the venture's facts. */
         const run = await runsApi.start({ kind: "video", ventureId: venture!.id, input: { format: "carousel", brief: brief.trim(), size } });
-        setSaid(run.status === "running" ? "Started. Each slide appears in the rail's carousel as it is checked." : "Queued behind the runs ahead of it.");
+        setSaid(run.status === "running" ? "Started. Each slide appears as it is checked." : "Queued behind the runs ahead of it.");
         setBrief("");
         onRun(run.id);
       } else if (make === "ugc") {
@@ -794,7 +770,7 @@ function Composer({ make, ventures, venture, onVenture, readiness, onPost, onRun
         }
         const n = sources.length;
         setUrl("");
-        setSaid(`${n} shorts run${n === 1 ? "" : "s"} queued. They run one at a time and appear in the rail as they go.`);
+        setSaid(`${n} shorts run${n === 1 ? "" : "s"} queued. They run one at a time and appear in the list as they go.`);
         setKeeps({});
         if (last) onRun(last);
       } else {
@@ -803,7 +779,7 @@ function Composer({ make, ventures, venture, onVenture, readiness, onPost, onRun
         if (make === "motion") Object.assign(input, { spec, aspect: spec && !aspectChanged ? "" : aspect, voiceover: voiceover ? "true" : "false" });
         if (make === "stewie") Object.assign(input, { url: stewieMode === "pages" ? url.trim() : "", background, seconds: seconds.trim() || "30" });
         const run = await runsApi.start({ kind: "video", ventureId: venture?.id ?? null, input });
-        setSaid(run.status === "running" ? "Started. It shows in the rail while it works." : "Queued behind the runs ahead of it.");
+        setSaid(run.status === "running" ? "Started. It shows in the list while it works." : "Queued behind the runs ahead of it.");
         onRun(run.id);
       }
     } catch (err) {
@@ -813,36 +789,41 @@ function Composer({ make, ventures, venture, onVenture, readiness, onPost, onRun
     }
   }
 
+  const kind = MAKES.find((m) => m.key === make)!;
   const ventureField = (
-    <Field label={needsVenture ? "For which venture" : "Venture (optional)"}>
-      <VentureSelect ventures={ventures} value={venture?.id ?? null} onChange={(id) => { onVenture(id); setAssetIds([]); setSpec(""); }} none={needsVenture ? null : "No venture"} />
+    <Field label={needsVenture ? "Venture" : "Venture (optional)"}>
+      <VentureSelect ventures={ventures} value={venture?.id ?? null} onChange={(id) => { onVenture(id); setAssetIds([]); setSpec(""); }} none={needsVenture ? null : "No venture"} className="w-fit" />
     </Field>
   );
   const briefField = (
     <Field
+      stack
       label={make === "image" ? "What should the post be about? (optional)" : make === "carousel" ? "What should the carousel be about? (optional)" : make === "youtube" ? "What to look for (optional)" : make === "ugc" ? "Describe the opening shot" : make === "stewie" ? `What should they explain?${stewieMode === "pages" ? " (optional)" : ""}` : "What should the video be about?"}
       hint={make === "image" ? "Leave this empty and AI picks an angle from the venture’s saved facts and brand." : make === "carousel" ? "An angle or a topic. Leave it empty and AI picks one from the venture’s saved facts." : make === "youtube" ? "Optional direction for the moments AI selects." : make === "ugc" ? "The person, the setting, and what happens. Reference pictures are optional." : make === "motion" ? "AI writes the scenes and chooses their timing. A saved scene list is optional." : make === "faceless" ? "AI writes the narration and finds matching footage. Length follows the script unless you set a target." : undefined}
     >
       <Textarea aria-label={make === "youtube" ? "What to look for" : "Generation brief"} value={brief} onChange={(e) => setBrief(e.target.value)} rows={3} maxLength={make === "stewie" ? 2500 : 2000}
         placeholder={make === "image" ? "For example, introduce our weekly digests" : make === "carousel" ? "For example, five mistakes people make choosing an LLM API" : make === "youtube" ? "For example, practical advice for first-time founders" : make === "ugc" ? "A person at their desk, holding the product up to the camera…" : make === "faceless" ? "For example, five hidden gems in Lisbon" : make === "motion" ? "For example, three reasons to try our new app" : "One or two lines…"}
-        className="text-[14.5px]" />
+        className="min-h-20" />
     </Field>
   );
   const assetsField = wantsAssets && venture ? (
-    <Field label={make === "ugc" ? "Reference pictures (optional)" : "Visual references (optional)"}
+    <Field label="References (optional)"
       hint={assets.length ? (make === "ugc" ? "Choose up to four, or let OPC use available pictures from this venture." : "Choose up to four pictures to guide the look.") : undefined}>
-      {make === "image" && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={autoReferences} onChange={e => { setAutoReferences(e.target.checked); if (e.target.checked) setAssetIds([]); }} />Choose references automatically, rotating through this venture's library</label>}
+      {make === "image" && <label className="type-small flex min-h-8 items-center gap-2.5">
+        <Switch checked={autoReferences} onCheckedChange={(on) => { setAutoReferences(on); if (on) setAssetIds([]); }} />
+        Choose automatically, rotating through this venture's library
+      </label>}
       {assets.length === 0 ? (
-        <p className="text-muted-foreground text-[12.5px]">
-          <Link to={`${STUDIO}/references`} className="underline decoration-dotted">Add reference pictures</Link> to guide the look or show a specific product.
+        <p className="type-small text-muted-foreground flex min-h-8 items-center">
+          <span><Link to={`${STUDIO}/references`} className="text-foreground underline underline-offset-2">Add reference pictures</Link> to guide the look or show a specific product.</span>
         </p>
       ) : (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2 py-1">
           {assets.slice(0, 12).map((a) => (
-            <button key={a.id} type="button" title={a.prompt ?? a.name ?? a.kind} aria-pressed={assetIds.includes(a.id)} disabled={!a.onDisk}
+            <button key={a.id} type="button" title={a.prompt ?? a.name ?? a.kind} aria-label={a.name ?? a.kind} aria-pressed={assetIds.includes(a.id)} disabled={!a.onDisk}
               onClick={() => { setAutoReferences(false); setAssetIds((prev) => (prev.includes(a.id) ? prev.filter((x) => x !== a.id) : [...prev, a.id].slice(0, 4))); }}
-              className={cn("overflow-hidden rounded-[11px] border transition-colors", assetIds.includes(a.id) ? "border-foreground" : "hover:border-line-strong")}>
-              {a.onDisk ? <img src={a.url} alt={a.name ?? a.kind} className="size-12 object-cover" /> : <span className="text-muted-foreground flex size-12 items-center justify-center text-[11px]">missing</span>}
+              className={cn("bg-control focus-visible:ring-ring overflow-hidden rounded-lg outline-none focus-visible:ring-2", assetIds.includes(a.id) ? "ring-foreground ring-2 ring-offset-2 ring-offset-card" : "opacity-85 hover:opacity-100")}>
+              {a.onDisk ? <img src={a.url} alt="" className="size-12 object-cover" /> : <span className="type-meta text-muted-foreground flex size-12 items-center justify-center">missing</span>}
             </button>
           ))}
         </div>
@@ -853,116 +834,121 @@ function Composer({ make, ventures, venture, onVenture, readiness, onPost, onRun
   const shapeField = <Field label="Shape"><ShapePicker value={shownAspect} onChange={(value) => { setAspect(value); setAspectChanged(true); }} options={ASPECT_OPTIONS} /></Field>;
   const cost = {
     image: readiness?.image.ready ? `One image, billed through ${readiness.image.providerLabel}.` : "Connect an image provider to include a picture. Otherwise, only the caption is saved.",
-    carousel: "Your workspace AI plans six slides and codes them as one strip; the browser on this box draws it once and cuts it into six. Each slide is measured for text outside its frame and, if the model can see, looked at for overlap, contrast and typos — up to two revisions. Icons and fonts are built in; no image provider is used.",
+    carousel: "Your workspace AI plans six slides and codes them as one strip; the browser on this box draws it once and cuts it into six. Each slide is measured for text outside its frame and, if the model can see, looked at for overlap, contrast and typos, with up to two revisions. Icons and fonts are built in; no image provider is used.",
     ugc: "Creates a still, then animates it if a video model is connected. Generation uses the connected providers’ credits.",
     faceless: "Your workspace AI writes the script; stock footage and narration are assembled into a video.",
     youtube: "AI selects complete moments from the transcript. Clips are vertical by default; missing transcript or framing support is noted in the result.",
     motion: "AI writes the scene list from your brief. Vertical and silent by default.",
     stewie: "AI writes both voices. The render worker wakes the GPU machine if needed; rendering takes a few minutes.",
   }[make];
+  /* WHICH MODEL, SAID BY NAME. A carousel has no model of its own: it uses the
+     workspace's, whatever the owner picked — hosted or their own local one —
+     and whether that model can see decides whether the slides are checked or
+     left unverified. */
+  const model = make === "carousel" ? carouselModel.data : null;
 
   return (
-    <div data-studio-composer={make} className="bg-card mt-5 grid gap-3.5 rounded-[14px] p-4.5">
-      <p className="text-muted-foreground text-[13.5px]">{MAKES.find((item) => item.key === make)?.about}</p>
+    <div data-studio-composer={make} className="mt-3 grid gap-3">
       {(make === "image" || make === "ugc") && readiness && <ReadinessBanner readiness={readiness} />}
-      {needsVenture && ventureField}
+      <Panel className="grid gap-5">
+        <PanelHeader title={kind.label} info={<p>{kind.about}</p>} className="-mb-2" />
 
-      {make === "youtube" && <>
-        <YoutubePicker keeps={keeps} onKeeps={setKeeps} />
-        <Field label="Or paste a video link">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input aria-label="Video link" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" className="min-w-0 flex-1 text-[14px]" />
-            <label className="text-muted-foreground flex items-center gap-2 text-[12.5px]">Clips
-              <Input aria-label="Clips from pasted video" type="number" min={1} max={5} value={clips} onChange={(e) => setClips(e.target.value)} onBlur={() => setClips(String(shortsClipCount(clips)))} className="w-16" />
-            </label>
-          </div>
-        </Field>
-      </>}
+        {make === "youtube" && <>
+          <YoutubePicker keeps={keeps} onKeeps={setKeeps} />
+          <Field stack label="Or paste a video link">
+            <div className="flex flex-wrap items-center gap-2">
+              <Input aria-label="Video link" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" className="min-w-48 flex-1" />
+              <label className="type-small text-muted-foreground flex items-center gap-2">Clips
+                <Input aria-label="Clips from pasted video" type="number" min={1} max={5} value={clips} onChange={(e) => setClips(e.target.value)} onBlur={() => setClips(String(shortsClipCount(clips)))} className="w-16" />
+              </label>
+            </div>
+          </Field>
+        </>}
 
-      {make === "stewie" && <>
-        {stewie.data && (!stewie.data.configured || stewie.data.running) && (
-          <p className={cn("text-[12.5px]", stewie.data.configured ? "text-muted-foreground" : "text-destructive")}>
-            {stewie.data.configured ? stewie.data.note : <>{stewie.data.note} <Link to="/integrations/workdash" className="underline decoration-dotted">Connect it</Link>.</>}
+        {make === "stewie" && stewie.data && (!stewie.data.configured || stewie.data.running) && (
+          <p className={cn("type-small rounded-lg px-3 py-2", stewie.data.configured ? "bg-control" : "bg-warn-bg")}>
+            {plain(stewie.data.note)}{!stewie.data.configured && <> <Link to="/integrations/workdash" className="underline underline-offset-2">Connect it</Link>.</>}
           </p>
         )}
-        <Field label="Pictures behind them">
-          <Chips value={stewieMode} onChange={setStewieMode} options={[{ key: "images", label: "Searched images" }, { key: "pages", label: "Your pages" }]} />
-        </Field>
-        {stewieMode === "pages" && <Field label="Pages to show" hint="One address per line, up to eight. Leave the brief empty to explain what these pages do.">
-          <Textarea aria-label="Pages to show" value={url} onChange={(e) => setUrl(e.target.value)} rows={3} placeholder="https://…" className="text-[14px]" />
+
+        {make !== "youtube" && !(make === "motion" && spec) && briefField}
+        {make === "motion" && spec && <div className="type-small flex flex-wrap items-center justify-between gap-2">
+          <span>Using a saved scene list</span><Button variant="outline" size="sm" onClick={() => setSpec("")}>Write from a prompt instead</Button>
+        </div>}
+
+        {needsVenture && ventureField}
+        {make === "stewie" && <>
+          <Field label="Pictures behind them">
+            <ViewSwitch label="Pictures behind them" value={stewieMode} onChange={setStewieMode} options={[{ key: "images", label: "Searched images" }, { key: "pages", label: "Your pages" }]} />
+          </Field>
+          {stewieMode === "pages" && <Field label="Pages to show" hint="One address per line, up to eight. Leave the brief empty to explain what these pages do.">
+            <Textarea aria-label="Pages to show" value={url} onChange={(e) => setUrl(e.target.value)} rows={3} placeholder="https://…" />
+          </Field>}
+        </>}
+        {make === "motion" && specs.data && <MotionReadinessNote readiness={specs.data.readiness} />}
+        {make === "motion" && <MotionNarration checked={voiceover} onCheckedChange={setVoiceover} onReadyChange={setNarrationReady} />}
+        {make === "ugc" && assetsField}
+        {make === "faceless" && shapeField}
+        {make === "stewie" && <GameplayPicker backgrounds={gameplay} value={background} onChange={setBackground} loading={footage.loading && stewie.loading} />}
+        {make === "carousel" && <Field label="Size" hint={`${CAROUSEL_SIZES[size].width}×${CAROUSEL_SIZES[size].height} pixels per slide.`}>
+          <ShapePicker value={size} onChange={setSize} label="Carousel size"
+            options={(Object.keys(CAROUSEL_SIZES) as CarouselSize[]).map((key) => ({ key, label: CAROUSEL_SIZES[key].label, ratio: CAROUSEL_SIZES[key].ratio }))} />
         </Field>}
-      </>}
+        {make === "image" && <Field label="Written for">
+          <ViewSwitch label="Written for" value={platform ?? ""} onChange={(v) => setPlatform(v || null)} options={["", ...PLATFORMS].map((p) => ({ key: p, label: <SocialPlatformLabel platform={p} className="gap-1.5 [&_svg]:size-3.5" /> }))} />
+        </Field>}
 
-      {make !== "youtube" && !(make === "motion" && spec) && briefField}
-      {make === "motion" && spec && <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-        <span>Using a saved scene list</span><Button variant="ghost" size="sm" onClick={() => setSpec("")}>Write from a prompt instead</Button>
-      </div>}
-      {make === "motion" && specs.data && <MotionReadinessNote readiness={specs.data.readiness} />}
-      {make === "motion" && <MotionNarration checked={voiceover} onCheckedChange={setVoiceover} onReadyChange={setNarrationReady} />}
-      {make === "ugc" && assetsField}
-      {make === "faceless" && shapeField}
-      {make === "stewie" && <GameplayPicker backgrounds={gameplay} value={background} onChange={setBackground} loading={footage.loading && stewie.loading} />}
-      {make === "carousel" && <Field label="Size">
-        <ShapePicker value={size} onChange={setSize} label="Carousel size"
-          options={(Object.keys(CAROUSEL_SIZES) as CarouselSize[]).map((key) => ({ key, label: CAROUSEL_SIZES[key].label, ratio: CAROUSEL_SIZES[key].ratio }))} />
-        <p className="text-muted-foreground text-[12.5px]">{CAROUSEL_SIZES[size].width}×{CAROUSEL_SIZES[size].height} pixels per slide.</p>
-      </Field>}
-      {make === "image" && <Field label="Written for">
-        <Chips value={platform ?? ""} onChange={(v) => setPlatform(v || null)} options={["", ...PLATFORMS].map((p) => ({ key: p, label: <SocialPlatformLabel platform={p} /> }))} />
-      </Field>}
+        {make !== "carousel" && <details open={optionsOpen} onToggle={(e) => { if (e.target === e.currentTarget) setOptionsOpen(e.currentTarget.open); }} className="group/options">
+          <summary className="type-small text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1.5 inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-1 outline-none select-none focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-3.5 shrink-0 transition-transform duration-150 group-open/options:rotate-90" strokeWidth={1.8} aria-hidden />
+            Optional settings{!needsVenture && venture ? `, ${venture.name}` : ""}
+          </summary>
+          <div className="grid gap-5 pt-4">
+            {!needsVenture && ventureField}
+            {make === "youtube" && briefField}
+            {make === "image" ? <>
+              <Field label="Shape"><ShapePicker value={shape} onChange={setShape} options={SHAPES} /></Field>
+              {assetsField}
+            </> : make !== "stewie" && make !== "faceless" && shapeField}
+            {(make === "faceless" || make === "youtube" || make === "stewie") && <Field label={make === "youtube" ? "Longest clip" : make === "stewie" ? "Length" : "Target length"} hint={make === "faceless" ? "Empty lets AI plan the shots and their timing. Set 10 to 120 seconds to override." : make === "stewie" ? "10 to 90 seconds. AI writes about one line of dialogue per two seconds." : "An upper limit, not an exact length. AI chooses where each thought starts and ends."}>
+              <div className="flex items-center gap-2"><Input aria-label={make === "youtube" ? "Maximum clip length" : "Target length"} type="number" min={make === "youtube" ? 15 : 10} max={make === "youtube" || make === "stewie" ? 90 : 120} value={seconds} onChange={(e) => setSeconds(e.target.value)} placeholder={make === "stewie" ? "30" : "Auto"} className="w-24" /><span className="type-small text-muted-foreground">seconds</span></div>
+            </Field>}
+            {(make === "faceless" || make === "youtube") && <Field label="Framing">
+              <ViewSwitch label="Framing" value={fit} onChange={setFit} options={[{ key: "cover", label: "Fill the frame" }, { key: "letterbox", label: "Keep the full picture" }]} />
+            </Field>}
+            {make === "motion" && <>
+              <Field label="Saved scene list" hint="Use this to edit exact scenes instead of asking AI to write them.">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectField aria-label="Scene list" value={spec} onValueChange={setSpec} className="max-w-full min-w-0">
+                    <SelectOption value="">Let AI write it from the brief</SelectOption>
+                    {(specs.data?.specs ?? []).map((s) => <SelectOption key={s.id} value={s.id}>{s.name}, {s.scenes} scenes, {s.aspect}</SelectOption>)}
+                  </SelectField>
+                  <NewSceneListButton ventureId={venture?.id ?? null} onCreated={(id) => { setSpec(id); specs.reload(); }} />
+                </div>
+              </Field>
+              {spec && <SceneListEditor key={spec} id={spec} onChanged={() => specs.reload()} onDeleted={() => { setSpec(""); specs.reload(); }} />}
+            </>}
+          </div>
+        </details>}
 
-      {make !== "carousel" && <details open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)} className="group/options border-line-soft border-t pt-3">
-        <summary className="text-muted-foreground hover:text-foreground flex cursor-pointer list-none items-center gap-2 text-[13px] [&::-webkit-details-marker]:hidden">
-          <ChevronDown className="size-3.5 transition-transform group-open/options:rotate-180" />
-          Optional settings{!needsVenture && venture ? ` · ${venture.name}` : ""}
-        </summary>
-        <div className="grid gap-3.5 pt-4">
-          {!needsVenture && ventureField}
-          {make === "youtube" && briefField}
-          {make === "image" ? <>
-            <Field label="Shape"><ShapePicker value={shape} onChange={setShape} options={SHAPES} /></Field>
-            {assetsField}
-          </> : make !== "stewie" && make !== "faceless" && shapeField}
-          {(make === "faceless" || make === "youtube" || make === "stewie") && <Field label={make === "youtube" ? "Maximum clip length" : make === "stewie" ? "Length" : "Target length (optional)"} hint={make === "faceless" ? "Empty lets AI plan the shots and their timing. Set 10–120 seconds to override." : make === "stewie" ? "10–90 seconds. AI writes about one line of dialogue per two seconds." : "An upper limit, not an exact length. AI chooses where each thought starts and ends."}>
-            <div className="flex items-center gap-2"><Input aria-label={make === "youtube" ? "Maximum clip length" : "Target length"} type="number" min={make === "youtube" ? 15 : 10} max={make === "youtube" || make === "stewie" ? 90 : 120} value={seconds} onChange={(e) => setSeconds(e.target.value)} placeholder={make === "stewie" ? "30" : "Auto"} className="w-28" /><span className="text-muted-foreground text-[12px]">seconds</span></div>
-          </Field>}
-          {(make === "faceless" || make === "youtube") && <Field label="Framing">
-            <Chips value={fit} onChange={setFit} options={[{ key: "cover", label: "Fill the frame" }, { key: "letterbox", label: "Keep the full picture" }]} />
-          </Field>}
-          {make === "motion" && <>
-            <Field label="Use a saved scene list" hint="Optional. Use this to edit exact scenes instead of asking AI to write them.">
-              <div className="flex flex-wrap items-center gap-2">
-                <SelectField aria-label="Scene list" value={spec} onValueChange={setSpec} className="min-w-0 max-w-full">
-                  <SelectOption value="">Let AI write it from the brief</SelectOption>
-                  {(specs.data?.specs ?? []).map((s) => <SelectOption key={s.id} value={s.id}>{s.name} · {s.scenes} scenes · {s.aspect}</SelectOption>)}
-                </SelectField>
-                <NewSceneListButton ventureId={venture?.id ?? null} onCreated={(id) => { setSpec(id); specs.reload(); }} />
-              </div>
-            </Field>
-            {spec && <SceneListEditor key={spec} id={spec} onChanged={() => specs.reload()} onDeleted={() => { setSpec(""); specs.reload(); }} />}
-          </>}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button disabled={!ready} onClick={() => void go()}>
+            {busy ? <Loader2 className="size-4 animate-spin" strokeWidth={1.8} /> : <kind.icon className="size-4" strokeWidth={1.8} />}
+            {busy ? make === "image" ? "Making it…" : "Queueing…" : make === "youtube" ? (() => { const n = Object.keys(keeps).length + (url.trim() ? 1 : 0); return `Cut ${n || ""} video${n === 1 ? "" : "s"}`; })() : `Make ${kind.label.toLowerCase()}`}
+          </Button>
+          <InfoHint wide label="What this uses" text={model?.label ? `Uses ${model.label}${model.model ? ` (${model.model})` : ""}` : "What this uses"}>
+            <p>{cost}</p>
+            {model && <p className="text-muted-foreground">
+              {model.label
+                ? <>{model.model ? "" : "The endpoint picks the model. "}{model.vision.supports === true ? "The model can see, so each slide is checked." : model.vision.supports === false ? "The model cannot see images, so slides will be marked unverified." : "It is not yet known whether the model can see; the first carousel checks."}</>
+                : "No workspace model is chosen."}{" "}
+              <Link to="/settings?tab=models" className="text-foreground underline underline-offset-2">Models settings</Link>
+            </p>}
+          </InfoHint>
         </div>
-      </details>}
-
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Button disabled={!ready} onClick={() => void go()}>
-          {busy ? <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} /> : <Sparkles className="size-[15px]" strokeWidth={1.8} />}
-          {busy ? make === "image" ? "Making it…" : "Queueing…" : make === "youtube" ? (() => { const n = Object.keys(keeps).length + (url.trim() ? 1 : 0); return `Cut ${n || ""} video${n === 1 ? "" : "s"}`; })() : `Make ${MAKES.find((m) => m.key === make)!.label.toLowerCase()}`}
-        </Button>
-      </div>
-      <p className="text-muted-foreground text-[12.5px] leading-relaxed">{cost}</p>
-      {/* WHICH MODEL, SAID BY NAME. A carousel has no model of its own: it
-          uses the workspace's, whatever the owner picked — hosted or their own
-          local one — and whether that model can see decides whether the slides
-          are checked or left unverified. */}
-      {make === "carousel" && carouselModel.data && <p className="text-muted-foreground text-[12.5px] leading-relaxed">
-        {carouselModel.data.label
-          ? <>Uses {carouselModel.data.label}{carouselModel.data.model ? ` · ${carouselModel.data.model}` : " (the endpoint picks the model)"} — {carouselModel.data.vision.supports === true ? "it can see, so each slide is checked" : carouselModel.data.vision.supports === false ? "it cannot see images, so slides will be marked unverified" : "not yet known whether it can see; the first carousel checks"}.</>
-          : "No workspace model is chosen."}{" "}
-        <Link to="/settings?tab=models" className="underline decoration-dotted">Models settings</Link>
-      </p>}
-      {said && <p className="text-[13.5px]">{said}</p>}
-      {refused && <p className="text-destructive text-[13.5px] leading-relaxed">{refused}</p>}
+        {said && <p role="status" className="type-small">{plain(said)}</p>}
+        {refused && <p role="alert" className="type-small text-bad-ink">{plain(refused)}</p>}
+      </Panel>
     </div>
   );
 }
@@ -978,7 +964,7 @@ type Keep = { url: string; title: string; clips: number };
  *  zero-length video — the difference matters on a wall where length is most
  *  of what you are choosing on. */
 function clock(seconds: number | null): string {
-  if (seconds === null) return "—";
+  if (seconds === null) return "-";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const s = Math.floor(seconds % 60);
@@ -1044,26 +1030,27 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
   const total = Object.values(keeps).reduce((n, k) => n + k.clips, 0);
 
   return (
-    <Field label="Search YouTube" hint="Free — this reads metadata and plays previews from YouTube. Nothing is downloaded until you press the button below.">
+    <Field stack label="Search YouTube" info={<p>Free. This reads metadata and plays previews from YouTube. Nothing is downloaded until you press the button below.</p>}>
       <div className="flex flex-wrap gap-2">
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void search(); }}
           maxLength={200}
+          aria-label="Search YouTube"
           placeholder="What are you looking for? “why tokens matter for LLMs”"
-          className="min-w-56 flex-1 text-[14px]"
+          className="min-w-48 flex-1"
         />
         <Button variant="outline" disabled={searching || !q.trim()} onClick={() => void search()}>
-          {searching ? <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} /> : <Search className="size-[15px]" strokeWidth={1.8} />}
+          {searching ? <Loader2 className="size-4 animate-spin" strokeWidth={1.8} /> : <Search className="size-4" strokeWidth={1.8} />}
           {searching ? "Searching…" : "Search"}
         </Button>
       </div>
 
-      {problem && <p className="text-destructive text-[12.5px] leading-relaxed">{problem}</p>}
+      {problem && <p role="alert" className="type-small text-bad-ink">{problem}</p>}
 
       {hits && hits.length > 0 && (
-        <div className="mt-1 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
           {hits.map((h) => {
             const keep = keeps[h.id];
             /* The source-length limit lives in the Video settings and defaults
@@ -1074,9 +1061,9 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
             return (
               <div
                 key={h.id}
-                className={cn("rounded-[12px] border p-2 transition-colors", keep ? "border-foreground" : "border-line-soft")}
+                className="min-w-0"
               >
-                <div className="bg-muted relative aspect-video overflow-hidden rounded-[8px]">
+                <div className={cn("bg-control relative aspect-video overflow-hidden rounded-lg", keep && "ring-foreground ring-2 ring-offset-2 ring-offset-card")}>
                   {playing === h.id ? (
                     <iframe
                       src={`https://www.youtube-nocookie.com/embed/${h.id}?autoplay=1`}
@@ -1086,29 +1073,31 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
                       className="size-full border-0"
                     />
                   ) : (
-                    <button type="button" onClick={() => setPlaying(h.id)} className="group size-full" title="Watch it here">
+                    <button type="button" onClick={() => setPlaying(h.id)} className="group size-full" title="Watch it here" aria-label={`Watch ${h.title} here`}>
                       <img src={h.thumbnail} alt="" loading="lazy" className="size-full object-cover" />
                       <span className="absolute inset-0 grid place-items-center bg-black/25 opacity-80 transition-opacity group-hover:opacity-100">
                         <Play className="size-6 text-white" strokeWidth={1.8} />
                       </span>
                     </button>
                   )}
-                  <span className="absolute right-1 bottom-1 rounded-[5px] bg-black/70 px-1 text-[11px] tabular-nums text-white">
+                  <span className="type-meta absolute right-1 bottom-1 rounded-[5px] bg-black/75 px-1 text-white tabular-nums">
                     {clock(h.durationS)}
                   </span>
                 </div>
 
-                <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-snug" title={h.title}>{h.title}</p>
-                <p className="text-muted-foreground truncate text-[11.5px]">
-                  {[h.channel, views(h.viewCount)].filter(Boolean).join(" · ") || "—"}
+                <p className="type-small mt-2 line-clamp-2" title={h.title}>{h.title}</p>
+                <p className="type-meta text-muted-foreground truncate">
+                  {[h.channel, views(h.viewCount)].filter(Boolean).join(", ") || "-"}
                 </p>
                 {tooLong && (
-                  <p className="text-muted-foreground text-[11.5px]">Over 90 minutes — a run refuses a source past the limit in the Video settings.</p>
+                  <p className="type-meta text-warn-ink">Over 90 minutes. A run refuses a source past the limit in the Video settings.</p>
                 )}
 
                 <div className="mt-1.5 flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    size="xs"
+                    variant={keep ? "default" : "outline"}
+                    aria-pressed={!!keep}
                     /* THE UPDATE IS A FUNCTION OF WHAT WAS THERE and not of
                        `keeps` as this render saw it. Two ticks inside one
                        React batch — which is what a fast pair of clicks is —
@@ -1122,12 +1111,11 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
                         return next;
                       })
                     }
-                    className={cn("rounded-[10px] border px-2 py-1 text-[12.5px] transition-colors", keep ? "border-foreground" : "hover:border-line-strong")}
                   >
                     {keep ? "Keeping" : "Keep"}
-                  </button>
+                  </Button>
                   {keep && (
-                    <label className="text-muted-foreground ml-auto flex items-center gap-1.5 text-[11.5px]">
+                    <label className="type-meta text-muted-foreground ml-auto flex items-center gap-1.5">
                       clips
                       <Input
                         type="number"
@@ -1139,7 +1127,7 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
                           const clips = shortsClipCount(n);
                           onKeeps((prev) => (prev[h.id] ? { ...prev, [h.id]: { ...prev[h.id]!, clips } } : prev));
                         }}
-                        className="h-7 w-14 px-1.5 text-[12.5px] tabular-nums"
+                        className="h-7 w-14 px-1.5 tabular-nums"
                       />
                     </label>
                   )}
@@ -1151,8 +1139,8 @@ function YoutubePicker({ keeps, onKeeps }: { keeps: Record<string, Keep>; onKeep
       )}
 
       {total > 0 && (
-        <p className="text-muted-foreground text-[12.5px]">
-          {Object.keys(keeps).length} video{Object.keys(keeps).length === 1 ? "" : "s"} ticked · {total} clip{total === 1 ? "" : "s"} in total, cut one run at a time.
+        <p className="type-small text-muted-foreground">
+          {Object.keys(keeps).length} video{Object.keys(keeps).length === 1 ? "" : "s"} ticked, {total} clip{total === 1 ? "" : "s"} in total, cut one run at a time.
         </p>
       )}
     </Field>
@@ -1175,26 +1163,27 @@ function RunPanel({ runId, onDelete }: { runId: string; onDelete: () => Promise<
   const d = detail.data;
   const carousel = d?.input?.format === "carousel";
   if (!run) return (
-    <div className="bg-card grid gap-3 rounded-[14px] p-4.5">
-      {detail.error ? <><p role="alert">{detail.error}</p><Button variant="outline" onClick={reload}>Try again</Button></>
-        : <p role="status" className="text-muted-foreground">Loading generation…</p>}
+    <div className="grid justify-items-start gap-3 py-6">
+      {detail.error ? <><p role="alert" className="type-body">{detail.error}</p><Button variant="outline" size="sm" onClick={reload}>Try again</Button></>
+        : <p role="status" className="type-body text-muted-foreground">Loading generation…</p>}
     </div>
   );
   return (
-    <div className="bg-card grid gap-3 rounded-[14px] p-4.5">
-      {detail.error && <p role="alert" className="text-destructive text-sm">Could not refresh this run. {detail.error}</p>}
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[15px] font-medium">{run.title}</span>
-        <span className={cn("text-[12.5px]", run.status === "failed" ? "text-destructive" : "text-muted-foreground")}>
-          {run.status}
-          {d?.queuePosition ? ` · ${d.queuePosition} in the queue` : ""}
-          {run.ventureName ? ` · ${run.ventureName}` : ""} · {ago(run.queuedAt)}
-        </span>
-        <Link to={appPage("video", run.id)} className="text-muted-foreground ml-auto text-[12.5px] underline decoration-dotted">
-          Open the run
-        </Link>
-      </div>
-      {run.error && <p className="text-destructive text-[13.5px] leading-relaxed">{run.error}</p>}
+    <div>
+      {detail.error && <p role="alert" className="type-small text-bad-ink mb-2">Could not refresh this run. {plain(detail.error)}</p>}
+      <header className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="type-page break-words">{run.title.replace(" · ", ": ")}</h2>
+          <p className="type-small text-muted-foreground mt-1.5 flex flex-wrap items-center gap-2">
+            <Badge variant={run.status === "failed" ? "destructive" : run.status === "done" ? "ok" : "muted"}>{sentence(run.status)}</Badge>
+            <span>{[d?.queuePosition ? `${d.queuePosition} in the queue` : "", run.ventureName ?? "", ago(run.queuedAt)].filter(Boolean).join(", ")}</span>
+          </p>
+        </div>
+        <Button asChild variant="ghost" size="sm" className="max-sm:-ml-2.5">
+          <Link to={appPage("video", run.id)}>Open the run <ChevronRight className="size-4" strokeWidth={1.7} /></Link>
+        </Button>
+      </header>
+      {run.error && <p className="type-small bg-bad-bg text-bad-ink mb-4 rounded-lg px-3 py-2">{plain(run.error)}</p>}
       {live && d && d.steps.length > 0 && <RunSteps steps={d.steps} />}
       {/* A carousel is drawn while it is still moving, a slide at a time:
           `version` is the count of finished steps, so it is re-read exactly
@@ -1202,7 +1191,7 @@ function RunPanel({ runId, onDelete }: { runId: string; onDelete: () => Promise<
       {carousel && <CarouselResult runId={run.id} version={d?.steps.filter((s) => s.finishedAt).length ?? 0}
         onDelete={live ? undefined : onDelete} />}
       {live && (!d || d.steps.length === 0) && (
-        <p className="text-muted-foreground text-[13px]">
+        <p className="type-body text-muted-foreground">
           {run.status === "queued" ? "Waiting its turn. The queue runs one at a time." : "Working. The steps appear here as it goes."}
         </p>
       )}

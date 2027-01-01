@@ -1,5 +1,6 @@
 import { ArtifactDownload } from "./ArtifactDownload";
 import { FileCode2, FileText, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { runFileUrl, type Paper } from "@/lib/api/runs";
 import { cn } from "@/lib/utils";
 
@@ -34,9 +35,9 @@ import { cn } from "@/lib/utils";
 /** How the row and the panel describe the machine that made the file. */
 function engineWords(paper: Paper): string {
   if (paper.typeset === "typst")
-    return `typeset with Typst${paper.columns ? `, ${paper.columns} column${paper.columns === 1 ? "" : "s"}` : ""}`;
-  if (paper.typeset === "chrome") return "markdown printed by the browser — not typeset";
-  return "no engine recorded";
+    return `Typeset with Typst${paper.columns ? `, ${paper.columns} column${paper.columns === 1 ? "" : "s"}` : ""}`;
+  if (paper.typeset === "chrome") return "Markdown printed by the browser, not typeset";
+  return "No engine recorded";
 }
 
 /** The one-line summary under a paper's title. Every clause is a fact the
@@ -48,7 +49,7 @@ export function PaperFacts({ paper, className }: { paper: Paper; className?: str
     `${paper.cited.length} ${paper.cited.length === 1 ? "citation" : "citations"}`,
   ].filter(Boolean);
   return (
-    <span className={cn("text-muted-foreground text-[12.5px]", className)}>{bits.join(" · ")}</span>
+    <span className={cn("type-small text-muted-foreground", className)}>{bits.join(" · ")}</span>
   );
 }
 
@@ -56,34 +57,33 @@ export function PaperFacts({ paper, className }: { paper: Paper; className?: str
  *  markdown downloads, because the server sends it as an attachment and a tab
  *  full of raw markdown is not what anybody meant by "open it". */
 export function PaperLinks({ paper }: { paper: Paper }) {
-  const item =
-    "text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px]";
+  const item = "text-muted-foreground font-normal";
   return (
     <>
       {paper.pdf ? (
-        <a href={paper.pdf} target="_blank" rel="noreferrer" className={item}>
-          <FileText className="size-3.5" strokeWidth={1.6} />
-          PDF
-        </a>
+        <Button asChild size="sm" variant="ghost" className={item}>
+          <a href={paper.pdf} target="_blank" rel="noreferrer">
+            <FileText className="size-3.5" strokeWidth={1.6} />
+            PDF
+          </a>
+        </Button>
       ) : (
-        <span className="text-muted-foreground px-2 py-1 text-[12.5px]">no PDF</span>
+        <span className="type-small text-muted-foreground px-2.5">no PDF</span>
       )}
       {paper.source && (
-        <a
-          href={paper.source}
-          target="_blank"
-          rel="noreferrer"
-          className={item}
-          title="The Typst source the PDF was set from. It is the artefact; the PDF is a rendering of it."
-        >
-          <FileCode2 className="size-3.5" strokeWidth={1.6} />
-          Typst source
-        </a>
+        <Button asChild size="sm" variant="ghost" className={item}>
+          <a href={paper.source} target="_blank" rel="noreferrer" title="The Typst source the PDF was set from">
+            <FileCode2 className="size-3.5" strokeWidth={1.6} />
+            Typst source
+          </a>
+        </Button>
       )}
-      <a href={runFileUrl(paper.runId, "markdown")} download className={item}>
-        <Download className="size-3.5" strokeWidth={1.6} />
-        Markdown
-      </a>
+      <Button asChild size="sm" variant="ghost" className={item}>
+        <a href={runFileUrl(paper.runId, "markdown")} download>
+          <Download className="size-3.5" strokeWidth={1.6} />
+          Markdown
+        </a>
+      </Button>
       <ArtifactDownload runId={paper.runId} />
     </>
   );
@@ -101,29 +101,33 @@ export function PaperLinks({ paper }: { paper: Paper }) {
 export function PaperFrame({ paper }: { paper: Paper }) {
   if (!paper.pdf)
     return (
-      <div className="bg-muted/40 rounded-[14px] border p-3.5">
-        <p className="text-[14px] leading-relaxed">
+      <div>
+        <p className="type-body text-muted-foreground max-w-[76ch]">
           There is no PDF for this paper.{" "}
           {paper.source
-            ? "The typesetter refused the document when it was written — the Typst source below is what was set, and the run's report carries what the compiler objected to."
-            : "No typesetter and no browser were found on this box when it was written, so nothing was rendered. The markdown is still the paper."}
+            ? "The typesetter refused the document when it was written. The Typst source below is what was set, and the run's report says what the compiler objected to."
+            : "No typesetter and no browser were found when it was written, so nothing was rendered. The markdown is still the paper."}
         </p>
-        <div className="mt-2 -ml-2 flex flex-wrap items-center gap-0.5">
+        <div className="mt-1 -ml-2.5 flex flex-wrap items-center">
           <PaperLinks paper={paper} />
         </div>
       </div>
     );
 
+  /* Asked for anyway, a file that is gone answers with a line of JSON, and a
+     viewer drawn round that is a tall grey box. The PDF link above still opens
+     it, with the server's own reason. */
+  if (!paper.pdfOnDisk)
+    return <p className="type-body text-muted-foreground max-w-[76ch]">The PDF of this paper was written and is not on the disk now. The markdown is still here.</p>;
+
   return (
-    <div className="bg-muted/40 overflow-hidden rounded-[14px] border">
-      <iframe
-        /* Keyed on the url so a different paper replaces the viewer rather than
-           reusing one that is already scrolled to page four of another. */
-        key={paper.pdf}
-        src={paper.pdf}
-        title={paper.title}
-        className="block h-[70vh] min-h-[520px] w-full border-0"
-      />
-    </div>
+    <iframe
+      /* Keyed on the url so a different paper replaces the viewer rather than
+         reusing one that is already scrolled to page four of another. */
+      key={paper.pdf}
+      src={paper.pdf}
+      title={paper.title}
+      className="bg-control block h-[70vh] min-h-[520px] w-full rounded-xl"
+    />
   );
 }

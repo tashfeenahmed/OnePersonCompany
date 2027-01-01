@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
-import { Handshake, Inbox, Newspaper, PenLine, Send, Sparkles, Sprout, Users } from "lucide-react";
 import { EmbeddedPages } from "@/components/PageShell";
+import { PageHeader } from "@/components/PageHeader";
 import { SubTabs, type SubTab } from "@/components/TabStrip";
 import { mailflowApi } from "@/lib/api/mailflow";
 import { peopleApi } from "@/lib/api/people";
@@ -15,8 +15,8 @@ const Contacts = lazy(() => import("@/areas/people/Contacts").then(m => ({ defau
 const Brief = lazy(() => import("@/areas/people/Brief").then(m => ({ default: m.Brief })));
 
 /**
- * EMAIL — one page, one header, eight tabs, each named for what it does and
- * carrying a one-line purpose under the strip.
+ * EMAIL — one page, one header, eight tabs, each named for what it does. What
+ * the open one is for is behind the "i" beside the title, and in its tooltip.
  *
  * The URL keys are the old ones (/mail/triage, /mail/outbox, /mail/commitments,
  * /mail/contacts, /mail/stale, /mail/brief, /mail/nurture) so every existing
@@ -33,14 +33,14 @@ type Counts = { priority?: number; drafts?: number; promises?: number };
 type MailTab = SubTab & { purpose: string; badge?: keyof Counts };
 
 const TABS: MailTab[] = [
-  { key: "inbox", to: "/mail/inbox", label: "Inbox", icon: Inbox, purpose: "Every email that arrived, newest first. Click one to read and reply." },
-  { key: "triage", to: "/mail/triage", label: "Priority", icon: Sparkles, badge: "priority", purpose: "Your recent mail sorted for you — answer what needs a reply, clear the rest." },
-  { key: "outbox", to: "/mail/outbox", label: "Drafts", icon: PenLine, badge: "drafts", purpose: "Emails written for you. Nothing sends until you approve it." },
-  { key: "commitments", to: "/mail/commitments", label: "Promises", icon: Handshake, badge: "promises", purpose: "Things you said you'd do, found in your sent mail. Tick them off when done." },
-  { key: "contacts", to: "/mail/contacts", label: "People", icon: Users, purpose: "Who you email with, and who has gone quiet." },
-  { key: "brief", to: "/mail/brief", label: "Weekly note", icon: Newspaper, purpose: "A short weekly summary of who you've been in touch with." },
-  { key: "sent", to: "/mail/sent", label: "Sent by apps", icon: Send, purpose: "Automatic emails your products sent — sign-ups, receipts — and whether they arrived." },
-  { key: "nurture", to: "/mail/nurture", label: "Follow-ups", icon: Sprout, purpose: "Automatic follow-up email series. Each email waits in Drafts for your OK." },
+  { key: "inbox", to: "/mail/inbox", label: "Inbox", purpose: "Every email that arrived, newest first. Click one to read and reply." },
+  { key: "triage", to: "/mail/triage", label: "Priority", badge: "priority", purpose: "Your recent mail sorted for you. Answer what needs a reply, clear the rest." },
+  { key: "outbox", to: "/mail/outbox", label: "Drafts", badge: "drafts", purpose: "Emails written for you. Nothing sends until you approve it." },
+  { key: "commitments", to: "/mail/commitments", label: "Promises", badge: "promises", purpose: "Things you said you'd do, found in your sent mail. Tick them off when done." },
+  { key: "contacts", to: "/mail/contacts", label: "People", purpose: "Who you email with, and who has gone quiet." },
+  { key: "brief", to: "/mail/brief", label: "Weekly note", purpose: "A short weekly summary of who you've been in touch with." },
+  { key: "sent", to: "/mail/sent", label: "Sent by apps", purpose: "Automatic emails your products sent (sign-ups, receipts) and whether they arrived. Newest first, from every product that sends email." },
+  { key: "nurture", to: "/mail/nurture", label: "Follow-ups", purpose: "Automatic follow-up email series. Each email waits in Drafts for your OK." },
 ];
 
 /** Which tab a URL segment belongs to. /mail/stale is the People tab. */
@@ -96,20 +96,16 @@ export function Email() {
     ...t,
     title: purpose,
     count: badge && counts[badge] ? counts[badge] : undefined,
-    countPill: true,
+    /* One alarm colour on the strip, for the tab that is about other people
+       waiting. The other two counts are the owner's own pile. */
+    countPill: badge === "priority",
   }));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="border-line-soft shrink-0 border-b px-3 pt-4 pb-2 sm:px-4.5">
-        <div className="px-1 sm:px-2.5">
-          <h1 className="text-[21px] font-normal tracking-[-0.025em]">Email</h1>
-        </div>
-        <SubTabs tabs={strip} activeKey={tab} className="mt-2 mb-0" />
-        <p className="text-muted-foreground mt-1.5 px-1 text-[13px] leading-snug sm:px-2.5" aria-live="polite">
-          {active.purpose}
-        </p>
-      </header>
+      <PageHeader title="Email" info={<p>{active.purpose}</p>}>
+        <SubTabs tabs={strip} activeKey={tab} className="mt-1.5 mb-0 -ml-2.5" />
+      </PageHeader>
 
       <EmbeddedPages>
         <Suspense fallback={<p role="status" className="text-muted-foreground p-6 text-[13.5px]">Loading…</p>}>

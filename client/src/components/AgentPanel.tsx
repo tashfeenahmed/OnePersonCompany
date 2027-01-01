@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
+import { Facts, LogLines, StateWord, type Tone } from "@/components/integrations/Instance";
+import { PanelSection } from "@/components/integrations/Panel";
+import { Panel } from "@/components/Panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useApi } from "@/hooks/useApi";
 import { api, type AgentId, type AgentReport, type AgentsDoc } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { plain } from "@/lib/plain";
 
 /**
- * SPAWN HERE — the second way to connect an agent, under the first one.
+ * RUN ONE HERE — the second way to connect an agent, under the first one.
  *
  * TWO PATHS ON ONE PAGE, AND THE ORDER IS THE ARGUMENT. Above this panel is
  * the form that has always been there: paste the address of an agent that is
@@ -39,20 +42,19 @@ import { cn } from "@/lib/utils";
 const BUSY: AgentReport["state"][] = ["installing", "starting"];
 
 const STATE_WORD: Record<AgentReport["state"], string> = {
-  absent: "not installed",
-  installing: "installing",
-  installed: "installed, stopped",
-  starting: "starting",
-  running: "running",
-  stopped: "stopped",
-  failed: "failed",
+  absent: "Not installed",
+  installing: "Installing",
+  installed: "Installed, stopped",
+  starting: "Starting",
+  running: "Running",
+  stopped: "Stopped",
+  failed: "Failed",
 };
 
 export function AgentPanel({ id }: { id: AgentId }) {
   const doc = useApi(() => api.agents(), []);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [showLog, setShowLog] = useState(false);
 
   const agent = doc.data?.agents.find((a) => a.id === id) ?? null;
   const active = agent !== null && BUSY.includes(agent.state);
@@ -87,21 +89,18 @@ export function AgentPanel({ id }: { id: AgentId }) {
   }
 
   return (
-    <>
-      <Separator className="mt-7 mb-5" />
-      <div className="text-muted-foreground mb-3 text-[12px] tracking-[0.06em] uppercase">
-        Or spawn one here
-      </div>
-
-      <p className="text-muted-foreground mb-4 text-[13.5px] leading-relaxed">
-        This installs {agent.label} into the app's own data directory, points it
-        at whichever model provider is the default, runs it as a child of this
-        server, and connects the plugin to it — no URL and no key to paste. It
-        binds to <span className="font-mono">127.0.0.1:{agent.port}</span> and
-        it is stopped when this server stops.
-      </p>
-
-      <div className="bg-card rounded-[14px] p-4.5">
+    <PanelSection
+      title="Or run one here"
+      info={
+        <>
+          This installs {agent.label} into the app's own data directory, points it at whichever
+          model provider is the default, runs it as a child of this server and connects it. There is
+          no URL and no key to paste. It binds to 127.0.0.1:{agent.port} and stops when this server
+          stops.
+        </>
+      }
+    >
+      <Panel>
         <Head agent={agent} live={doc.data.live} />
 
         {/* What it is pointed at, which is the whole reason the model provider
@@ -109,26 +108,27 @@ export function AgentPanel({ id }: { id: AgentId }) {
         <Pointed agent={agent} doc={doc.data} />
 
         {agent.step && (
-          <p className="text-muted-foreground mt-2 text-[13px]">{agent.step}…</p>
+          <p className="type-small text-muted-foreground mt-2">{plain(agent.step)}…</p>
         )}
 
         {agent.lastError && (
           <p
-            className={cn(
-              "mt-2 text-[13px] leading-snug",
-              agent.state === "failed" ? "text-destructive" : "text-muted-foreground",
-            )}
+            className={
+              agent.state === "failed"
+                ? "type-small text-bad-ink mt-2"
+                : "type-small text-muted-foreground mt-2"
+            }
           >
-            {agent.lastError}
+            {plain(agent.lastError)}
           </p>
         )}
 
-        <Facts agent={agent} />
+        <AgentFacts agent={agent} />
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {agent.state === "absent" || agent.state === "failed" ? (
             <Button
-              className="h-8"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void act("install", () => api.agentInstall(id))}
             >
@@ -138,7 +138,7 @@ export function AgentPanel({ id }: { id: AgentId }) {
 
           {agent.version && agent.state !== "running" && agent.state !== "starting" && (
             <Button
-              className="h-8"
+              size="sm"
               disabled={busy !== null || !doc.data.provider}
               onClick={() => void act("start", () => api.agentStart(id))}
             >
@@ -149,7 +149,7 @@ export function AgentPanel({ id }: { id: AgentId }) {
           {(agent.state === "running" || agent.state === "starting") && (
             <Button
               variant="outline"
-              className="h-8"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void act("stop", () => api.agentStop(id))}
             >
@@ -160,7 +160,7 @@ export function AgentPanel({ id }: { id: AgentId }) {
           {agent.state === "running" && !agent.live && (
             <Button
               variant="outline"
-              className="h-8"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void act("live", () => api.agentMakeLive(id))}
             >
@@ -171,7 +171,7 @@ export function AgentPanel({ id }: { id: AgentId }) {
           {agent.state === "running" && (
             <Button
               variant="ghost"
-              className="h-8"
+              size="sm"
               disabled={busy !== null}
               onClick={() => void act("reconfigure", () => api.agentReconfigure(id))}
             >
@@ -185,7 +185,7 @@ export function AgentPanel({ id }: { id: AgentId }) {
                nothing to switch between and the button would be a puzzle. */
             <Button
               variant="ghost"
-              className="h-8"
+              size="sm"
               disabled={busy !== null}
               onClick={() =>
                 void act("mode", () =>
@@ -198,72 +198,45 @@ export function AgentPanel({ id }: { id: AgentId }) {
                 : "Use the instance here instead"}
             </Button>
           )}
-
-          {agent.log.length > 0 && (
-            <Button
-              variant="ghost"
-              className="text-muted-foreground ml-auto h-8"
-              onClick={() => setShowLog((s) => !s)}
-            >
-              {showLog ? "Hide log" : "Log"}
-            </Button>
-          )}
         </div>
 
-        {problem && (
-          <p className="text-destructive mt-3 text-[13px] leading-snug">{problem}</p>
-        )}
+        {problem && <p role="alert" className="type-small text-bad-ink mt-3">{plain(problem)}</p>}
 
         {!doc.data.provider && doc.data.why && (
-          <p className="text-warn mt-3 text-[13px] leading-snug">{doc.data.why}</p>
+          <p className="type-small text-warn-ink mt-3">{plain(doc.data.why)}</p>
         )}
 
-        {showLog && (
-          /* The last lines of the install or the process, as it said them.
-             Wrapped in its own scroller rather than allowed to grow the page:
-             an installer prints a thousand lines and none of them should push
-             the buttons off screen. */
-          <pre className="bg-muted text-muted-foreground mt-3 max-h-64 overflow-auto rounded-[11px] p-2.5 font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
-            {agent.log.join("\n")}
-          </pre>
-        )}
-      </div>
-    </>
+        <LogLines lines={agent.log} />
+      </Panel>
+    </PanelSection>
   );
 }
 
 /* -------------------------------------------------------------------- head */
 
-function Head({ agent, live }: { agent: AgentReport; live: AgentId | null }) {
-  const good = agent.state === "running";
-  const bad = agent.state === "failed";
-  const moving = agent.state === "installing" || agent.state === "starting";
+const TONE: Record<AgentReport["state"], Tone> = {
+  absent: "idle",
+  installing: "warn",
+  installed: "idle",
+  starting: "warn",
+  running: "ok",
+  stopped: "idle",
+  failed: "bad",
+};
 
+function Head({ agent, live }: { agent: AgentReport; live: AgentId | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[14px]">
-      <span className="font-medium">{agent.label} here</span>
+    <div className="flex min-h-7 flex-wrap items-center gap-2">
+      <h3 className="type-card">{agent.label} here</h3>
       {agent.live ? (
-        <span className="text-ok text-[12.5px]">live</span>
+        <Badge variant="ok">Live</Badge>
       ) : live !== null && agent.state === "running" ? (
         /* Running and not chosen is a real state and worth a word, because it
            is exactly the one somebody stares at wondering why their message
            went somewhere else. */
-        <span className="text-muted-foreground text-[12.5px]">ready, not live</span>
+        <Badge variant="muted">Ready, not live</Badge>
       ) : null}
-      <span
-        className={cn(
-          "ml-auto flex items-center gap-1.5 text-[12.5px]",
-          bad ? "text-destructive" : moving ? "text-warn" : "text-muted-foreground",
-        )}
-      >
-        <i
-          className={cn(
-            "size-1.5 rounded-full",
-            good ? "bg-ok" : bad ? "bg-destructive" : moving ? "bg-warn" : "bg-border",
-          )}
-        />
-        {STATE_WORD[agent.state]}
-      </span>
+      <StateWord tone={TONE[agent.state]} className="ml-auto">{STATE_WORD[agent.state]}</StateWord>
     </div>
   );
 }
@@ -273,23 +246,20 @@ function Head({ agent, live }: { agent: AgentReport; live: AgentId | null }) {
 function Pointed({ agent, doc }: { agent: AgentReport; doc: AgentsDoc }) {
   if (agent.pointed)
     return (
-      <p className="mt-2 text-[13px] leading-relaxed">
-        Thinking with{" "}
-        <span className="font-medium">{agent.pointed.providerLabel}</span> ·{" "}
-        <span className="font-mono">{agent.pointed.model}</span>{" "}
+      <p className="type-small mt-1 wrap-anywhere">
+        Thinking with {agent.pointed.model} on {agent.pointed.providerLabel}.{" "}
         <span className="text-muted-foreground">
-          at {agent.pointed.endpointUrl} ({agent.pointed.endpoint})
-          {agent.pointed.relay && " · through this box's relay, so the provider's policy queues its calls"}
+          At {agent.pointed.endpointUrl} ({agent.pointed.endpoint})
+          {agent.pointed.relay && ", through this box's relay, so the provider's policy queues its calls"}.
         </span>
       </p>
     );
 
   if (doc.provider)
     return (
-      <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
-        Will be pointed at {doc.provider.label}
-        {doc.provider.defaultModel ? ` · ${doc.provider.defaultModel}` : ""} when
-        it starts.
+      <p className="type-small text-muted-foreground mt-1">
+        It will use {doc.provider.label}
+        {doc.provider.defaultModel ? `, ${doc.provider.defaultModel},` : ""} when it starts.
       </p>
     );
 
@@ -298,30 +268,25 @@ function Pointed({ agent, doc }: { agent: AgentReport; doc: AgentsDoc }) {
 
 /* ------------------------------------------------------------------- facts */
 
-/** Version, where, port, and the two counters worth seeing. A row of small
- *  facts rather than a table: none of them is worth a header. */
-function Facts({ agent }: { agent: AgentReport }) {
-  const bits: string[] = [];
-  if (agent.version) bits.push(agent.version);
-  if (agent.commit) bits.push(`commit ${agent.commit.slice(0, 12)}`);
-  if (agent.installSeconds !== null) bits.push(`installed in ${agent.installSeconds}s`);
-  if (agent.installedAt) bits.push(ago(agent.installedAt));
-  if (agent.pid !== null) bits.push(`pid ${agent.pid}`);
-  if (agent.healthyAt && agent.state === "running") bits.push(`up ${ago(agent.healthyAt)}`);
-  if (agent.restarts) bits.push(`${agent.restarts} restart${agent.restarts === 1 ? "" : "s"}`);
-  if (!bits.length) return null;
-
-  return (
-    <p className="text-muted-foreground mt-2 text-[12.5px] leading-relaxed">
-      {bits.join(" · ")}
-      {agent.state === "running" && (
-        <>
-          {" · serves "}
-          <span className="font-mono">{agent.url}</span>
-          {" as "}
-          <span className="font-mono">{agent.advertises}</span>
-        </>
-      )}
-    </p>
-  );
+/** Version, where, port, and the two counters worth seeing. */
+function AgentFacts({ agent }: { agent: AgentReport }) {
+  const items: [string, string][] = [];
+  if (agent.version) items.push(["Version", agent.version]);
+  if (agent.commit) items.push(["Commit", agent.commit.slice(0, 12)]);
+  if (agent.installedAt || agent.installSeconds !== null)
+    items.push([
+      "Installed",
+      [
+        agent.installedAt && ago(agent.installedAt),
+        agent.installSeconds !== null && `in ${agent.installSeconds}s`,
+      ].filter(Boolean).join(", "),
+    ]);
+  if (agent.healthyAt && agent.state === "running") items.push(["Up since", ago(agent.healthyAt)]);
+  if (agent.pid !== null) items.push(["Process", `pid ${agent.pid}`]);
+  if (agent.restarts) items.push(["Restarts", String(agent.restarts)]);
+  if (items.length && agent.state === "running") {
+    items.push(["Address", agent.url]);
+    items.push(["Model name it serves", agent.advertises]);
+  }
+  return <Facts items={items} className="mt-4" />;
 }

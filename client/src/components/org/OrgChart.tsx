@@ -66,7 +66,9 @@ import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------- the geometry */
 
-const CARD_W = 260;
+/** The narrowest a card may be. The cards share whatever is left over, so a
+ *  row of them ends where the page does. */
+const CARD_MIN = 260;
 const GAP_X = 16;
 /**
  * A CARD'S HEIGHT IS COMPUTED FROM THE LARGEST TEAM, and it is one height for
@@ -78,9 +80,9 @@ const GAP_X = 16;
  * units the rows are drawn in; the slack at the foot is where a line-height
  * change goes instead of into the last row.
  */
-const CARD_HEAD = 38;
-const ROW_H = 35; // 28px artwork + 6px row padding + 1px gap.
-const CARD_FOOT = 8;
+const CARD_HEAD = 46;
+const ROW_H = 36; // 28px artwork + 8px row padding.
+const CARD_FOOT = 10;
 const cardHeight = (rows: number) => CARD_HEAD + Math.max(1, rows) * ROW_H + CARD_FOOT;
 /** The vertical gutter between rows of cards, which is where a row's bus line
  *  and its stems live. */
@@ -93,21 +95,23 @@ const ROW_GAP = 40;
  * on this chart is measured by the shared function and a taller CARD_HEAD
  * would silently add slack to all nineteen.
  */
-const SUBTITLE_H = 16;
+const SUBTITLE_H = 14;
 const portfolioHeight = (rows: number) => cardHeight(rows) + SUBTITLE_H;
 /** Between the chief of staff's right edge and the portfolio card. Wider than
  *  GAP_X because the line that crosses it has to read as a relationship
  *  rather than as a gap in a row. */
 const PORTFOLIO_GAP = 24;
 const OWNER_W = 210;
-const OWNER_H = 44;
-const CHIEF_W = 320;
+const OWNER_H = 52;
+const CHIEF_W = 340;
 const CHIEF_H = 64;
 /** Between the owner and the chief of staff, and between the chief and the
  *  first bus — both are drawn as a line, so both are empty space. */
 const DROP = 30;
-const PAD_L = 24;
-const PAD_B = 24;
+/** The gutter the spine runs in. Only on the left: the right edge of the last
+ *  card is the right edge of the page. */
+const PAD_L = 20;
+const PAD_B = 4;
 
 export function OrgChart({
   owner,
@@ -172,14 +176,14 @@ export function OrgChart({
                 rather than a fan. */}
             <path
               d={`M ${layout.centerX} ${OWNER_H} L ${layout.centerX} ${OWNER_H + DROP}`}
-              className="stroke-border"
+              className="stroke-line-strong"
               strokeWidth={1.25}
               fill="none"
             />
             {layout.rows > 0 && (
               <path
                 d={`M ${layout.centerX} ${layout.trunkTop} L ${layout.centerX} ${layout.busY(0)}`}
-                className="stroke-border"
+                className="stroke-line-strong"
                 strokeWidth={1.25}
                 fill="none"
               />
@@ -194,9 +198,9 @@ export function OrgChart({
                 d={
                   layout.aside.stacked
                     ? `M ${layout.centerX} ${layout.chiefBottom} L ${layout.centerX} ${layout.aside.y}`
-                    : `M ${layout.centerX + CHIEF_W / 2} ${layout.chiefTop + CHIEF_H / 2} L ${layout.aside.x} ${layout.chiefTop + CHIEF_H / 2}`
+                    : `M ${layout.centerX + layout.chiefW / 2} ${layout.chiefTop + CHIEF_H / 2} L ${layout.aside.x} ${layout.chiefTop + CHIEF_H / 2}`
                 }
-                className="stroke-border"
+                className="stroke-line-strong"
                 strokeWidth={1.25}
                 fill="none"
               />
@@ -207,20 +211,20 @@ export function OrgChart({
                 wrapping grid drawable as a tree. */}
             {Array.from({ length: layout.rows }, (_, r) => {
               const n = Math.min(layout.cols, ventures.length - r * layout.cols);
-              const lastX = layout.cardX(r * layout.cols + n - 1) + CARD_W / 2;
+              const lastX = layout.cardX(r * layout.cols + n - 1) + layout.cardW / 2;
               const from = r === 0 ? layout.centerX : layout.spineX;
               return (
                 <g key={r}>
                   <path
                     d={`M ${Math.min(from, layout.spineX)} ${layout.busY(r)} L ${Math.max(lastX, from)} ${layout.busY(r)}`}
-                    className="stroke-border"
+                    className="stroke-line-strong"
                     strokeWidth={1.25}
                     fill="none"
                   />
                   {r < layout.rows - 1 && (
                     <path
                       d={`M ${layout.spineX} ${layout.busY(r)} L ${layout.spineX} ${layout.busY(r + 1)}`}
-                      className="stroke-border"
+                      className="stroke-line-strong"
                       strokeWidth={1.25}
                       fill="none"
                     />
@@ -228,14 +232,13 @@ export function OrgChart({
                   {Array.from({ length: n }, (_, c) => {
                     const i = r * layout.cols + c;
                     const v = ventures[i];
-                    const x = layout.cardX(i) + CARD_W / 2;
+                    const x = layout.cardX(i) + layout.cardW / 2;
                     return (
                       <path
                         key={v.id}
                         d={`M ${x} ${layout.busY(r)} L ${x} ${layout.rowTop(r)}`}
-                        stroke={v.color}
-                        strokeWidth={1.5}
-                        opacity={0.7}
+                        className="stroke-line-strong"
+                        strokeWidth={1.25}
                         fill="none"
                       />
                     );
@@ -248,14 +251,14 @@ export function OrgChart({
           {/* ------------------------------------------------- the owner */}
           <div
             style={{ left: layout.centerX - OWNER_W / 2, top: 0, width: OWNER_W, height: OWNER_H }}
-            className="bg-card absolute flex items-center justify-center gap-2 rounded-[14px]"
+            className="surface absolute flex items-center gap-2.5 px-3.5"
           >
-            <div className="bg-muted text-foreground grid size-[22px] shrink-0 place-items-center rounded-full text-[11.5px] font-semibold">
+            <div className="bg-control grid size-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold">
               {owner.name.trim()[0]?.toUpperCase() ?? "?"}
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[13.5px] font-medium">{owner.name}</div>
-              <div className="text-muted-foreground text-[12px]">The one person</div>
+              <div className="type-card truncate">{owner.name}</div>
+              <div className="type-meta text-muted-foreground">The one person</div>
             </div>
           </div>
 
@@ -265,22 +268,20 @@ export function OrgChart({
             title={
               chiefOfStaff.connected
                 ? "The chat agent. Everything below is dispatched through it."
-                : "Nothing is connected, so a chat here falls back to one completion with no tools — or to nothing at all."
+                : "Nothing is connected, so a chat here falls back to one completion with no tools, or to nothing at all."
             }
-            style={{ left: layout.centerX - CHIEF_W / 2, top: OWNER_H + DROP, width: CHIEF_W, height: CHIEF_H }}
-            className="bg-card hover:bg-card-hover absolute flex items-center gap-2.5 rounded-[14px] px-4 transition-colors"
+            style={{ left: layout.centerX - layout.chiefW / 2, top: OWNER_H + DROP, width: layout.chiefW, height: CHIEF_H }}
+            className="surface hover:bg-card-hover focus-visible:ring-ring absolute flex items-center gap-2.5 px-3.5 transition-colors outline-none focus-visible:ring-2"
           >
             <RoleIcon role="chief-of-staff" className="size-10" />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-[13.5px] font-medium">
+              <span className="type-card flex items-center gap-2">
                 Chief of staff
-                <span className={cn("size-1.5 shrink-0 rounded-full", chiefOfStaff.connected ? "bg-ok" : "bg-border")} />
+                <span className={cn("size-1.5 shrink-0 rounded-full", chiefOfStaff.connected ? "bg-ok" : "bg-line-strong")} />
               </span>
-              <span className="text-muted-foreground block truncate text-[12.5px]">
-                {chiefLine(chiefOfStaff)}
-              </span>
+              <span className="type-meta text-muted-foreground block truncate">{chiefLine(chiefOfStaff)}</span>
             </span>
-            <span className="text-muted-foreground shrink-0 text-[12.5px]">Open chat</span>
+            <span className="type-meta text-muted-foreground shrink-0">Open chat</span>
           </Link>
 
           {/* --------------------------------------- the portfolio workers */}
@@ -289,37 +290,31 @@ export function OrgChart({
               style={{
                 left: layout.aside.x,
                 top: layout.aside.y,
-                width: CARD_W,
+                width: layout.asideW,
                 height: layout.asideH,
               }}
-              className="bg-card absolute flex flex-col overflow-hidden rounded-[14px]"
+              className="surface absolute overflow-hidden px-2"
             >
               {/* NOT A LINK, because there is nowhere for it to go. "Across
-                  every venture" is not a place — it is the absence of one —
-                  and a header that looked pressable and did nothing would be
-                  worse than a header that plainly is not. The rows under it
-                  are the links. */}
-              <div className="border-line-soft flex flex-col border-b px-2.5 py-1.5">
-                <span className="truncate text-[13.5px] font-medium">
-                  Across every venture
-                </span>
-                <span className="text-muted-foreground truncate text-[12px]">
-                  belongs to no venture
-                </span>
+                  every venture" is not a place, it is the absence of one, and
+                  a header that looked pressable and did nothing would be worse
+                  than a header that plainly is not. The rows under it are the
+                  links. */}
+              <div className="px-1.5 pt-2.5 pb-1.5">
+                <p className="type-card truncate">Across every venture</p>
+                <p className="type-meta text-muted-foreground truncate">Belongs to no venture</p>
               </div>
-              <div className="flex flex-col gap-px p-1">
-                {portfolio.map((sa) => (
-                  <SubagentRow
-                    key={sa.id}
-                    sa={sa}
-                    dense
-                    /* The full name, unlike a venture's rows: there is no
-                       venture name in the header above to strip off it. */
-                    label={sa.name}
-                    to={portfolioAddress(sa.role)}
-                  />
-                ))}
-              </div>
+              {portfolio.map((sa) => (
+                <SubagentRow
+                  key={sa.id}
+                  sa={sa}
+                  dense
+                  /* The full name, unlike a venture's rows: there is no
+                     venture name in the header above to strip off it. */
+                  label={sa.name}
+                  to={portfolioAddress(sa.role)}
+                />
+              ))}
             </div>
           )}
 
@@ -330,43 +325,34 @@ export function OrgChart({
               style={{
                 left: layout.cardX(i),
                 top: layout.rowTop(Math.floor(i / layout.cols)),
-                width: CARD_W,
+                width: layout.cardW,
                 height: layout.cardH,
               }}
-              className="bg-card absolute flex flex-col overflow-hidden rounded-[14px]"
+              className="surface absolute overflow-hidden px-2"
             >
               <Link
                 to={`/ventures/${v.slug}`}
-                /* The venture's own colour behind its own name, which is the
-                   same tint the map uses and the only place colour appears on
-                   this card — the six rows under it are the same six
-                   everywhere and must not read as nineteen palettes. */
-                style={{ background: `${v.color}12` }}
-                className="hover:bg-accent border-line-soft flex items-center gap-2 border-b px-2.5 py-1.5 transition-colors"
+                className="hover:bg-control focus-visible:ring-ring mt-1.5 mb-1 flex h-[38px] items-center gap-2.5 rounded-lg px-2 transition-colors outline-none focus-visible:ring-2"
               >
                 <VentureMark
                   venture={{ name: v.name, color: v.color, brand: { favicon: v.favicon } }}
-                  size={16}
+                  size={18}
                 />
-                <span className="truncate text-[13.5px] font-medium">{v.name}</span>
+                <span className="type-card truncate">{v.name}</span>
                 <StagePill stage={v.stage} className="ml-auto" />
               </Link>
-              <div className="flex flex-col gap-px p-1">
-                {v.subagents.map((sa) => (
-                  <SubagentRow
-                    key={sa.id}
-                    sa={sa}
-                    dense
-                    label={shortName(sa.name, v.name)}
-                    to={teamAddress(v.slug, sa.role)}
-                  />
-                ))}
-                {!v.subagents.length && (
-                  <p className="text-muted-foreground px-1.5 py-1 text-[12.5px]">
-                    Nobody provisioned yet.
-                  </p>
-                )}
-              </div>
+              {v.subagents.map((sa) => (
+                <SubagentRow
+                  key={sa.id}
+                  sa={sa}
+                  dense
+                  label={shortName(sa.name, v.name)}
+                  to={teamAddress(v.slug, sa.role)}
+                />
+              ))}
+              {!v.subagents.length && (
+                <p className="type-small text-muted-foreground px-2 py-1">Nobody provisioned yet.</p>
+              )}
             </div>
           ))}
         </div>
@@ -389,17 +375,21 @@ function chiefLine(c: OrgDoc["chiefOfStaff"]): string {
  * there are.
  *
  * ONE FUNCTION, BECAUSE THE SVG AND THE CARDS MUST AGREE. Both read `cardX`
- * and `rowTop`; neither computes a coordinate of its own. The grid is centred
- * rather than left-aligned so the owner and the chief — which are centred on
- * the whole block — sit over the middle of it at every width.
+ * and `rowTop`; neither computes a coordinate of its own. The cards fill the
+ * width, so the owner and the chief, which are centred on the grid, sit over
+ * the middle of it at every width.
  */
 function geometry(width: number, count: number, cardH: number, asideH: number) {
-  const usable = Math.max(width - PAD_L * 2, CARD_W);
-  const cols = Math.max(1, Math.floor((usable + GAP_X) / (CARD_W + GAP_X)));
+  /* A narrow page has one column and no room to spare for a gutter as wide. */
+  const gutter = width < 480 ? 12 : PAD_L;
+  const gridW = Math.max(width - gutter, 220);
+  const cols = Math.max(1, Math.floor((gridW + GAP_X) / (CARD_MIN + GAP_X)));
+  const cardW = Math.floor((gridW - (cols - 1) * GAP_X) / cols);
   const rows = Math.ceil(count / cols) || 0;
-  const gridW = cols * CARD_W + (cols - 1) * GAP_X;
-  const gridLeft = Math.max(PAD_L, Math.round((width - gridW) / 2));
+  const gridLeft = gutter;
   const centerX = gridLeft + gridW / 2;
+  const chiefW = Math.min(CHIEF_W, gridW);
+  const asideW = Math.min(CARD_MIN, gridW);
   const chiefTop = OWNER_H + DROP;
   const chiefBottom = chiefTop + CHIEF_H;
 
@@ -409,12 +399,12 @@ function geometry(width: number, count: number, cardH: number, asideH: number) {
     the padding the rest of the chart keeps — an aside that fitted by one
     pixel and touched the edge would be worse than one that moved.
   */
-  const asideX = centerX + CHIEF_W / 2 + PORTFOLIO_GAP;
-  const stacked = asideH > 0 && asideX + CARD_W > width - PAD_L;
+  const asideX = centerX + chiefW / 2 + PORTFOLIO_GAP;
+  const stacked = asideH > 0 && asideX + asideW > width;
   const aside = !asideH
     ? null
     : stacked
-      ? { x: Math.max(PAD_L, centerX - CARD_W / 2), y: chiefBottom + DROP, stacked }
+      ? { x: Math.max(gutter, centerX - asideW / 2), y: chiefBottom + DROP, stacked }
       : { x: asideX, y: chiefTop, stacked };
   const asideBottom = aside ? aside.y + asideH : 0;
 
@@ -431,6 +421,9 @@ function geometry(width: number, count: number, cardH: number, asideH: number) {
     cols,
     rows,
     cardH,
+    cardW,
+    chiefW,
+    asideW,
     centerX,
     chiefTop,
     chiefBottom,
@@ -440,10 +433,10 @@ function geometry(width: number, count: number, cardH: number, asideH: number) {
     trunkTop,
     /** The left gutter, where the spine between one row's bus and the next
      *  runs. Outside the cards, inside the page. */
-    spineX: Math.max(6, gridLeft - GAP_X),
+    spineX: gutter < PAD_L ? 1 : 4,
     rowTop,
     busY: (r: number) => rowTop(r) - ROW_GAP / 2,
-    cardX: (i: number) => gridLeft + (i % cols) * (CARD_W + GAP_X),
+    cardX: (i: number) => gridLeft + (i % cols) * (cardW + GAP_X),
     height: rows
       ? rowTop(rows - 1) + cardH + PAD_B
       : Math.max(chiefBottom, asideBottom) + PAD_B,

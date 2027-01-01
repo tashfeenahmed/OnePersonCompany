@@ -27,7 +27,7 @@
  */
 
 /** The one character a value nobody measured is drawn as. */
-export const DASH = "—";
+export const DASH = "-";
 
 /** What every formatter here does with a value that is not a number.
  *  `nullText` is for a caller whose absence means something sayable. */
@@ -141,7 +141,7 @@ function at(value: string | number | Date | null | undefined): number | null {
  *
  * A missing stamp is "never" rather than a dash: unlike a measurement, a
  * timestamp's absence has a plain meaning — this has not happened. A caller
- * where absence means "not recorded" instead passes `{ nullText: "—" }`.
+ * where absence means "not recorded" instead passes `{ nullText: DASH }`.
  * A stamp that will not parse is the dash, because a string that is not a date
  * has no age and "never" would be a claim about it.
  */
@@ -269,9 +269,11 @@ export function inDays(days: Maybe, opts: Absent = {}): string {
  *
  * Never converted, and never given a symbol chosen by the reader's locale:
  * A$11.58 and $11.58 are different amounts of money, and this box holds both.
- * The en-GB default is deliberate for exactly that reason — it renders US
- * dollars as "US$" rather than a bare "$" that also reads as Canadian and
- * Australian dollars on the same page.
+ *
+ * A BARE "$" IS US DOLLARS, AND ONLY EVER US DOLLARS. Every other dollar keeps
+ * its letters ("A$", "CA$", "NZ$"), so two kinds on one page cannot be taken
+ * for each other. en-GB writes "US$"; the boards' own cards wrote "$"; and the
+ * two together on one page read as two currencies where there was one.
  *
  * TWO DECIMAL PLACES BY DEFAULT, INCLUDING ABOVE A THOUSAND. Dropping the
  * cents at ≥1000 is the easy variation, and it makes one Stripe payout read
@@ -298,7 +300,7 @@ export function money(
       currency: currency.toUpperCase(),
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
-    }).format(n);
+    }).format(n).replace("US$", "$");
   } catch {
     return `${n.toLocaleString(locale, {
       minimumFractionDigits: digits,
@@ -397,7 +399,7 @@ export function compact(n: Maybe, opts: Absent = {}): string {
 /**
  * A MONEY STRING IN TWO PARTS, so a tile can set the cents a size down.
  *
- * The dollars are the message and the cents are the audit trail: "US$95" is
+ * The dollars are the message and the cents are the audit trail: "$95" is
  * what a reader takes from a spend tile, and ".93" is what lets them check it
  * against the invoice. Set at one size the cents make a four-figure bill read
  * as a six-figure one at a glance. So the card draws the whole at full size

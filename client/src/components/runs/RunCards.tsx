@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { RunCard } from "@/lib/api/runs";
@@ -32,6 +34,7 @@ export function RunCards({
   cards,
   ventureId,
   filedByServer = 0,
+  className,
 }: {
   cards: RunCard[];
   /** The run's venture, stamped on every card so they land under it on the
@@ -41,6 +44,7 @@ export function RunCards({
   /** How many of these the server already put in Backlog when the run
    *  finished. Positive means the panel is a record, not a form. */
   filedByServer?: number;
+  className?: string;
 }) {
   const [chosen, setChosen] = useState<Set<number>>(
     () => new Set(cards.map((_, i) => i)),
@@ -83,38 +87,29 @@ export function RunCards({
   }
 
   return (
-    <div className="bg-card mt-5 rounded-[14px] p-4.5">
-      <div className="mb-2.5 flex flex-wrap items-baseline gap-2">
-        <span className="text-[14px] font-medium tracking-tight">
-          {record ? "Filed on the board" : "File these on the board"}
-        </span>
-        <span className="text-muted-foreground text-[12.5px]">
-          {record
-            ? `${filedByServer} ${filedByServer === 1 ? "card" : "cards"} from this run ${filedByServer === 1 ? "is" : "are"} in Backlog.`
-            : `${cards.length} ${cards.length === 1 ? "suggestion" : "suggestions"} from this run. Nothing has been written until you press.`}
-        </span>
-      </div>
+    <Panel as="div" className={cn("mt-5", className)}>
+      <PanelHeader title={record ? "Filed on the board" : "File these on the board"} />
+      <p className="type-small text-muted-foreground mt-0.5 mb-3">
+        {record
+          ? `${filedByServer} ${filedByServer === 1 ? "card" : "cards"} from this run ${filedByServer === 1 ? "is" : "are"} in Backlog.`
+          : `${cards.length} ${cards.length === 1 ? "suggestion" : "suggestions"} from this run. Nothing is written until you press the button.`}
+      </p>
 
-      <div className="flex flex-col gap-px">
+      <div className="flex flex-col gap-1">
         {cards.map((card, i) => {
           const isFiled = record || filed.has(i);
           return (
             <label
               key={i}
               className={cn(
-                "-mx-1.5 flex items-start gap-2.5 rounded-md px-1.5 py-1.5",
-                record ? "cursor-default" : "hover:bg-accent cursor-pointer",
-                isFiled && !record && "cursor-default opacity-55 hover:bg-transparent",
+                "-mx-2 flex items-start gap-2.5 rounded-lg px-2 py-1.5 transition-colors duration-150",
+                isFiled ? "cursor-default" : "hover:bg-control/60 cursor-pointer",
               )}
             >
               {!record && (
                 <input
                   type="checkbox"
-                  /* The browser's own checkbox, unstyled. Nothing else in this
-                      app has one, so there is no house checkbox to match — and a
-                      hand-drawn box would have to reimplement the focus ring and
-                      the indeterminate state for six rows. */
-                  className="mt-[3px] size-3.5 shrink-0"
+                  className="mt-[3px] size-3.5 shrink-0 accent-[var(--foreground)]"
                   checked={isFiled || chosen.has(i)}
                   disabled={isFiled || busy}
                   onChange={(e) =>
@@ -128,25 +123,21 @@ export function RunCards({
                 />
               )}
               <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-[14px] leading-snug">{card.title}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="type-body">{card.title}</span>
                   {card.urgency !== 1 && (
-                    <span className="text-muted-foreground shrink-0 rounded-[8px] border px-1.5 py-px text-[11.5px] leading-[1.5]">
+                    <Badge variant={card.urgency === 3 ? "destructive" : card.urgency === 2 ? "warn" : "muted"}>
                       {URGENCY[card.urgency] ?? card.urgency}
-                    </span>
+                    </Badge>
                   )}
-                  {isFiled && (
-                    <span className="text-ok flex shrink-0 items-center gap-1 text-[12px]">
+                  {isFiled && !record && (
+                    <span className="type-meta text-ok-ink flex shrink-0 items-center gap-1">
                       <Check className="size-3" strokeWidth={2} />
                       filed
                     </span>
                   )}
                 </span>
-                {card.body && (
-                  <span className="text-muted-foreground mt-0.5 block text-[13px] leading-relaxed">
-                    {card.body}
-                  </span>
-                )}
+                {card.body && <span className="type-small text-muted-foreground mt-0.5 block">{card.body}</span>}
               </span>
             </label>
           );
@@ -155,8 +146,8 @@ export function RunCards({
 
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
         {!record && (
-          <Button disabled={busy || !pending.length} onClick={() => void file()}>
-            {busy && <Loader2 className="size-[15px] animate-spin" strokeWidth={1.8} />}
+          <Button size="sm" disabled={busy || !pending.length} onClick={() => void file()}>
+            {busy && <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />}
             {pending.length === 0
               ? filed.size
                 ? "All filed"
@@ -165,22 +156,20 @@ export function RunCards({
           </Button>
         )}
         {(record || filed.size > 0) && (
-          <Link
-            to="/board"
-            className="text-muted-foreground hover:text-foreground text-[13px]"
-          >
-            {record ? "Open the board" : `${filed.size} ${filed.size === 1 ? "card is" : "cards are"} in Backlog — open the board`}
-          </Link>
+          <>
+            {!record && <span className="type-small text-muted-foreground">{filed.size} {filed.size === 1 ? "card is" : "cards are"} in Backlog.</span>}
+            <Button asChild size="sm" variant="outline"><Link to="/board">Open the board</Link></Button>
+          </>
         )}
       </div>
 
       {refused && (
-        <p className="text-destructive mt-2 text-[13.5px] leading-relaxed">
+        <p role="alert" className="type-small text-bad-ink mt-2">
           {refused}
           {filed.size > 0 &&
-            ` ${filed.size} ${filed.size === 1 ? "card" : "cards"} had already been written; pressing again files only the rest.`}
+            ` ${filed.size} ${filed.size === 1 ? "card" : "cards"} had already been written. Pressing again files only the rest.`}
         </p>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -5,6 +5,7 @@ import { uptimeRoutes } from "../ops/uptime-routes.ts";
 import { currentDashboardAlerts, uniqueDashboardAlerts, type DashboardAlert, type DashboardAlertsDoc, type FleetAlertInput, type DomainAlertInput, type RevenueAlertInput, type UptimeAlertInput } from "../../../../shared/dashboardAlerts.ts";
 import { openRuleEvents, rules } from "./store.ts";
 import { eventContext } from "./event-context.ts";
+import { plainMessage } from "./alert-words.ts";
 
 /** Read existing local reports; never trigger collectors or external requests. */
 export async function dashboardAlerts():Promise<DashboardAlertsDoc> {
@@ -43,7 +44,8 @@ export async function dashboardAlerts():Promise<DashboardAlertsDoc> {
       (rule.skill==="uptime" && rule.path==="summary.down" && rule.threshold===0 && input.uptime));
     if(covered)continue;
     const context=eventContext(event,rule);
-    const detail=context ? [context.summary ?? event.message,...context.apps.map(a=>`${a.name}${a.reason ? `: ${a.reason}` : ""}`)].join(" ") : event.message;
+    const said=plainMessage(event.message);
+    const detail=context ? [context.summary ?? said,...context.apps.map(a=>`${a.name}${a.reason ? `: ${a.reason}` : ""}`)].join(" ") : said;
     alerts.push({id:`rule:${rule.id}`,severity:"warning",title:context?.title ?? (event.kind==="unreadable"?`${rule.name} — check unavailable`:rule.name),detail,sources:rule.managed_source ? [rule.skill, String(JSON.parse(rule.params).sourcePlugin ?? rule.skill)] : [rule.skill],ventureId:rule.venture_id,href:"/alerts",actionable:event.kind!=="unreadable"});
   }
   return {alerts:uniqueDashboardAlerts([...alerts,...failures]),asOf:new Date().toISOString()};

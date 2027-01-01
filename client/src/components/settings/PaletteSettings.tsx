@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Choice } from "@/components/settings/Choice";
 import { Section } from "@/components/settings/Section";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
@@ -36,62 +36,63 @@ export function PaletteSettings() {
   return (
     <Section
       title="Palette"
-      hint="Colour only — the type scale, the spacing and the radius are the same in every one. The palette is independent of light and dark: each ships both, so switching mode keeps the palette. It is saved with your workspace and follows you to other browsers, unlike light/dark, which stays on this one."
+      hint="Colour only. Each one has a light and a dark version."
+      info={
+        <>
+          <p>
+            The type scale, the spacing and the radius are the same in every palette. Switching
+            between light and dark keeps the palette.
+          </p>
+          <p>
+            It is saved with your workspace and follows you to other browsers, unlike light and dark,
+            which stays on this one.
+          </p>
+          <p>
+            The seven palettes beside Paper are checked against WCAG AA (4.5:1) by a unit test: every
+            ink against every surface, in both modes, so none of them can ship type you cannot read.
+            Paper is this app's existing design and is measured rather than gated: its body and
+            button text clear AA, and four of its quietest greys sit between 3.8:1 and 4.4:1.
+          </p>
+        </>
+      }
     >
-      <div className="grid max-w-[760px] gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="-mx-3 grid gap-x-1 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
         {PALETTES.map((p) => (
-          <button
+          <Choice
             key={p.id}
-            type="button"
+            selected={chosen === p.id}
             onClick={() => setPalette(p.id)}
-            aria-pressed={chosen === p.id}
-            className={cn(
-              "bg-card rounded-[14px] p-4 text-left transition-colors",
-              chosen === p.id ? "border-foreground" : "hover:border-line-strong",
-            )}
+            title={p.label}
+            note={p.hint}
           >
-            <div className="flex items-center gap-2">
-              <span className="text-[14px] font-medium">{p.label}</span>
-              {chosen === p.id && <Check className="ml-auto size-4" strokeWidth={2} />}
-            </div>
-
-            <div className="mt-2 grid gap-1">
+            <span className="mt-2.5 grid gap-1">
               {(["light", "dark"] as const).map((mode) => (
-                <div key={mode} className="flex items-center gap-1.5">
+                <span key={mode} className="flex items-center gap-2">
                   <span
                     className={cn(
-                      "w-[30px] shrink-0 text-[11px] tabular-nums",
-                      mode === resolved ? "text-foreground" : "text-muted-foreground",
+                      "type-meta w-7 shrink-0",
+                      mode === resolved ? "text-foreground font-medium" : "text-muted-foreground",
                     )}
                   >
-                    {mode === "light" ? "light" : "dark"}
+                    {mode === "light" ? "Light" : "Dark"}
                   </span>
-                  <span
-                    className="border-line-soft flex h-5 flex-1 overflow-hidden rounded-[7px] border"
-                    /* Four bands: page, card, ink, primary. Decorative — the
-                       label above already names the palette, and a screen
-                       reader reading out four hexes would be noise. */
-                    aria-hidden
-                  >
-                    {swatch(p.id, mode).map((c, i) => (
-                      <span key={i} className="flex-1" style={{ background: c }} />
-                    ))}
+                  {/* Four bands: page, card, ink, primary. Decorative: the
+                      name above already says which palette this is, and a
+                      screen reader reading out four hexes would be noise.
+                      The shade behind them is what a white page shows up on. */}
+                  <span className="bg-control-hover flex h-6 min-w-0 flex-1 rounded-md p-0.5" aria-hidden>
+                    <span className="flex flex-1 overflow-hidden rounded-[6px]">
+                      {swatch(p.id, mode).map((c, i) => (
+                        <span key={i} className="flex-1" style={{ background: c }} />
+                      ))}
+                    </span>
                   </span>
-                </div>
+                </span>
               ))}
-            </div>
-
-            <p className="text-muted-foreground mt-2 text-[12.5px] leading-snug">{p.hint}</p>
-          </button>
+            </span>
+          </Choice>
         ))}
       </div>
-      <p className="text-muted-foreground max-w-[560px] text-[12.5px]">
-        The seven palettes beside Paper are checked against WCAG AA (4.5:1) by a
-        unit test — every ink against every surface, in both modes — so none of
-        them can ship type you cannot read. Paper is this app's existing design
-        and is measured rather than gated: its body and button text clear AA,
-        and four of its quietest greys sit between 3.8:1 and 4.4:1.
-      </p>
     </Section>
   );
 }

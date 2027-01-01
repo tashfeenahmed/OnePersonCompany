@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { runsApi, type GeoAnswer } from "@/lib/api/runs";
 import type { Venture } from "@/lib/store";
 
@@ -31,8 +34,8 @@ import type { Venture } from "@/lib/store";
  *   It is the only one of the three this box can be sure of.
  *
  *   ACCURATE and RECOMMENDED are one model's judgement of another model's
- *   answer, and they are NULL when that judgement was not made. Null is drawn
- *   as a hollow pill and never as a no. The distinction is the whole reason
+ *   answer, and they are NULL when that judgement was not made. Null says "not
+ *   judged" in words and is never drawn as a no. The distinction is the whole reason
  *   there are three pills instead of a score out of ten: a composite would
  *   silently turn "nobody checked" into "it failed".
  *
@@ -66,9 +69,7 @@ export function GeoAnswers({
 
   if (!venture)
     return (
-      <p className="text-muted-foreground text-[14px]">
-        Pick a venture to see what the models say about it.
-      </p>
+      <p className="type-body text-muted-foreground">Pick a venture to see what the models say about it.</p>
     );
 
   const answers = doc.data?.answers ?? [];
@@ -88,50 +89,41 @@ export function GeoAnswers({
   }
 
   return (
-    <>
-      <div className="mb-3 flex flex-wrap items-baseline gap-2">
-        <div className="text-muted-foreground text-[12px] tracking-[0.06em] uppercase">
-          What the models say
-        </div>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {doc.loading && !doc.data
-            ? "loading…"
-            : doc.error
-              ? doc.error
-              : answers.length === 0
-                ? "nothing asked yet"
-                : `${answers.length} ${answers.length === 1 ? "answer" : "answers"} · ${runs.length} ${
-                    runs.length === 1 ? "run" : "runs"
-                  }`}
-        </span>
-      </div>
+    <section className="pt-2">
+      <SectionHeading
+        className="mb-1.5"
+        info={<>
+          <p><b className="font-medium">Generic</b> questions are what a stranger with the problem would type. They are made for each run and never name the product. <b className="font-medium">Direct</b> questions name the product or its site. <b className="font-medium">Extra</b> ones are what you typed in the form.</p>
+          <p><b className="font-medium">Mentioned</b> is certain: the name or the site is in the answer. <b className="font-medium">Accurate</b> and <b className="font-medium">recommended</b> are a second model's judgement of the answer.</p>
+        </>}
+        meta={doc.loading && !doc.data ? "Loading…" : doc.error ? undefined
+          : answers.length === 0 ? "Nothing asked yet"
+          : `${answers.length} ${answers.length === 1 ? "answer" : "answers"} from ${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
+      >
+        What the models say
+      </SectionHeading>
+      {doc.error && <p role="alert" className="type-body text-bad-ink">{doc.error}</p>}
 
       {answers.length === 0 ? (
-        <p className="text-muted-foreground text-[14px]">
-          Nothing has been asked about {venture.name} yet. A run puts the
-          questions a stranger would ask — and a few that name the product — to
-          the active provider with a web search tool in its hands, and keeps
-          whatever comes back along with what it searched.
+        <p className="type-body text-muted-foreground max-w-[76ch]">
+          Nothing has been asked about {venture.name} yet. A run asks the active provider the
+          questions a stranger would ask, and a few that name the product. The provider has a web
+          search tool. The run keeps every answer, and what was searched.
         </p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="space-y-8">
           {runs.map(({ runId, rows }) => (
             <div key={runId}>
               <RunTally rows={rows} />
-              <div className="flex flex-col gap-4">
+              <div className="space-y-5">
                 {[...byProvider(rows)].map(([provider, prows]) => (
                   <div key={provider}>
-                    <div className="mb-1.5 flex flex-wrap items-baseline gap-2">
-                      <span className="text-[14px] font-medium tracking-tight">
-                        {provider}
-                      </span>
-                      <span className="text-muted-foreground text-[12.5px]">
-                        {prows[0]?.model ?? "model not recorded"} ·{" "}
-                        {prows.filter((r) => r.mentioned).length} of{" "}
-                        {prows.length} mentioned it
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-2">
+                    <p className="type-small text-muted-foreground mb-2">
+                      <span className="text-foreground font-medium">{provider}</span>{" · "}
+                      {prows[0]?.model ?? "model not recorded"}{" · "}
+                      {prows.filter((r) => r.mentioned).length} of {prows.length} mentioned it
+                    </p>
+                    <div className="space-y-3">
                       {ordered(prows).map((a, i) => {
                         const key = `${a.runId}:${provider}:${i}`;
                         return (
@@ -153,7 +145,7 @@ export function GeoAnswers({
           ))}
         </div>
       )}
-    </>
+    </section>
   );
 }
 
@@ -187,18 +179,17 @@ function RunTally({ rows }: { rows: GeoAnswer[] }) {
   const judged = generic.filter((r) => r.recommended !== null);
   const rec = generic.filter((r) => r.recommended === true).length;
   return (
-    <div className="mb-2 flex flex-wrap items-baseline gap-2">
-      <span className="text-[13px] font-medium tracking-tight">
+    <div className="mb-3">
+      <h3 className="type-card">
         {generic.length === 0
-          ? "No generic asks recorded for this run"
+          ? "No generic questions recorded for this run"
           : judged.length === 0
-            ? `${generic.length} generic ${generic.length === 1 ? "ask" : "asks"}, none judged for recommendation`
-            : `Recommended in ${rec} of ${judged.length} generic ${judged.length === 1 ? "ask" : "asks"}`}
-      </span>
-      <span className="text-muted-foreground text-[12.5px]">
-        {ago(rows[0]?.ts ?? null)} · {rows.length}{" "}
-        {rows.length === 1 ? "question" : "questions"} in the run
-      </span>
+            ? `${generic.length} generic ${generic.length === 1 ? "question" : "questions"}, none judged for recommendation`
+            : `Recommended in ${rec} of ${judged.length} generic ${judged.length === 1 ? "question" : "questions"}`}
+      </h3>
+      <p className="type-small text-muted-foreground">
+        {ago(rows[0]?.ts ?? null)}, {rows.length} {rows.length === 1 ? "question" : "questions"} in the run
+      </p>
     </div>
   );
 }
@@ -222,140 +213,100 @@ function AnswerCard({
   /* "not recorded" is a row from before the reading was stored; "not judged"
      is a row the judge was asked about and did not answer for. Same blank on
      screen, entirely different thing to do about it. */
-  const missing = a.kind === null ? "not recorded" : "not judged";
+  const missing = a.kind === null ? "Not recorded" : "Not judged";
 
   return (
-    <div className="bg-card rounded-[14px] p-4">
-      <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+    <Panel as="article">
+      <h4 className="type-card text-balance">{a.question}</h4>
+      <div className="mt-2 flex flex-wrap gap-1.5">
         <KindBadge kind={a.kind} />
-        <span className="ml-auto flex shrink-0 flex-wrap justify-end gap-1">
-          <Pill label="mentioned" value={a.mentioned} />
-          <Pill label="accurate" value={a.accurate} />
-          <Pill label="recommended" value={a.recommended} />
-        </span>
+        <Verdict label="mentioned" value={a.mentioned} />
+        <Verdict label="accurate" value={a.accurate} />
+        <Verdict label="recommended" value={a.recommended} />
       </div>
 
-      {a.rivals && a.rivals.length > 0 && (
-        <div className="mb-2.5 flex flex-wrap items-baseline gap-1">
-          <Label>named instead</Label>
-          {a.rivals.map((r) => (
-            <span
-              key={r}
-              className="bg-muted rounded-[6px] px-1.5 py-px text-[11.5px] leading-[1.6]"
-            >
-              {r}
-            </span>
-          ))}
-        </div>
-      )}
-
-      <div className="mb-2.5">
-        <Label>prompt</Label>
-        <p className="text-[14px] font-medium tracking-tight">{a.question}</p>
-      </div>
-
-      <div className="mb-2.5">
-        <Label>response</Label>
-        <p
-          className={cn(
-            "text-muted-foreground text-[13.5px] leading-relaxed whitespace-pre-wrap",
-            clampable && !open && "line-clamp-4",
-          )}
-        >
-          {a.answer}
-        </p>
+      <div className="mt-3 max-w-[84ch]">
+        <Label>Response</Label>
+        <p className={cn("type-body text-muted-foreground whitespace-pre-wrap", clampable && !open && "line-clamp-4")}>{a.answer}</p>
         {clampable && (
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={open}
-            className="text-muted-foreground hover:text-foreground mt-1 text-[12.5px] underline underline-offset-2"
+            className="type-small text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2"
           >
-            {open ? "show less" : "show more"}
+            {open ? "Show less" : "Show more"}
           </button>
         )}
       </div>
 
-      {a.searches !== null && (
-        <div className="mb-2.5">
-          <Label>searched</Label>
-          {a.searches.length === 0 ? (
-            <p className="text-muted-foreground text-[13px] italic">
-              had the tool and did not search
-            </p>
-          ) : (
-            <div className="flex flex-col gap-1.5">
-              {a.searches.map((s, i) => (
-                <div key={`${i}-${s.query}`} className="text-[13px] leading-relaxed">
-                  <span className="font-medium">“{s.query}”</span>
-                  {s.results.length === 0 ? (
-                    <span className="text-muted-foreground italic"> · no results</span>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      {" · "}
-                      {s.results.slice(0, 5).map((r, j) => (
-                        <span key={r.url}>
-                          {j > 0 && ", "}
-                          <a
-                            href={r.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={r.title}
-                            className="hover:text-foreground underline underline-offset-2"
-                          >
-                            {hostOf(r.url)}
-                          </a>
-                        </span>
-                      ))}
-                      {s.results.length > 5 && ` and ${s.results.length - 5} more`}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+      <div className="mt-4 grid gap-x-8 gap-y-4 md:grid-cols-2">
+        <div>
+          <Label>What this means</Label>
+          <p className={cn("type-body", !a.explanation && "text-muted-foreground")}>{a.explanation ? plain(a.explanation) : missing}</p>
         </div>
-      )}
-
-      <div className="mb-2.5">
-        <Label>what this means</Label>
-        <p
-          className={cn(
-            "text-[13.5px] leading-relaxed",
-            !a.explanation && "text-muted-foreground italic",
-          )}
-        >
-          {a.explanation ?? missing}
-        </p>
+        <div>
+          <Label>What to do</Label>
+          <p className={cn("type-body", !a.action && "text-muted-foreground")}>{a.action ? plain(a.action) : missing}</p>
+        </div>
+        {a.rivals && a.rivals.length > 0 && (
+          <div>
+            <Label>Named instead</Label>
+            <p className="type-body">{a.rivals.join(", ")}</p>
+          </div>
+        )}
+        {a.searches !== null && (
+          <div className="min-w-0">
+            <Label>Searched</Label>
+            {a.searches.length === 0 ? (
+              <p className="type-body text-muted-foreground">It had the tool and did not search</p>
+            ) : (
+              <div className="space-y-1">
+                {a.searches.map((s, i) => (
+                  <p key={`${i}-${s.query}`} className="type-small text-muted-foreground break-words">
+                    <span className="text-foreground">“{s.query}”</span>
+                    {s.results.length === 0 ? ", no results" : (
+                      <>
+                        {": "}
+                        {s.results.slice(0, 5).map((r, j) => (
+                          <span key={r.url}>
+                            {j > 0 && ", "}
+                            <a
+                              href={r.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={r.title}
+                              className="hover:text-foreground underline underline-offset-2"
+                            >
+                              {hostOf(r.url)}
+                            </a>
+                          </span>
+                        ))}
+                        {s.results.length > 5 && ` and ${s.results.length - 5} more`}
+                      </>
+                    )}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-
-      <div>
-        <Label>what to do</Label>
-        <p
-          className={cn(
-            "text-[13.5px] leading-relaxed",
-            !a.action && "text-muted-foreground italic",
-          )}
-        >
-          {a.action ?? missing}
-        </p>
-      </div>
-    </div>
+    </Panel>
   );
 }
 
 function Label({ children }: { children: string }) {
-  return (
-    <span className="text-muted-foreground mb-0.5 block text-[10.5px] tracking-[0.08em] uppercase">
-      {children}
-    </span>
-  );
+  return <p className="type-small text-muted-foreground mb-0.5">{children}</p>;
 }
 
-/** Generic is the kind that matters, so it is the one with the colour on it. */
+const KINDS: Record<NonNullable<GeoAnswer["kind"]>, string> = { generic: "Generic", direct: "Direct", extra: "Extra" };
+
+/** Generic is the kind that matters, so it is the one that stands out. */
 function KindBadge({ kind }: { kind: GeoAnswer["kind"] }) {
   return (
-    <span
+    <Badge
+      variant={kind === "generic" ? "default" : "muted"}
       title={
         kind === "generic"
           ? "A question a stranger with this problem would ask, generated for this run and never naming the product"
@@ -365,39 +316,20 @@ function KindBadge({ kind }: { kind: GeoAnswer["kind"] }) {
               ? "A question the owner typed into the form"
               : "Asked before the run recorded what each question was for"
       }
-      className={cn(
-        "rounded-[8px] border px-1.5 py-px text-[10.5px] tracking-[0.06em] uppercase",
-        kind === "generic"
-          ? "bg-accent text-accent-foreground border-transparent font-medium"
-          : "text-muted-foreground",
-      )}
     >
-      {kind ?? "not recorded"}
-    </span>
+      {kind ? (KINDS[kind] ?? kind) : "Kind not recorded"}
+    </Badge>
   );
 }
 
-/** Filled for yes, outlined-and-struck for no, hollow and dashed for a
- *  judgement nobody made. Three states because there are three. */
-function Pill({ label, value }: { label: string; value: boolean | null }) {
+/** Green for yes, grey for no, and words for a judgement nobody made. Three
+ *  states because there are three. */
+function Verdict({ label, value }: { label: string; value: boolean | null }) {
+  const Label = label[0]!.toUpperCase() + label.slice(1);
   return (
-    <span
-      title={
-        value === null
-          ? `${label}: not judged — no second turn scored this answer`
-          : value
-            ? label
-            : `not ${label}`
-      }
-      className={cn(
-        "rounded-[8px] border px-1.5 py-px text-[11.5px] leading-[1.5] whitespace-nowrap",
-        value === null && "text-muted-foreground border-dashed opacity-70",
-        value === true && "text-ok border-ok/40",
-        value === false && "text-muted-foreground",
-      )}
-    >
-      {value === null ? `${label}?` : value ? label : `not ${label}`}
-    </span>
+    <Badge variant={value ? "ok" : "muted"} title={value === null ? "No second turn scored this answer" : undefined}>
+      {value === null ? `${Label}: not judged` : value ? Label : `Not ${label}`}
+    </Badge>
   );
 }
 

@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { useApi } from "@/hooks/useApi";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Loading } from "@/components/ui/state";
+import { Switch } from "@/components/ui/switch";
+import { Field } from "@/components/DataPage";
+import { Panel, PanelHeader } from "@/components/Panel";
 import { finance } from "@/lib/api/finance";
 import { api } from "@/lib/api";
-import { amount } from "./format";
+import { plain } from "@/lib/plain";
+import { readable } from "@/lib/readable";
+import { amount, monthName } from "./format";
 
 /**
  * POWER PROFILES — what the machine under the desk draws, so local inference
@@ -27,209 +34,161 @@ export function Power() {
   const [rateCurrency, setRateCurrency] = useState<string | null>(null);
   const [home, setHome] = useState({ label: "", idle: "", busy: "" });
 
-  if (doc.error) return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Reading profiles…</p>;
+  if (doc.error) return <p className="type-body text-muted-foreground">The API is not answering: {doc.error}</p>;
+  if (!doc.data) return <Loading what="the power profiles" />;
   const d = doc.data;
+  const typed = d.tariff.source === "typed" && d.tariff.perKwh !== null;
+  const rateText = rate ?? (typed ? String(d.tariff.perKwh) : "");
+
+  const attempt = async (work: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await work();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   return (
     <>
-      <p className="text-muted-foreground mb-3 text-[13.5px] leading-relaxed">
-        Electricity for {d.month}, priced per kWh at the tariff below unless a machine carries a price of its own.
-      </p>
+      {error && <p role="alert" className="type-body text-bad-ink">{error}</p>}
 
       {/* THE TARIFF, editable here: it is the one number every line is multiplied by. */}
-      <div className="bg-card mb-4 flex flex-wrap items-end gap-2 rounded-[14px] px-4.5 py-3.5">
-        <label className="text-[12px]">
-          <div className="text-muted-foreground mb-1">Price per kWh</div>
-          <Input
-            value={rate ?? (d.tariff.source === "typed" && d.tariff.perKwh !== null ? String(d.tariff.perKwh) : "")}
-            placeholder="your supplier's unit rate, e.g. 0.30"
-            onChange={(e) => setRate(e.target.value)}
-            className="h-8 w-56 text-[13.5px]"
-          />
-        </label>
-        <label className="text-[12px]">
-          <div className="text-muted-foreground mb-1">Currency</div>
-          <Input
-            value={rateCurrency ?? d.tariff.currency}
-            onChange={(e) => setRateCurrency(e.target.value)}
-            className="h-8 w-20 text-[13.5px]"
-          />
-        </label>
-        <button
-          onClick={async () => {
-            setError(null);
-            try {
-              await api.savePluginConfig("finance", {
-                kwh_rate: (rate ?? (d.tariff.source === "typed" && d.tariff.perKwh !== null ? String(d.tariff.perKwh) : "")).trim(),
-                kwh_currency: (rateCurrency ?? d.tariff.currency).trim().toUpperCase(),
-              });
-              setRate(null);
-              setRateCurrency(null);
-              await finance.refresh().catch(() => null);
-              doc.reload();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err));
-            }
-          }}
-          className="hover:bg-accent h-8 rounded-lg border px-3 text-[13px]"
-        >
-          Save rate
-        </button>
-        <span className="text-muted-foreground mb-1.5 text-[12.5px]">
-          {d.tariff.source === "typed" && d.tariff.perKwh !== null
-            ? `Your rate: ${d.tariff.perKwh} ${d.tariff.currency}/kWh. Empty it to stop pricing electricity.`
-            : "No price set yet: lines show kWh but no money. Type the unit rate from your electricity bill."}
-        </span>
-      </div>
-
-      {d.machines.length === 0 && (
-        <p className="text-muted-foreground mb-3 text-[14px] leading-relaxed">
-          No machine yet. Add a home machine below — priced as always on — or connect a workstation under
-          Integrations → Workstation so its hours are measured.
+      <Panel>
+        <PanelHeader className="mb-3" title="Electricity price" info={<p>Each machine uses this price, unless it has a price of its own. Empty the field to stop pricing electricity.</p>} />
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(ev) => {
+          ev.preventDefault();
+          void attempt(async () => {
+            await api.savePluginConfig("finance", {
+              kwh_rate: rateText.trim(),
+              kwh_currency: (rateCurrency ?? d.tariff.currency).trim().toUpperCase(),
+            });
+            setRate(null);
+            setRateCurrency(null);
+            await finance.refresh().catch(() => null);
+            doc.reload();
+          });
+        }}>
+          <Field label="Price per kWh" className="w-40">
+            <Input inputMode="decimal" value={rateText} placeholder="e.g. 0.30" onChange={(e) => setRate(e.target.value)} />
+          </Field>
+          <Field label="Currency" className="w-20">
+            <Input value={rateCurrency ?? d.tariff.currency} onChange={(e) => setRateCurrency(e.target.value)} />
+          </Field>
+          <Button type="submit">Save rate</Button>
+        </form>
+        <p className="type-small text-muted-foreground mt-2.5">
+          {typed
+            ? `Your rate is ${d.tariff.perKwh} ${d.tariff.currency} per kWh.`
+            : "No price yet, so each line shows kWh and no money. Type the unit rate from your electricity bill."}
         </p>
-      )}
+      </Panel>
 
-      <div className="space-y-2">
-        {d.machines.map((m) => {
-          const line = d.lines.find((l) => l.machineId === m.machineId);
-          const p = d.profiles.find((x) => x.machineId === m.machineId);
-          const key = m.machineId;
-          const form = draft[key] ?? {
-            idle: p ? String(p.idleWatts) : "",
-            busy: p ? String(p.busyWatts) : "",
-            rate: p?.ratePerKwh !== null && p?.ratePerKwh !== undefined ? String(p.ratePerKwh) : "",
-            currency: p?.currency ?? d.tariff.currency,
-            alwaysOn: p?.alwaysOn ?? false,
-          };
-          return (
-            <div key={key} className="bg-card rounded-[14px] px-4.5 py-3.5">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-[14px] font-medium">{m.label}</span>
-                {line && (
-                  <>
-                    <span className="text-[17px] tabular-nums">{amount(line.amount, line.currency)}</span>
-                    <span className="text-muted-foreground text-[12.5px]">
-                      {line.kwh === null ? "" : `${line.kwh} kWh · `}
-                      {line.confidence ? `${line.confidence} hours` : "no hours observed"}
-                    </span>
-                  </>
-                )}
-                {!p && <span className="text-muted-foreground text-[12.5px]">no profile yet</span>}
-                {m.home && <span className="text-muted-foreground text-[12.5px]">home machine · always on</span>}
-                {m.gone && (
-                  <span className="text-muted-foreground text-[12.5px]">
-                    this workstation account no longer exists — the profile is still priced into the ledger until you remove it
+      <Panel>
+        <PanelHeader
+          className="mb-1"
+          title="Machines"
+          meta={monthName(d.month)}
+          info={<>
+            <p>Idle is what the machine draws at the wall when it does nothing. Busy is what it draws with the GPU working. Only a plug-in power meter can tell you either: the figure on a spec sheet is a maximum, not a measurement.</p>
+            <p>You type the watts, so each amount is an estimate. “Metered hours” means only the hours were measured, by the workstation's own samples.</p>
+            <p>A machine with a dash could not be priced. It is not free.</p>
+          </>}
+        />
+        {d.machines.length === 0 && (
+          <p className="type-body text-muted-foreground max-w-[68ch]">
+            No machine yet. Add a home machine below, which is priced as always on. Or connect a workstation under Integrations, and its hours are measured.
+          </p>
+        )}
+        <ul>
+          {d.machines.map((m) => {
+            const line = d.lines.find((l) => l.machineId === m.machineId);
+            const p = d.profiles.find((x) => x.machineId === m.machineId);
+            const key = m.machineId;
+            const form = draft[key] ?? {
+              idle: p ? String(p.idleWatts) : "",
+              busy: p ? String(p.busyWatts) : "",
+              rate: p?.ratePerKwh !== null && p?.ratePerKwh !== undefined ? String(p.ratePerKwh) : "",
+              currency: p?.currency ?? d.tariff.currency,
+              alwaysOn: p?.alwaysOn ?? false,
+            };
+            const change = (next: Partial<typeof form>) => setDraft({ ...draft, [key]: { ...form, ...next } });
+            return (
+              <li key={key} className="py-3">
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <span className="type-body font-medium">{m.label}</span>
+                  {line && <span className="type-body tabular-nums">{amount(line.amount, line.currency)}</span>}
+                  <span className="type-small text-muted-foreground">
+                    {[
+                      line && line.kwh !== null ? `${line.kwh} kWh` : null,
+                      line ? (line.confidence ? `${line.confidence} hours` : "no hours observed") : null,
+                      !p ? "no profile yet" : null,
+                      m.home ? "home machine, always on" : null,
+                    ].filter(Boolean).join(" · ")}
                   </span>
-                )}
-              </div>
-              {line && <p className="text-muted-foreground mt-1 text-[12px] leading-relaxed">{line.note}</p>}
+                </div>
+                {m.gone && <p className="type-small text-warn-ink">This workstation account no longer exists. The ledger still prices the profile until you remove it.</p>}
+                {line && <p className="type-small text-muted-foreground max-w-[80ch]">{plain(readable(line.note))}</p>}
 
-              <div className="mt-2.5 flex flex-wrap items-end gap-2">
-                <label className="text-[12px]">
-                  <div className="text-muted-foreground mb-1">Idle watts</div>
-                  <Input value={form.idle} onChange={(e) => setDraft({ ...draft, [key]: { ...form, idle: e.target.value } })} className="h-8 w-24 text-[13.5px]" />
-                </label>
-                <label className="text-[12px]">
-                  <div className="text-muted-foreground mb-1">Busy watts</div>
-                  <Input value={form.busy} onChange={(e) => setDraft({ ...draft, [key]: { ...form, busy: e.target.value } })} className="h-8 w-24 text-[13.5px]" />
-                </label>
-                <label className="text-[12px]">
-                  <div className="text-muted-foreground mb-1">Its own price/kWh</div>
-                  <Input value={form.rate} placeholder="use the tariff" onChange={(e) => setDraft({ ...draft, [key]: { ...form, rate: e.target.value } })} className="h-8 w-32 text-[13.5px]" />
-                </label>
-                <label className="text-[12px]">
-                  <div className="text-muted-foreground mb-1">Currency</div>
-                  <Input value={form.currency} onChange={(e) => setDraft({ ...draft, [key]: { ...form, currency: e.target.value } })} className="h-8 w-20 text-[13.5px]" />
-                </label>
-                <label className="mb-1.5 flex items-center gap-1.5 text-[12.5px]">
-                  <input type="checkbox" checked={form.alwaysOn} onChange={(e) => setDraft({ ...draft, [key]: { ...form, alwaysOn: e.target.checked } })} />
-                  never sleeps
-                </label>
-                <button
-                  onClick={async () => {
-                    setError(null);
-                    try {
-                      await finance.savePower(key, {
-                        label: m.label,
-                        idleWatts: Number(form.idle),
-                        busyWatts: Number(form.busy),
-                        ratePerKwh: form.rate.trim() === "" ? null : Number(form.rate),
-                        currency: form.currency,
-                        alwaysOn: form.alwaysOn,
-                      });
-                      doc.reload();
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : String(err));
-                    }
-                  }}
-                  className="hover:bg-accent h-8 rounded-lg border px-3 text-[13px]"
-                >
-                  Save
-                </button>
-                {p && (
-                  <button
-                    onClick={() => void finance.removePower(key).then(() => doc.reload())}
-                    className="text-muted-foreground hover:bg-accent h-8 rounded-lg border px-3 text-[13px]"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                <form className="mt-2.5 flex flex-wrap items-end gap-3" onSubmit={(ev) => {
+                  ev.preventDefault();
+                  void attempt(async () => {
+                    await finance.savePower(key, {
+                      label: m.label,
+                      idleWatts: Number(form.idle),
+                      busyWatts: Number(form.busy),
+                      ratePerKwh: form.rate.trim() === "" ? null : Number(form.rate),
+                      currency: form.currency,
+                      alwaysOn: form.alwaysOn,
+                    });
+                    doc.reload();
+                  });
+                }}>
+                  <Field label="Idle watts" className="w-24"><Input inputMode="decimal" value={form.idle} onChange={(e) => change({ idle: e.target.value })} /></Field>
+                  <Field label="Busy watts" className="w-24"><Input inputMode="decimal" value={form.busy} onChange={(e) => change({ busy: e.target.value })} /></Field>
+                  <Field label="Its own price per kWh" className="w-40"><Input inputMode="decimal" value={form.rate} placeholder="The price above" onChange={(e) => change({ rate: e.target.value })} /></Field>
+                  <Field label="Currency" className="w-20"><Input value={form.currency} onChange={(e) => change({ currency: e.target.value })} /></Field>
+                  <label className="type-body flex h-9 cursor-pointer items-center gap-2">
+                    <Switch checked={form.alwaysOn} onCheckedChange={(alwaysOn) => change({ alwaysOn })} />
+                    Never sleeps
+                  </label>
+                  <div className="flex gap-1.5">
+                    <Button type="submit" variant="outline">Save</Button>
+                    {p && <Button type="button" variant="ghost" onClick={() => void finance.removePower(key).then(() => doc.reload())}>Remove</Button>}
+                  </div>
+                </form>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
 
       {/* A HOME MACHINE: anything plugged in at home that nothing samples — the
           single-board computer, the inference box, a mini PC. Priced always-on at its idle watts. */}
-      <div className="bg-card mt-3 flex flex-wrap items-end gap-2 rounded-[14px] px-4.5 py-3.5">
-        <div className="w-full text-[13.5px] font-medium">Add a home machine</div>
-        <label className="text-[12px]">
-          <div className="text-muted-foreground mb-1">Name</div>
-          <Input value={home.label} placeholder="Home server" onChange={(e) => setHome({ ...home, label: e.target.value })} className="h-8 w-44 text-[13.5px]" />
-        </label>
-        <label className="text-[12px]">
-          <div className="text-muted-foreground mb-1">Idle watts</div>
-          <Input value={home.idle} onChange={(e) => setHome({ ...home, idle: e.target.value })} className="h-8 w-24 text-[13.5px]" />
-        </label>
-        <label className="text-[12px]">
-          <div className="text-muted-foreground mb-1">Busy watts</div>
-          <Input value={home.busy} placeholder="same as idle" onChange={(e) => setHome({ ...home, busy: e.target.value })} className="h-8 w-28 text-[13.5px]" />
-        </label>
-        <button
-          disabled={!home.label.trim() || !home.idle.trim()}
-          onClick={async () => {
-            setError(null);
-            const slug = home.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "machine";
-            try {
-              await finance.savePower(`home:${slug}`, {
-                label: home.label.trim(),
-                idleWatts: Number(home.idle),
-                busyWatts: Number(home.busy.trim() || home.idle),
-                ratePerKwh: null,
-                currency: d.tariff.currency,
-                alwaysOn: true,
-              });
-              setHome({ label: "", idle: "", busy: "" });
-              doc.reload();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : String(err));
-            }
-          }}
-          className="hover:bg-accent h-8 rounded-lg border px-3 text-[13px] disabled:opacity-50"
-        >
-          Add
-        </button>
-      </div>
-
-      {error && <p className="text-destructive mt-2 text-[13px]">{error}</p>}
-
-      <p className="text-muted-foreground mt-4 border-t pt-2 text-[12px] leading-relaxed">
-        {d.note} Idle is what the machine draws at the wall doing nothing; busy is what it draws with the GPU
-        working. A plug-in power meter is the only way to know either — a figure from the manufacturer's spec sheet
-        is a ceiling, not a measurement.
-      </p>
+      <Panel>
+        <PanelHeader className="mb-3" title="Add a home machine" info={<p>Use this for a machine nothing measures, such as a small home server. It is priced as always on, at its idle watts.</p>} />
+        <form className="flex flex-wrap items-end gap-3" onSubmit={(ev) => {
+          ev.preventDefault();
+          const slug = home.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "machine";
+          void attempt(async () => {
+            await finance.savePower(`home:${slug}`, {
+              label: home.label.trim(),
+              idleWatts: Number(home.idle),
+              busyWatts: Number(home.busy.trim() || home.idle),
+              ratePerKwh: null,
+              currency: d.tariff.currency,
+              alwaysOn: true,
+            });
+            setHome({ label: "", idle: "", busy: "" });
+            doc.reload();
+          });
+        }}>
+          <Field label="Name" className="w-48 max-sm:w-full"><Input value={home.label} placeholder="Home server" onChange={(e) => setHome({ ...home, label: e.target.value })} /></Field>
+          <Field label="Idle watts" className="w-28"><Input inputMode="decimal" value={home.idle} onChange={(e) => setHome({ ...home, idle: e.target.value })} /></Field>
+          <Field label="Busy watts" className="w-32"><Input inputMode="decimal" value={home.busy} placeholder="Same as idle" onChange={(e) => setHome({ ...home, busy: e.target.value })} /></Field>
+          <Button type="submit" variant="outline" disabled={!home.label.trim() || !home.idle.trim()}>Add</Button>
+        </form>
+      </Panel>
     </>
   );
 }

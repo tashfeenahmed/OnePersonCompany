@@ -1,12 +1,17 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/Disclosure";
+import { PageHeader } from "@/components/PageHeader";
+import { PageBody, Problem, Quiet, StateDot } from "@/components/ventures/PageBody";
 import { BrandTile } from "@/components/BrandTile";
 import { VentureMark } from "@/components/VentureChrome";
 import { byPluginName, pluginLook } from "@/components/ventures/pluginLook";
 import { useApi } from "@/hooks/useApi";
 import { ventureApi } from "@/lib/api/ventures";
 import { useStore } from "@/lib/store";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -37,25 +42,38 @@ import { cn } from "@/lib/utils";
  */
 
 /* The layout, in one place, because the SVG and the nodes must agree about it
-   exactly — a node drawn eight pixels off its own edge is a picture that looks
-   broken rather than one that is. */
-const COL_V = 0;
+   exactly: a node drawn eight pixels off its own edge is a picture that looks
+   broken rather than one that is. The three columns keep their widths and the
+   room between them takes up the window; below MIN the picture scrolls. */
 const W_V = 196;
-const COL_E = 316;
 const W_E = 268;
-const COL_P = 704;
 const W_P = 206;
-const WIDTH = COL_P + W_P;
+const MIN = 800;
 /** Row pitch and node height. The gap between them is the breathing room. */
-const RH = 34;
-const NODE_H = 26;
-const PAD = 14;
+const RH = 36;
+const NODE_H = 30;
+const PAD = 6;
 
 export function VentureMap() {
   const { data, error, loading } = useApi(() => ventureApi.map(), []);
   const { state } = useStore();
   const navigate = useNavigate();
   const [hover, setHover] = useState<string | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(MIN);
+  const ready = !!data;
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const measure = () => setRoom(el.clientWidth);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ready]);
+  const WIDTH = Math.max(MIN, Math.min(room, 1180));
+  const COL_E = W_V + (WIDTH - W_V - W_E - W_P) / 2;
+  const COL_P = WIDTH - W_P;
 
   const layout = useMemo(() => {
     if (!data) return null;
@@ -98,12 +116,14 @@ export function VentureMap() {
 
     const rows = Math.max(data.ventures.length, mids.length, plugins.length, 1);
     const inner = rows * RH;
-    const y = (i: number, n: number) =>
-      PAD + (inner - n * RH) / 2 + i * RH + RH / 2;
+    /* EVERY COLUMN STARTS AT THE TOP. Centred on the tallest one, the
+       ventures sat two screens down and the page opened on a list of things
+       with threads running off it to nobody. */
+    const y = (i: number) => PAD + i * RH + RH / 2;
 
-    const vY = new Map(data.ventures.map((v, i) => [v.id, y(i, data.ventures.length)]));
-    const mY = new Map(mids.map((m, i) => [m.key, y(i, mids.length)]));
-    const pY = new Map(plugins.map((p, i) => [p.id, y(i, plugins.length)]));
+    const vY = new Map(data.ventures.map((v, i) => [v.id, y(i)]));
+    const mY = new Map(mids.map((m, i) => [m.key, y(i)]));
+    const pY = new Map(plugins.map((p, i) => [p.id, y(i)]));
 
     return {
       plugins,
@@ -121,60 +141,51 @@ export function VentureMap() {
 
   return (
     <>
-      <TopBar label="Ventures" />
-      <PageShell
-        wide
+      <PageHeader
         title="How it all connects"
-        sub={
-          data ? (
-            <>
-              <b className="text-foreground font-medium">{data.ventures.length}</b>{" "}
-              ventures,{" "}
-              <b className="text-foreground font-medium">{data.plugins.length}</b>{" "}
-              integrations and{" "}
-              <b className="text-foreground font-medium">{data.entities.length}</b>{" "}
-              things between them.{" "}
-              <b className="text-foreground font-medium">{data.edges.length}</b>{" "}
-              of those things have been claimed by a venture; {data.unlinked.length}{" "}
-              belong to nobody.
-            </>
-          ) : (
-            "Every venture, every integration, and which of them the owner has said belong together."
-          )
+        info={
+          <>
+            <p>Every venture, every integration, and which of the things between them you have said belong together.</p>
+            <p>
+              Point at a venture to pick out its threads, and press it to open its connections. The grey rows are what
+              an integration holds that no venture has claimed: press the integration to see them listed.
+            </p>
+            {data && <p className="text-muted-foreground">{plain(data.note)}</p>}
+          </>
         }
-        action={
-          <Link
-            to="/ventures"
-            className="text-muted-foreground hover:text-foreground text-[13.5px]"
-          >
-            Back to the list
-          </Link>
+        meta={data && (
+          <span>
+            {data.ventures.length} ventures, {data.plugins.length} integrations, {data.entities.length} things.{" "}
+            {data.edges.length} claimed, {data.unlinked.length} belong to nobody
+          </span>
+        )}
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/ventures">
+              <ArrowLeft className="size-4" strokeWidth={1.7} />
+              Ventures
+            </Link>
+          </Button>
         }
-      >
-        {error && <p className="text-destructive text-[13.5px]">{error}</p>}
+      />
+      <PageBody className="gap-6">
+        {error && <Problem>{error}</Problem>}
         {!data && !error && (
-          <p className="text-muted-foreground text-[13.5px]">
-            {loading ? "Asking every integration what it holds…" : "Nothing came back."}
-          </p>
+          <Quiet>{loading ? "Asking every integration what it holds…" : "Nothing came back."}</Quiet>
         )}
 
         {data && layout && (
           <>
-            <div className="overflow-x-auto">
+            <div ref={frame} className="overflow-x-auto">
               <div
                 className="relative"
                 style={{ width: WIDTH, height: layout.height }}
                 onMouseLeave={() => setHover(null)}
               >
                 {/* ------------------------------------------- the threads */}
-                <svg
-                  width={WIDTH}
-                  height={layout.height}
-                  className="absolute inset-0"
-                  aria-hidden
-                >
+                <svg width={WIDTH} height={layout.height} className="absolute inset-0" aria-hidden>
                   {/* Integration to thing: always grey, because that edge is
-                      not a claim about ownership — it is where the thing
+                      not a claim about ownership, it is where the thing
                       lives. */}
                   {layout.mids.map((m) => {
                     const y1 = layout.mY.get(m.key)!;
@@ -185,10 +196,10 @@ export function VentureMap() {
                         key={`p ${m.key}`}
                         d={curve(COL_E + W_E, y1, COL_P, y2)}
                         fill="none"
-                        className="stroke-border"
-                        strokeWidth={1}
-                        strokeDasharray={m.kind === "rest" ? "3 3" : undefined}
-                        opacity={hover ? 0.35 : 0.75}
+                        className="stroke-line-strong transition-opacity duration-150"
+                        strokeWidth={1.25}
+                        strokeDasharray={m.kind === "rest" ? "3 4" : undefined}
+                        opacity={hover ? 0.2 : 0.55}
                       />
                     );
                   })}
@@ -208,9 +219,10 @@ export function VentureMap() {
                         d={curve(W_V, y1, COL_E, y2)}
                         fill="none"
                         stroke={v?.color ?? "currentColor"}
-                        strokeWidth={on ? 2 : 1.25}
+                        className="transition-opacity duration-150"
+                        strokeWidth={on && hover ? 2.25 : 1.5}
                         strokeDasharray={e.present ? undefined : "4 3"}
-                        opacity={on ? 0.85 : 0.12}
+                        opacity={on ? 0.8 : 0.1}
                       />
                     );
                   })}
@@ -226,94 +238,60 @@ export function VentureMap() {
                       key={v.id}
                       role="link"
                       tabIndex={0}
-                      title={`${v.name} — ${n} ${n === 1 ? "link" : "links"}. Open its connections.`}
+                      title={`${v.name}: ${n} ${n === 1 ? "link" : "links"}. Open its connections.`}
                       onMouseEnter={() => setHover(v.id)}
                       onFocus={() => setHover(v.id)}
                       onClick={() => navigate(`/ventures/${v.slug}/connections`)}
-                      onKeyDown={(e) =>
-                        e.key === "Enter" &&
-                        navigate(`/ventures/${v.slug}/connections`)
-                      }
+                      onKeyDown={(e) => e.key === "Enter" && navigate(`/ventures/${v.slug}/connections`)}
                       style={{
-                        left: COL_V,
+                        left: 0,
                         top: layout.vY.get(v.id)! - NODE_H / 2,
                         width: W_V,
                         height: NODE_H,
-                        borderColor: on ? v.color : undefined,
-                        background: on ? `${v.color}14` : undefined,
+                        background: `color-mix(in oklab, ${v.color} 16%, var(--background))`,
                       }}
                       className={cn(
-                        "absolute flex cursor-pointer items-center gap-2 rounded-[11px] border px-2 text-[13px] transition-opacity",
+                        "type-small focus-visible:ring-ring absolute flex cursor-pointer items-center gap-2 rounded-lg px-2.5 outline-none transition-opacity focus-visible:ring-2",
                         !on && "opacity-40",
                       )}
                     >
-                      <VentureMark
-                        venture={
-                          stored ?? { name: v.name, color: v.color, brand: undefined }
-                        }
-                        size={15}
-                      />
-                      <span className="truncate">{v.name}</span>
-                      <span className="text-muted-foreground ml-auto shrink-0 text-[12px]">
-                        {n}
-                      </span>
+                      <VentureMark venture={stored ?? { name: v.name, color: v.color, brand: undefined }} size={16} />
+                      <span className="truncate font-medium">{v.name}</span>
+                      <span className="type-meta ml-auto shrink-0 tabular-nums">{n}</span>
                     </div>
                   );
                 })}
 
                 {/* --------------------------------------------- the things */}
                 {layout.mids.map((m) => {
-                  const owners = data.edges.filter(
-                    (e) => `${e.plugin} ${e.entity}` === m.key,
-                  );
-                  const on =
-                    !hover ||
-                    (m.kind === "entity" && owners.some((e) => e.venture === hover));
-                  const colour =
-                    m.kind === "entity" && owners[0]
-                      ? (data.ventures.find((v) => v.id === owners[0].venture)?.color ??
-                        null)
-                      : null;
+                  const owners = data.edges.filter((e) => `${e.plugin} ${e.entity}` === m.key);
+                  const on = !hover || (m.kind === "entity" && owners.some((e) => e.venture === hover));
                   return (
                     <div
                       key={m.key}
                       title={
                         m.kind === "rest"
                           ? `${m.count} things ${pluginLook(m.plugin).name} holds that no venture has claimed.`
-                          : `${m.entity} — ${pluginLook(m.plugin).name}`
+                          : `${m.entity}, ${pluginLook(m.plugin).name}`
                       }
-                      style={{
-                        left: COL_E,
-                        top: layout.mY.get(m.key)! - NODE_H / 2,
-                        width: W_E,
-                        height: NODE_H,
-                        borderColor: on && colour ? colour : undefined,
-                      }}
+                      style={{ left: COL_E, top: layout.mY.get(m.key)! - NODE_H / 2, width: W_E, height: NODE_H }}
                       className={cn(
-                        "absolute flex items-center gap-2 rounded-[11px] border px-2 text-[13px] transition-opacity",
-                        m.kind === "rest" && "border-dashed",
-                        !on && "opacity-25",
+                        "type-small absolute flex items-center gap-2 rounded-lg px-2.5 transition-opacity",
+                        /* Opaque, so a thread passing behind never runs through
+                           the words. */
+                        m.kind === "rest" ? "bg-background text-muted-foreground" : "bg-card",
+                        !on && "opacity-30",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "truncate",
-                          m.kind === "rest" && "text-muted-foreground",
-                        )}
-                      >
-                        {m.kind === "rest"
-                          ? `${m.count} not linked to anything`
-                          : m.label}
-                      </span>
-                      {m.kind === "entity" &&
-                        !layout.present.has(m.key) && (
-                          <span
-                            title="Nothing currently reports this. A paused integration and a deleted zone look the same from here."
-                            className="text-warn ml-auto shrink-0 text-[12px]"
-                          >
-                            missing
-                          </span>
-                        )}
+                      <span className="truncate">{m.kind === "rest" ? `${m.count} not linked to anything` : m.label}</span>
+                      {m.kind === "entity" && !layout.present.has(m.key) && (
+                        <span
+                          title="Nothing currently reports this. A paused integration and a deleted zone look the same from here."
+                          className="type-meta text-warn-ink ml-auto shrink-0"
+                        >
+                          missing
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -321,22 +299,15 @@ export function VentureMap() {
                 {/* --------------------------------------- the integrations */}
                 {layout.plugins.map((p) => {
                   const look = pluginLook(p.id);
-                  const on =
-                    !hover ||
-                    data.edges.some((e) => e.venture === hover && e.plugin === p.id);
+                  const on = !hover || data.edges.some((e) => e.venture === hover && e.plugin === p.id);
                   return (
                     <Link
                       key={p.id}
                       to={`/integrations/${look.id}`}
-                      title={`${look.name} — ${p.entities} ${p.entities === 1 ? "thing" : "things"}, ${p.connected ? "connected" : "not connected"}`}
-                      style={{
-                        left: COL_P,
-                        top: layout.pY.get(p.id)! - NODE_H / 2,
-                        width: W_P,
-                        height: NODE_H,
-                      }}
+                      title={`${look.name}: ${p.entities} ${p.entities === 1 ? "thing" : "things"}, ${p.connected ? "connected" : "not connected"}`}
+                      style={{ left: COL_P, top: layout.pY.get(p.id)! - NODE_H / 2, width: W_P, height: NODE_H }}
                       className={cn(
-                        "hover:border-line-strong absolute flex items-center gap-2 rounded-[11px] border px-2 text-[13px] transition-opacity",
+                        "type-small bg-card hover:bg-card-hover focus-visible:ring-ring absolute flex items-center gap-2 rounded-lg px-2 outline-none transition-opacity focus-visible:ring-2",
                         !on && "opacity-30",
                       )}
                     >
@@ -345,54 +316,36 @@ export function VentureMap() {
                         name={look.name}
                         mono={look.mono}
                         tint={look.tint}
-                        className="size-[16px] rounded-[5px]"
-                        glyphClassName="size-[10px] text-[10px]"
+                        className="size-[20px] rounded-[6px]"
+                        glyphClassName="size-[12px] text-[11px]"
                       />
                       <span className="truncate">{look.name}</span>
-                      <span
-                        className={cn(
-                          "ml-auto size-1.5 shrink-0 rounded-full",
-                          p.connected ? "bg-ok" : "bg-border",
-                        )}
-                      />
+                      <StateDot state={p.connected ? "ok" : "off"} className="ml-auto" />
+                      <span className="sr-only">{p.connected ? "connected" : "not connected"}</span>
                     </Link>
                   );
                 })}
               </div>
             </div>
 
-            <p className="text-muted-foreground mt-4 text-[12.5px] leading-relaxed">
-              {data.note}
-            </p>
-            <p className="text-muted-foreground mt-1.5 text-[12.5px] leading-relaxed">
-              Hover a venture to pick its threads out of the rest; press one to
-              go to its connections. The dashed rows are everything an
-              integration holds that nobody has claimed — press the integration
-              to see them listed.
-            </p>
-
             {/* Which listings answered, so an empty column reads as "asked and
                 told nothing" rather than as "never asked". */}
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-              {data.sources.map((s) => (
-                <span
-                  key={s.plugin}
-                  title={s.note ?? undefined}
-                  className="text-muted-foreground flex items-center gap-1.5 text-[12.5px]"
-                >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      s.ok ? "bg-ok" : "bg-destructive",
-                    )}
-                  />
-                  {s.plugin} · {s.entities}
-                </span>
-              ))}
-            </div>
+            <Disclosure summary={`Where this came from: ${data.sources.length} listings, ${data.sources.filter((s) => !s.ok).length} failed`}>
+              <ul className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {data.sources.map((s) => (
+                  <li key={s.plugin} className="type-small flex items-baseline gap-2">
+                    <StateDot state={s.ok ? "ok" : "bad"} className="-translate-y-px" />
+                    <span className="min-w-0">
+                      {pluginLook(s.plugin).name} <span className="text-muted-foreground tabular-nums">{s.entities}</span>
+                      {s.note && <span className="type-meta text-muted-foreground block">{plain(s.note)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           </>
         )}
-      </PageShell>
+      </PageBody>
     </>
   );
 }

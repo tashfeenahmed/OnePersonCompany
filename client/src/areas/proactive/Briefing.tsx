@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
 import { pct } from "@/lib/format";
 import { Markdown } from "@/components/Markdown";
+import { Panel, SectionHeading } from "@/components/Panel";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/hooks/useApi";
 import { announceAlerts } from "@/hooks/useOpenAlerts";
 import { ago } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import { briefingApi, type Briefing, type BriefingFacts } from "@/lib/api/proactive";
 
@@ -46,12 +48,12 @@ export function BriefingPanel() {
       .now()
       .then((r) =>
         setSaid(
-          `Built ${r.briefing.day} · ` +
+          `Built ${r.briefing.day}, ` +
             (r.delivery.chat ? "filed in the briefing chat" : "not filed in the chat") +
             (r.delivery.telegram
-              ? " · pushed to Telegram"
+              ? ", pushed to Telegram"
               : r.delivery.note
-                ? ` · ${r.delivery.note}`
+                ? `. ${r.delivery.note}`
                 : ""),
         ),
       )
@@ -63,76 +65,74 @@ export function BriefingPanel() {
       });
   }
 
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <Button
-          onClick={buildNow}
-          disabled={building}
-          className="h-8 gap-2 text-[13.5px]"
-        >
-          <RefreshCw className={cn("size-3.5", building && "animate-spin")} strokeWidth={1.6} />
-          {building ? "Building…" : "Build now"}
-        </Button>
-        {s && (
-          <span className="text-muted-foreground text-[12.5px]">
-            Scheduled for {String(s.hour).padStart(2, "0")}:00 {s.timezone} ·{" "}
-            {s.telegram ? "pushed to Telegram" : "not pushed to Telegram"} ·{" "}
-            <Link to="/integrations/briefing" className="hover:text-foreground underline">
-              settings
-            </Link>
-          </span>
-        )}
-      </div>
+  const link = "text-foreground underline underline-offset-2";
 
-      {said && <p className="text-muted-foreground mb-3 text-[13px]">{said}</p>}
+  return (
+    <>
+      <SectionHeading
+        className="mb-2"
+        meta={
+          s && (
+            <>
+              Scheduled for {String(s.hour).padStart(2, "0")}:00 {s.timezone},{" "}
+              {s.telegram ? "pushed to Telegram" : "not pushed to Telegram"}.{" "}
+              <Link to="/integrations/briefing" className={link}>Settings</Link>
+            </>
+          )
+        }
+        actions={
+          <Button onClick={buildNow} disabled={building} variant="outline" size="sm">
+            <RefreshCw className={cn("size-3.5", building && "animate-spin")} strokeWidth={1.8} />
+            {building ? "Building…" : "Build now"}
+          </Button>
+        }
+      >
+        {b ? b.day : "Briefing"}
+      </SectionHeading>
+
+      {said && <p role="status" className="type-small mb-3">{plain(said)}</p>}
 
       {doc.error ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           The briefing could not be read.{" "}
-          <span className="text-destructive">{doc.error}</span>
+          <span className="text-bad-ink">{plain(doc.error)}</span>
         </p>
       ) : !b ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           {doc.loading
             ? "Reading the latest briefing…"
-            : (doc.data?.note ??
+            : plain(doc.data?.note ??
               "No briefing has been built yet.")}
         </p>
       ) : (
-        <>
-          <div className="text-muted-foreground mb-3 flex flex-wrap items-center gap-x-2 text-[12.5px]">
-            <span className="text-foreground text-[14px]">{b.day}</span>
-            <span>· built {ago(b.builtAt)}</span>
-            {/* WHICH MODEL WROTE IT, always said. A reader is entitled to know
-                whose sentences these are, and null is "nobody wrote them". */}
-            <span>· {b.model ? `written by ${b.model}` : "no model wrote it"}</span>
-            <span>
-              ·{" "}
+        <div className="grid items-start gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="min-w-0 max-w-[780px]">
+            <p className="type-small text-muted-foreground mb-4">
+              {/* WHICH MODEL WROTE IT, always said. A reader is entitled to know
+                  whose sentences these are, and null is "nobody wrote them". */}
+              Built {ago(b.builtAt)}, {b.model ? `written by ${b.model}` : "no model wrote it"},{" "}
               {b.delivered.chat ? (
-                <Link to="/chat/briefing" className="hover:text-foreground underline">
-                  in the briefing chat
-                </Link>
+                <Link to="/chat/briefing" className={link}>in the briefing chat</Link>
               ) : (
                 "not filed in the chat"
               )}
-            </span>
-            {b.delivered.telegram && <span>· pushed to Telegram</span>}
+              {b.delivered.telegram && ", pushed to Telegram"}.
+            </p>
+
+            {b.markdown.trim() ? (
+              <Markdown text={b.markdown} />
+            ) : (
+              <p className="type-body text-muted-foreground">
+                {plain(b.note ?? "No write-up was produced.")} The facts were still assembled and are what
+                the write-up would have been made from.
+              </p>
+            )}
           </div>
 
-          {b.markdown.trim() ? (
-            <Markdown text={b.markdown} />
-          ) : (
-            <p className="text-muted-foreground text-[14px]">
-              {b.note ?? "No write-up was produced."} The facts below were still
-              assembled and are what the write-up would have been made from.
-            </p>
-          )}
-
           <Facts facts={b.facts} />
-        </>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -147,49 +147,48 @@ export function BriefingPanel() {
  */
 function Facts({ facts }: { facts: BriefingFacts }) {
   if (!facts?.day) return null;
+  const alerts = facts.alerts;
   return (
-    <details className="border-line-soft mt-6 rounded-[14px] border">
-      <summary className="text-muted-foreground cursor-pointer px-3.5 py-2.5 text-[13px]">
-        The facts this was built from — read {facts.since ? `since ${facts.since.slice(0, 16).replace("T", " ")}` : ""}
-      </summary>
-      <div className="border-line-soft flex flex-col gap-3.5 border-t px-3.5 py-3">
-        <Section title="Alerts" included={facts.alerts?.included} note={facts.alerts?.note}>
-          {facts.alerts?.trips?.length || facts.alerts?.unreadable?.length ? (
-            <ul className="flex flex-col gap-1">
-              {facts.alerts.trips?.map((t, i) => (
-                <li key={`t${i}`} className="text-[13px] leading-[1.5]">
-                  <span className="text-muted-foreground">{t.ts.slice(11, 16)} </span>
-                  {t.message}
-                </li>
-              ))}
-              {facts.alerts.unreadable?.map((u, i) => (
-                <li key={`u${i}`} className="text-destructive text-[13px] leading-[1.5]">
-                  <span className="opacity-70">{u.ts.slice(11, 16)} </span>
-                  {u.rule} — could not be read: {u.message}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>Nothing was raised.</Empty>
-          )}
-          {facts.alerts?.openTotal !== null && facts.alerts?.openTotal !== undefined && (
-            <Empty>{facts.alerts.openTotal} still unacknowledged.</Empty>
-          )}
-        </Section>
+    <Panel className="type-small grid gap-5">
+      <div>
+        <h2 className="type-card">The facts this was built from</h2>
+        {facts.since && (
+          <p className="type-meta text-muted-foreground">Read since {facts.since.slice(0, 16).replace("T", " ")}</p>
+        )}
+      </div>
 
-        <Section title="What moved, over 24 hours" included={facts.movement?.included} note={facts.movement?.note}>
-          {facts.movement?.skills?.length ? (
-            <div className="flex flex-col gap-2">
-              {facts.movement.skills.map((sk) => (
-                <div key={sk.skill}>
-                  <div className="text-muted-foreground text-[12px] tracking-[0.04em] uppercase">
-                    {sk.skill}
-                  </div>
-                  <ul className="mt-0.5 flex flex-col gap-px">
-                    {sk.moved.map((m) => (
-                      <li key={m.path} className="font-mono text-[12.5px] tabular-nums">
-                        <span className="text-muted-foreground">{m.path}</span>{" "}
-                        {m.before} → {m.after}
+      <Section title="Alerts" included={alerts?.included} note={alerts?.note}>
+        {alerts?.trips?.length || alerts?.unreadable?.length ? (
+          <ul className="grid gap-1.5">
+            {alerts.trips?.map((t, i) => (
+              <Line key={`t${i}`} lead={t.ts.slice(11, 16)}>{plain(t.message)}</Line>
+            ))}
+            {alerts.unreadable?.map((u, i) => (
+              <Line key={`u${i}`} lead={u.ts.slice(11, 16)}>
+                <span className="text-bad-ink">{plain(u.rule)} could not be read: {plain(u.message)}</span>
+              </Line>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nothing was raised.</Empty>
+        )}
+        {alerts?.openTotal !== null && alerts?.openTotal !== undefined && (
+          <Empty>{alerts.openTotal} still unacknowledged.</Empty>
+        )}
+      </Section>
+
+      <Section title="What moved, over 24 hours" included={facts.movement?.included} note={facts.movement?.note}>
+        {facts.movement?.skills?.length ? (
+          <div className="grid gap-2.5">
+            {facts.movement.skills.map((sk) => (
+              <div key={sk.skill}>
+                <p className="type-meta text-muted-foreground first-letter:uppercase">{sk.skill}</p>
+                <ul className="grid gap-0.5">
+                  {sk.moved.map((m) => (
+                    <li key={m.path} className="flex flex-wrap items-baseline justify-between gap-x-3 tabular-nums">
+                      <span className="text-muted-foreground min-w-0 wrap-anywhere">{m.path}</span>
+                      <span>
+                        {m.before} to {m.after}
                         {m.changePct !== null && (
                           <span className="text-muted-foreground">
                             {" "}
@@ -197,67 +196,69 @@ function Facts({ facts }: { facts: BriefingFacts }) {
                             {pct(m.changePct / 100)})
                           </span>
                         )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </Section>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </Section>
 
-        <Section title="Runs that finished" included={facts.runs?.included} note={facts.runs?.note}>
-          {facts.runs?.finished?.length ? (
-            <ul className="flex flex-col gap-px">
-              {facts.runs.finished.slice(0, 20).map((r) => (
-                <li key={r.id} className="text-[13px]">
-                  <span className="text-muted-foreground">{r.status}</span> · {r.title}
-                  {r.venture ? ` · ${r.venture}` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty>None finished in the window.</Empty>
-          )}
-        </Section>
+      <Section title="Runs that finished" included={facts.runs?.included} note={facts.runs?.note}>
+        {facts.runs?.finished?.length ? (
+          <ul className="grid gap-1">
+            {facts.runs.finished.slice(0, 20).map((r) => (
+              <Line key={r.id} lead={r.status} tail={r.venture}>{plain(r.title)}</Line>
+            ))}
+          </ul>
+        ) : (
+          <Empty>None finished in the window.</Empty>
+        )}
+      </Section>
 
-        <Section title="Board" included={facts.board?.included} note={facts.board?.note}>
-          {facts.board?.overdue?.length || facts.board?.dueSoon?.length ? (
-            <ul className="flex flex-col gap-px">
-              {facts.board.overdue?.map((c, i) => (
-                <li key={`o${i}`} className="text-[13px]">
-                  <span className="text-destructive">overdue {c.due}</span> · {c.title}
-                  {c.venture ? ` · ${c.venture}` : ""}
-                </li>
-              ))}
-              {facts.board.dueSoon?.map((c, i) => (
-                <li key={`d${i}`} className="text-[13px]">
-                  <span className="text-muted-foreground">due {c.due}</span> · {c.title}
-                  {c.venture ? ` · ${c.venture}` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Section>
+      <Section title="Board" included={facts.board?.included} note={facts.board?.note}>
+        {facts.board?.overdue?.length || facts.board?.dueSoon?.length ? (
+          <ul className="grid gap-1">
+            {facts.board.overdue?.map((c, i) => (
+              <Line key={`o${i}`} lead={<span className="text-bad-ink">overdue {c.due}</span>} tail={c.venture}>{c.title}</Line>
+            ))}
+            {facts.board.dueSoon?.map((c, i) => (
+              <Line key={`d${i}`} lead={`due ${c.due}`} tail={c.venture}>{c.title}</Line>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
 
-        <Section title="Ventures" included={facts.ventures?.included} note={facts.ventures?.note}>
-          {facts.ventures?.lines?.length ? (
-            <ul className="flex flex-col gap-px">
-              {facts.ventures.lines.map((v) => (
-                <li key={v.id} className="text-[13px]">
-                  {v.name}{" "}
-                  <span className="text-muted-foreground">
-                    · {v.stage} · {v.openAlerts} open alert
-                    {v.openAlerts === 1 ? "" : "s"} · {v.runsFinished} run
-                    {v.runsFinished === 1 ? "" : "s"} finished
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Section>
-      </div>
-    </details>
+      <Section title="Ventures" included={facts.ventures?.included} note={facts.ventures?.note}>
+        {facts.ventures?.lines?.length ? (
+          <ul className="grid gap-1">
+            {facts.ventures.lines.map((v) => (
+              <li key={v.id}>
+                {v.name}{" "}
+                <span className="text-muted-foreground">
+                  {v.stage}, {v.openAlerts} open alert
+                  {v.openAlerts === 1 ? "" : "s"}, {v.runsFinished} run
+                  {v.runsFinished === 1 ? "" : "s"} finished
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
+    </Panel>
+  );
+}
+
+/** One fact: when or in what state, what it is, and whose. */
+function Line({ lead, tail, children }: { lead: React.ReactNode; tail?: string | null; children: React.ReactNode }) {
+  return (
+    <li className="wrap-anywhere">
+      <span className="text-muted-foreground tabular-nums">{lead}</span>{" "}
+      {children}
+      {tail && <span className="text-muted-foreground"> ({tail})</span>}
+    </li>
   );
 }
 
@@ -274,15 +275,15 @@ function Section({
 }) {
   return (
     <div>
-      <div className="mb-1 text-[13.5px] font-medium">{title}</div>
+      <h3 className="mb-1 font-medium">{title}</h3>
       {included === false ? (
         /* SWITCHED OFF IS NOT EMPTY. Saying "nothing" here would be a claim
            about the business made by a setting. */
         <Empty>Switched off in settings, so nobody asked.</Empty>
       ) : (
         <>
-          {children}
-          {note && <Empty>{note}</Empty>}
+          {children ?? (!note && <Empty>Nothing recorded.</Empty>)}
+          {note && <Empty>{plain(note)}</Empty>}
         </>
       )}
     </div>
@@ -290,7 +291,7 @@ function Section({
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="text-muted-foreground text-[12.5px] leading-[1.5]">{children}</p>;
+  return <p className="type-meta text-muted-foreground mt-0.5">{children}</p>;
 }
 
 export type { Briefing };

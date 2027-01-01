@@ -42,7 +42,7 @@ export function statusWord(status: RunStatus): string {
 export function statusTone(status: RunStatus): string {
   switch (status) {
     case "running":
-      return "bg-ok animate-pulse";
+      return "bg-ok animate-pulse motion-reduce:animate-none";
     case "queued":
       return "bg-warn";
     case "done":
@@ -50,7 +50,7 @@ export function statusTone(status: RunStatus): string {
     case "failed":
       return "bg-destructive";
     case "cancelled":
-      return "bg-border";
+      return "bg-muted-foreground/50";
   }
 }
 

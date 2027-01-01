@@ -61,27 +61,27 @@ import { runLinkFromChat } from "@/lib/runNavigation";
  */
 const COMPONENTS = {
   h1: (p: { children?: React.ReactNode }) => (
-    <h1 className="mt-4 mb-1.5 text-[16px] font-medium tracking-tight first:mt-0">
+    <h1 className="mt-6 mb-2 text-[17px] leading-6 font-semibold tracking-[-0.014em] first:mt-0">
       {p.children}
     </h1>
   ),
   h2: (p: { children?: React.ReactNode }) => (
-    <h2 className="mt-4 mb-1.5 text-[15px] font-medium tracking-tight first:mt-0">
+    <h2 className="mt-6 mb-1.5 text-[16px] leading-6 font-semibold tracking-[-0.012em] first:mt-0">
       {p.children}
     </h2>
   ),
   h3: (p: { children?: React.ReactNode }) => (
-    <h3 className="mt-3.5 mb-1 text-[14.5px] font-medium tracking-tight first:mt-0">
+    <h3 className="mt-5 mb-1 text-[15px] font-semibold first:mt-0">
       {p.children}
     </h3>
   ),
   h4: (p: { children?: React.ReactNode }) => (
-    <h4 className="text-muted-foreground mt-3.5 mb-1 text-[14px] font-medium first:mt-0">
+    <h4 className="text-muted-foreground mt-4 mb-1 text-[14px] font-medium first:mt-0">
       {p.children}
     </h4>
   ),
   p: (p: { children?: React.ReactNode }) => (
-    <p className="my-2 first:mt-0 last:mb-0">{p.children}</p>
+    <p className="my-2.5 first:mt-0 last:mb-0">{p.children}</p>
   ),
   ul: (p: { children?: React.ReactNode }) => (
     <ul className="my-2 list-disc pl-5 first:mt-0 last:mb-0">{p.children}</ul>
@@ -93,13 +93,13 @@ const COMPONENTS = {
     <li className="my-0.5 pl-0.5">{p.children}</li>
   ),
   blockquote: (p: { children?: React.ReactNode }) => (
-    <blockquote className="border-line-strong text-muted-foreground my-2.5 border-l-2 pl-3">
+    <blockquote className="surface my-3.5 px-4 py-3.5">
       {p.children}
     </blockquote>
   ),
-  hr: () => <hr className="border-line-soft my-4" />,
+  hr: () => <hr className="my-3 border-0" />,
   strong: (p: { children?: React.ReactNode }) => (
-    <strong className="font-medium">{p.children}</strong>
+    <strong className="font-semibold">{p.children}</strong>
   ),
   a: (p: { href?: string; children?: React.ReactNode }) => (
     /*
@@ -136,7 +136,7 @@ const COMPONENTS = {
     if (rich) return <RichBlock lang={rich} text={text.replace(/\n$/, "")} />;
     if (fenced) return <CodeBlock text={text.replace(/\n$/, "")} />;
     return (
-      <code className="bg-muted/60 rounded-[7px] px-1 py-px font-mono text-[13px]">
+      <code className="bg-control rounded-[5px] px-1 py-px font-mono text-[0.9em]">
         {p.children}
       </code>
     );
@@ -148,18 +148,18 @@ const COMPONENTS = {
   /* GFM tables. The scroll is on a wrapper rather than the table so a wide one
      never widens the transcript column. */
   table: (p: { children?: React.ReactNode }) => (
-    <div className="border-line-soft my-2.5 overflow-x-auto rounded-[14px] border">
-      <table className="w-full border-collapse text-[13.5px]">{p.children}</table>
+    <div className="surface my-3.5 overflow-x-auto px-1.5 py-2">
+      <table className="type-body w-full border-separate border-spacing-0 tabular-nums">{p.children}</table>
     </div>
   ),
   thead: (p: { children?: React.ReactNode }) => (
-    <thead className="border-line-soft border-b">{p.children}</thead>
+    <thead>{p.children}</thead>
   ),
-  th: (p: { children?: React.ReactNode }) => (
-    <th className="px-3 py-1.5 text-left font-medium">{p.children}</th>
+  th: (p: { children?: React.ReactNode; style?: React.CSSProperties }) => (
+    <th style={p.style} className="type-meta text-muted-foreground px-3 py-1.5 text-left font-normal">{p.children}</th>
   ),
-  td: (p: { children?: React.ReactNode }) => (
-    <td className="border-line-soft border-t px-3 py-1.5 align-top">{p.children}</td>
+  td: (p: { children?: React.ReactNode; style?: React.CSSProperties }) => (
+    <td style={p.style} className="[tr:nth-child(odd)>&]:bg-control/55 px-3 py-2 align-top first:rounded-l-lg last:rounded-r-lg">{p.children}</td>
   ),
   img: (p: { src?: string; alt?: string }) => (
     /* Rendered, but never wider than the column. An answer that quotes an
@@ -197,7 +197,7 @@ export const Markdown = memo(function Markdown({
   linkContext?: "chat";
 }) {
   return (
-    <div className={cn("text-[14.5px] leading-[1.6] break-words", className)}>
+    <div className={cn("text-[15px] leading-[1.6] break-words", className)}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={linkContext === "chat" ? CHAT_COMPONENTS : COMPONENTS}>
         {text}
       </ReactMarkdown>

@@ -4,6 +4,7 @@ import { SquarePen } from "lucide-react";
 import { statusTone, statusWord } from "@/components/runs/format";
 import { dayLabel, runLabel } from "@/components/org/dossiers";
 import { clock, day } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { cn } from "@/lib/utils";
 import type { RunSummary } from "@/lib/api/runs";
 
@@ -45,12 +46,8 @@ import type { RunSummary } from "@/lib/api/runs";
  * a column showing eleven of sixty rows with nothing saying so is a rail that
  * looks like it has lost the rest.
  *
- * HIDDEN BELOW `lg`, and below it the page is the open run and the composer.
- * That used to be defensible because the middle carried a transcript of the
- * last twenty as well; it no longer does, so what a narrow screen loses is the
- * history — which is still whole on the kind's own Outputs page, one link from
- * every reply. A drawer for it is the honest fix and is not built yet; a rail
- * squeezed into 320px beside a report is not.
+ * BELOW `lg` IT IS A SIDE SHEET, opened from the page's header (`sheet`). A
+ * rail squeezed into 320px beside a report is not a rail anybody can read.
  */
 export function RunRail({
   name,
@@ -60,6 +57,8 @@ export function RunRail({
   activeId,
   href,
   onNew,
+  sheet = false,
+  onPick,
 }: {
   /** The worker's name, as the rail's own heading. */
   name: string;
@@ -78,6 +77,10 @@ export function RunRail({
   /** Clear the selection and start a new brief. Absent on a rail that has
    *  nowhere to send one. */
   onNew?: () => void;
+  /** Drawn inside a side sheet on a narrow screen, rather than beside the page. */
+  sheet?: boolean;
+  /** After a row or New brief is pressed, so the sheet can close. */
+  onPick?: () => void;
 }) {
   /* Grouped in the order they arrive rather than re-sorted. The server's order
      is the claim that the top row is the newest, and a second sort here would
@@ -95,94 +98,67 @@ export function RunRail({
   const going = runs.filter((r) => r.status === "running" || r.status === "queued").length;
 
   return (
-    /* WHITE, NOT THE SIDEBAR'S TINT — the same change the watchlist's rail
-       made, for the same reason: the app's rail is already a tinted gutter,
-       and a second tinted column beside it reads as one gutter with a seam
-       down the middle. This rail is a surface somebody reads, and on paper a
-       surface somebody reads is paper. The hairline stays: it is what
-       separates the two now that the fill no longer does. */
-    <aside className="border-line-soft hidden w-[264px] shrink-0 flex-col border-r bg-white lg:flex dark:bg-background">
-      <div className="border-line-soft shrink-0 border-b px-3.5 pt-3.5 pb-2.5">
-        <div className="truncate text-[13.5px] font-medium">{name}</div>
-        <div className="text-muted-foreground text-[12px] tabular-nums">
-          {runs.length === 0
-            ? "no runs"
-            : `${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${done} finished` +
-              (failed > 0 ? ` · ${failed} failed` : "") +
-              (going > 0 ? ` · ${going} going` : "")}
-        </div>
-        {note && (
-          <div className="text-muted-foreground text-[12px]">{note}</div>
-        )}
+    /* NO LINE AND NO TINT OF ITS OWN. The space between the two columns is
+       what separates them; the open row carries the only shade. */
+    <aside className={cn("flex-col", sheet ? "flex min-h-0 flex-1 px-3" : "hidden w-[272px] shrink-0 pl-4.5 lg:flex")}>
+      <div className="type-meta text-muted-foreground shrink-0 px-2.5 pt-2 pb-1.5 tabular-nums">
+        <span className="sr-only">{name}: </span>
+        {runs.length === 0
+          ? "No runs"
+          : `${runs.length} ${runs.length === 1 ? "run" : "runs"}, ${done} finished` +
+            (failed > 0 ? `, ${failed} failed` : "") +
+            (going > 0 ? `, ${going} going` : "")}
+        {note && <div>{note}</div>}
       </div>
 
       {/* NEW BRIEF, WHERE NEW CHAT IS. Marked when it is what the page is
           showing, for the same reason a row is: the blank composer is a state
           of this rail, not a gesture that leaves it. */}
       {onNew && (
-        <div className="shrink-0 px-2 pt-2">
-          <button
-            onClick={onNew}
-            aria-current={activeId === null ? "true" : undefined}
-            className={cn(
-              "flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left text-[13px] transition-colors",
-              activeId === null ? "bg-accent text-foreground" : "hover:bg-accent",
-            )}
-          >
-            <SquarePen className="size-3.5 shrink-0" strokeWidth={1.7} />
-            New brief
-          </button>
-        </div>
+        <button
+          onClick={() => { onNew(); onPick?.(); }}
+          aria-current={activeId === null ? "true" : undefined}
+          className={cn(ROW, "shrink-0", activeId === null ? "bg-card font-medium" : "hover:bg-control")}
+        >
+          <SquarePen className="size-4 shrink-0" strokeWidth={1.7} />
+          New brief
+        </button>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-6">
-        {runs.length === 0 ? (
-          <p className="text-muted-foreground px-1.5 py-1 text-[12.5px]">
-            No runs yet.
-          </p>
-        ) : (
-          groups.map((group) => (
-            <Fragment key={group.label}>
-              <div className="text-muted-foreground px-1.5 pt-2.5 pb-1 text-[11.5px] tracking-[0.04em] uppercase">
-                {group.label}
-              </div>
-              {group.runs.map((run) => {
-                const live = run.status === "running" || run.status === "queued";
-                const open = run.id === activeId;
-                const stamp = run.finishedAt ?? run.startedAt ?? run.queuedAt;
-                return (
-                  <Link
-                    key={run.id}
-                    to={href(run)}
-                    aria-current={open ? "page" : undefined}
-                    title={`${run.title} · ${statusWord(run.status)} · ${day(stamp, { year: true })} ${clock(stamp)}`}
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left transition-colors",
-                      open ? "bg-accent text-foreground" : "hover:bg-accent",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "size-1.5 shrink-0 rounded-full",
-                        statusTone(run.status),
-                      )}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-[13px]">
-                      {label?.(run) ?? runLabel(run.title)}
-                    </span>
-                    {/* THE CLOCK, OR WHAT IT IS DOING INSTEAD. A run in flight
-                        has no time worth reading yet — "working" is the fact
-                        somebody scanning this column is looking for. */}
-                    <span className="text-muted-foreground shrink-0 text-[11.5px] tabular-nums">
-                      {live ? statusWord(run.status) : clock(stamp)}
-                    </span>
-                  </Link>
-                );
-              })}
-            </Fragment>
-          ))
-        )}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+        {groups.map((group) => (
+          <Fragment key={group.label}>
+            <h2 className="type-meta text-muted-foreground px-2.5 pt-4 pb-1">{group.label}</h2>
+            {group.runs.map((run) => {
+              const live = run.status === "running" || run.status === "queued";
+              const open = run.id === activeId;
+              const stamp = run.finishedAt ?? run.startedAt ?? run.queuedAt;
+              return (
+                <Link
+                  key={run.id}
+                  to={href(run)}
+                  onClick={onPick}
+                  aria-current={open ? "page" : undefined}
+                  title={`${run.title} · ${statusWord(run.status)} · ${day(stamp, { year: true })} ${clock(stamp)}`}
+                  className={cn(ROW, open ? "bg-card font-medium" : "hover:bg-control")}
+                >
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", statusTone(run.status))} />
+                  <span className="min-w-0 flex-1 truncate">{label?.(run) ?? plain(runLabel(run.title), ": ")}</span>
+                  {/* THE CLOCK, OR WHAT IT IS DOING INSTEAD. A run in flight
+                      has no time worth reading yet: "working" is the fact
+                      somebody scanning this column is looking for. */}
+                  <span className="type-meta text-muted-foreground shrink-0 font-normal tabular-nums">
+                    {live ? statusWord(run.status) : clock(stamp)}
+                  </span>
+                </Link>
+              );
+            })}
+          </Fragment>
+        ))}
       </div>
     </aside>
   );
 }
+
+const ROW =
+  "type-small focus-visible:ring-ring flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset";

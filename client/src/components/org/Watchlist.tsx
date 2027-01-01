@@ -1,22 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  BellDot,
   Cloud,
   FileText,
   Flame,
   GitBranch,
-  Minus,
+  Pencil,
   Plus,
   Radio,
   Search,
-  Sparkles,
+  Trash2,
   Users,
-  X,
   type LucideIcon,
 } from "lucide-react";
+import { PageHeader } from "@/components/PageHeader";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +31,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { statusWord } from "@/components/runs/format";
+import { SidePanel } from "@/components/org/SidePanel";
+import { Field, Problem } from "@/components/ventures/PageBody";
 import { PersonAvatar } from "@/components/org/PersonAvatar";
 import { personAddress } from "@/components/org/roleLook";
 import { ago, count } from "@/lib/format";
@@ -65,12 +69,10 @@ import {
  * That is a page rather than a filter, so it has an address, and the cards
  * here are the way in to it.
  *
- * THE GRID IS ALWAYS DRAWN, INCLUDING WHEN IT IS EMPTY, and the dotted square
- * at the end of it is both the way to add somebody and the whole zero state.
- * The form used to stand open under an explanation on an empty list, which
- * made the first thing a new owner saw a nine-box form rather than the one
- * gesture they needed. One dotted square and one sentence is the same offer
- * with none of the furniture.
+ * AN EMPTY LIST IS ONE SENTENCE AND ONE BUTTON. The form used to stand open
+ * under an explanation, which made the first thing a new owner saw a nine-box
+ * form rather than the one gesture they needed. The button sits beside the
+ * heading over the cards, in the same place whether the list is empty or not.
  *
  * THE STATUS DOT IS THREE STATES AND NOT TWO. Amber while a dossier is being
  * written or is waiting its turn; green when there is a file to read; grey
@@ -96,16 +98,16 @@ function tone(p: WatchPerson): string {
   if (p.dossiers.running) return "bg-warn animate-pulse";
   if (p.dossiers.queued > 0) return "bg-warn";
   if (p.dossiers.count > 0) return "bg-ok opacity-60";
-  return "bg-border";
+  return "bg-line-strong";
 }
 
 /** One line under a name: what is happening, then who they are, then the
  *  honest fallback. Never a fabricated blank. */
 function meta(p: WatchPerson): string {
   const flight = p.dossiers.running
-    ? "writing dossier · "
+    ? "writing dossier, "
     : p.dossiers.queued > 0
-      ? "queued · "
+      ? "queued, "
       : "";
   const who = [said(p.role), said(p.company)].filter(Boolean).join(" · ");
   return flight + (who || said(p.email) || "no dossier yet");
@@ -132,12 +134,12 @@ function fileLine(p: WatchPerson): string {
     const at = last.finishedAt ?? last.queuedAt;
     if (last.status === "running") return "writing the first dossier…";
     if (last.status === "queued") return "first dossier queued";
-    return `last attempt ${statusWord(last.status)} · ${ago(at)}`;
+    return `last attempt ${statusWord(last.status)}, ${ago(at)}`;
   }
   if (n === 0) return "no dossier yet";
   const newest = p.dossiers.last;
   const at = newest ? (newest.finishedAt ?? newest.queuedAt) : null;
-  return `${n} ${n === 1 ? "dossier" : "dossiers"}${at ? ` · newest ${ago(at)}` : ""}`;
+  return `${n} ${n === 1 ? "dossier" : "dossiers"}${at ? `, newest ${ago(at)}` : ""}`;
 }
 
 /* ----------------------------------------------------------- the figures */
@@ -154,9 +156,9 @@ function fileLine(p: WatchPerson): string {
  */
 function deltaClass(tone: "up" | "down" | "flat" | null): string {
   return tone === "up"
-    ? "text-ok"
+    ? "text-ok-ink"
     : tone === "down"
-      ? "text-warn"
+      ? "text-warn-ink"
       : "text-muted-foreground";
 }
 
@@ -175,19 +177,19 @@ export function Movement({ n, className }: { n?: number; className?: string }) {
   const label = deltaLabel(n);
   if (!label) return null;
   const tone = deltaTone(n);
-  const Arrow = tone === "up" ? ArrowUp : tone === "down" ? ArrowDown : Minus;
+  const Arrow = tone === "up" ? ArrowUp : tone === "down" ? ArrowDown : null;
   return (
     <span
       title="Movement over the last seven days"
       className={cn(
-        "flex items-baseline gap-0.5 text-[12.5px] tabular-nums",
+        "type-meta flex items-baseline gap-0.5 tabular-nums",
         deltaClass(tone),
         className,
       )}
     >
-      <Arrow className="size-3 shrink-0 translate-y-[2px]" strokeWidth={2} />
+      {Arrow && <Arrow className="size-3 shrink-0 translate-y-[2px]" strokeWidth={2} aria-hidden />}
       {label}
-      <span className="text-muted-foreground">7d</span>
+      <span className="text-muted-foreground">in 7d</span>
     </span>
   );
 }
@@ -275,14 +277,14 @@ export function PersonStats({
   return (
     <div
       className={cn(
-        "text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]",
+        "type-meta text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1",
         className,
       )}
     >
       <Stat icon={FileText} title={fileLine(person)} value={person.dossiers.count} />
       {person.newEvents > 0 && (
         <Stat
-          icon={Sparkles}
+          icon={BellDot}
           title={`${person.newEvents} thing${person.newEvents === 1 ? "" : "s"} new to this box in the last week`}
           value={person.newEvents}
         />
@@ -290,7 +292,7 @@ export function PersonStats({
       {person.signals > 0 && (
         <Stat
           icon={Radio}
-          title={`${person.signals} signal${person.signals === 1 ? "" : "s"} in the last week — changes this box noticed rather than anything they published`}
+          title={`${person.signals} signal${person.signals === 1 ? "" : "s"} in the last week: changes this box noticed rather than anything they published`}
           value={person.signals}
         />
       )}
@@ -318,7 +320,7 @@ export function PersonStats({
           delta={d.hnKarma}
         />
       )}
-      {flight && <span className="text-warn shrink-0">{flight}</span>}
+      {flight && <span className="text-warn-ink shrink-0">{flight}</span>}
     </div>
   );
 }
@@ -331,12 +333,7 @@ export function Tags({ tags, className }: { tags: string[]; className?: string }
   return (
     <div className={cn("flex flex-wrap items-center gap-1", className)}>
       {tags.map((t) => (
-        <span
-          key={t}
-          className="bg-muted text-muted-foreground rounded-full px-2 py-px text-[11.5px]"
-        >
-          {t}
-        </span>
+        <Badge key={t} variant="muted">{t}</Badge>
       ))}
     </div>
   );
@@ -360,7 +357,7 @@ export function LinkChips({ links }: { links: WatchLinks }) {
           href={l.url!}
           target="_blank"
           rel="noreferrer noopener"
-          className="bg-card hover:bg-card-hover flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] transition-colors"
+          className={LINK}
         >
           {l.label}
           <ArrowUpRight className="size-3" strokeWidth={1.8} />
@@ -369,6 +366,10 @@ export function LinkChips({ links }: { links: WatchLinks }) {
     </>
   );
 }
+
+/** A way out of this app: an address or a handle on another site. */
+const LINK =
+  "type-small bg-card hover:bg-card-hover focus-visible:ring-ring flex h-8 items-center gap-1 rounded-lg px-2.5 transition-colors outline-none focus-visible:ring-2";
 
 /* ------------------------------------------------------------------ rail */
 
@@ -408,46 +409,43 @@ export function WatchRail({
   onAdd: () => void;
 }) {
   const row =
-    "flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left transition-colors";
+    "focus-visible:ring-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset";
 
   return (
-    <aside className="border-line-soft hidden w-[264px] shrink-0 flex-col border-r bg-white lg:flex dark:bg-background">
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3 pb-3">
+    <aside className="hidden w-[272px] shrink-0 flex-col pl-4.5 lg:flex">
+      <div className="min-h-0 flex-1 overflow-y-auto pt-2 pb-3">
         <button
           onClick={() => onPick(null)}
-          className={cn(row, current === null ? "bg-accent" : "hover:bg-accent")}
+          className={cn(row, "type-small min-h-9", current === null ? "bg-card font-medium" : "hover:bg-control")}
         >
-          <Users className="text-muted-foreground size-4 shrink-0" strokeWidth={1.6} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px]">Everyone</span>
-          <span className="text-muted-foreground shrink-0 text-[11.5px]">
-            {people.length}
-          </span>
+          <Users className="text-muted-foreground mx-0.5 size-4 shrink-0" strokeWidth={1.6} />
+          <span className="min-w-0 flex-1 truncate">Everyone</span>
+          <span className="type-meta text-muted-foreground shrink-0 font-normal tabular-nums">{people.length}</span>
         </button>
 
-        <div className="mt-1 flex flex-col gap-px">
+        <div className="mt-1 flex flex-col gap-0.5">
           {people.map((p) => (
             <button
               key={p.id}
               onClick={() => onPick(p.id)}
-              className={cn(row, current === p.id ? "bg-accent" : "hover:bg-accent")}
+              aria-current={current === p.id ? "page" : undefined}
+              className={cn(row, current === p.id ? "bg-card" : "hover:bg-control")}
             >
-              <PersonAvatar person={p} size={22} />
+              <PersonAvatar person={p} size={26} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[13.5px]">{p.name}</span>
+                  <span className={cn("type-small min-w-0 flex-1 truncate", current === p.id && "font-medium")}>{p.name}</span>
                   {/* WHAT HAS TURNED UP SINCE THEY WERE LAST LOOKED AT. A
                       count rather than a dot, because "three new things" and
                       "one new thing" are different reasons to open a file. */}
                   {p.newEvents > 0 && (
-                    <span className="bg-ok-bg text-ok shrink-0 rounded-full px-1.5 text-[10.5px] font-medium">
+                    <Badge variant="ok" title={`${p.newEvents} new in the last week`} className="h-[18px] px-1 text-[11px] tabular-nums">
                       {p.newEvents}
-                    </span>
+                    </Badge>
                   )}
-                  <span className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
                 </span>
-                <span className="text-muted-foreground block truncate text-[11.5px]">
-                  {meta(p)}
-                </span>
+                <span className="type-meta text-muted-foreground block truncate">{meta(p)}</span>
               </span>
             </button>
           ))}
@@ -456,7 +454,7 @@ export function WatchRail({
         {/* NOBODY ON THE LIST IS NOT NOBODY LOADING. Until the read is back
             this says so rather than claiming the list is empty. */}
         {people.length === 0 && (
-          <p className="text-muted-foreground px-1.5 py-2 text-[12.5px]">
+          <p className="type-small text-muted-foreground px-2.5 py-2">
             {loading ? "Reading the list…" : "Nobody on the list yet."}
           </p>
         )}
@@ -468,27 +466,16 @@ export function WatchRail({
         {unfiled > 0 && (
           <button
             onClick={() => onPick(UNFILED)}
-            className={cn(
-              "mt-2",
-              row,
-              current === UNFILED ? "bg-accent" : "hover:bg-accent",
-            )}
+            className={cn(row, "type-small mt-2 min-h-9", current === UNFILED ? "bg-card" : "hover:bg-control")}
           >
-            <span className="bg-border size-1.5 shrink-0 rounded-full" />
-            <span className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]">
-              Unfiled
-            </span>
-            <span className="text-muted-foreground shrink-0 text-[11.5px]">{unfiled}</span>
+            <span aria-hidden className="bg-line-strong mx-2 size-1.5 shrink-0 rounded-full" />
+            <span className="text-muted-foreground min-w-0 flex-1 truncate">Unfiled</span>
+            <span className="type-meta text-muted-foreground shrink-0 tabular-nums">{unfiled}</span>
           </button>
         )}
-      </div>
 
-      <div className="border-line-soft shrink-0 border-t p-2">
-        <button
-          onClick={onAdd}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left text-[13.5px] transition-colors"
-        >
-          <Plus className="size-4 shrink-0" strokeWidth={1.6} />
+        <button onClick={onAdd} className={cn(row, "type-small text-muted-foreground hover:bg-control hover:text-foreground mt-1 min-h-9")}>
+          <Plus className="mx-0.5 size-4 shrink-0" strokeWidth={1.7} />
           Add person
         </button>
       </div>
@@ -511,21 +498,19 @@ export function WatchRail({
  */
 export function PersonHeader({
   person,
+  actions,
   onEdit,
   onRemove,
   removing,
-  onWrite,
-  writing,
 }: {
   person: WatchPerson;
+  /** The page's own ways out, before Edit and Remove. */
+  actions?: ReactNode;
   onEdit: () => void;
   onRemove: () => void;
   removing: boolean;
-  onWrite: (focus: string) => void;
-  writing: boolean;
 }) {
   const [sure, setSure] = useState(false);
-  const [focus, setFocus] = useState("");
   useEffect(() => {
     if (!sure) return;
     const t = setTimeout(() => setSure(false), 4000);
@@ -533,62 +518,86 @@ export function PersonHeader({
   }, [sure]);
 
   const line = [said(person.role), said(person.company)].filter(Boolean).join(" · ");
-  const flight = writing || person.dossiers.running || person.dossiers.queued > 0;
 
   return (
-    <div className="mb-6">
-      <div className="flex flex-wrap items-start gap-3">
-        <PersonAvatar person={person} size={40} className="mt-0.5" />
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-[24px] leading-tight font-normal tracking-[-0.02em]">
-            {person.name}
-            <span className={cn("size-1.5 shrink-0 rounded-full", tone(person))} />
-          </h1>
-          <p className="text-muted-foreground text-[13.5px]">
-            {line || said(person.email) || "Nothing said about them yet."}
-          </p>
-          <Tags tags={person.tags} className="mt-2" />
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={onEdit}>
+    <PageHeader
+      mark={<PersonAvatar person={person} size={34} />}
+      title={person.name}
+      meta={
+        <>
+          <span>{line || said(person.email) || "Nothing said about them yet."}</span>
+          <Tags tags={person.tags} />
+        </>
+      }
+      actions={
+        <>
+          {actions}
+          <Button variant="ghost" size="sm" onClick={onEdit}>
+            <Pencil className="size-4" strokeWidth={1.7} />
             Edit
           </Button>
           <Button
             variant={sure ? "destructive" : "ghost"}
             size="sm"
             disabled={removing}
+            title="Take them off the list. The dossiers already written are kept."
             onClick={() => (sure ? onRemove() : setSure(true))}
           >
+            {!sure && <Trash2 className="size-4" strokeWidth={1.7} />}
             {removing ? "Removing…" : sure ? "Really remove" : "Remove"}
           </Button>
-        </div>
-      </div>
+        </>
+      }
+    />
+  );
+}
 
-      {(said(person.email) || Object.keys(person.links ?? {}).length > 0) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {said(person.email) && (
-            <a
-              href={`mailto:${said(person.email)}`}
-              className="bg-card hover:bg-card-hover rounded-full px-2.5 py-1 text-[12.5px] transition-colors"
-            >
-              {said(person.email)}
-            </a>
-          )}
+/** Where to find them, why they are on the list, and the way to ask for a
+ *  dossier. The first things on their file. */
+export function PersonIntro({
+  person,
+  onWrite,
+  writing,
+}: {
+  person: WatchPerson;
+  onWrite: (focus: string) => void;
+  writing: boolean;
+}) {
+  const [focus, setFocus] = useState("");
+  const flight = writing || person.dossiers.running || person.dossiers.queued > 0;
+  const email = said(person.email);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {said(person.note) && <p className="type-body text-muted-foreground max-w-[75ch] whitespace-pre-wrap">{said(person.note)}</p>}
+
+      {(email || Object.keys(person.links ?? {}).length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {email && <a href={`mailto:${email}`} className={LINK}>{email}</a>}
           <LinkChips links={person.links ?? {}} />
         </div>
-      )}
-
-      {said(person.note) && (
-        <p className="text-muted-foreground mt-3 text-[13.5px] whitespace-pre-wrap">
-          {said(person.note)}
-        </p>
       )}
 
       {/* ASK FOR ONE, FROM HERE. The focus box is beside the button rather
           than under it: it is an argument to the press, and a box on its own
           row reads as a second thing to do. */}
-      <div className="mt-4 flex flex-wrap items-start gap-2">
-        <Button disabled={flight} onClick={() => onWrite(focus.trim())}>
+      <form
+        className="surface flex flex-wrap items-center gap-2 p-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!flight) onWrite(focus.trim());
+        }}
+      >
+        <Input
+          aria-label="What the dossier should look into"
+          value={focus}
+          disabled={flight}
+          onChange={(e) => setFocus(e.target.value)}
+          placeholder="What should it look into? Optional"
+          className="h-10 min-w-0 flex-1 basis-56 bg-transparent px-2.5 hover:bg-transparent focus-visible:bg-transparent focus-visible:ring-0 dark:bg-transparent"
+        />
+        <span className="type-meta text-muted-foreground px-1.5 max-sm:basis-full">{fileLine(person)}</span>
+        <Button type="submit" disabled={flight} className="max-sm:w-full">
           {flight
             ? person.dossiers.queued > 0 && !person.dossiers.running
               ? "Queued…"
@@ -597,18 +606,7 @@ export function PersonHeader({
               ? "Write another dossier"
               : "Write a dossier"}
         </Button>
-        <Textarea
-          rows={1}
-          aria-label="What the dossier should look into"
-          value={focus}
-          disabled={flight}
-          onChange={(e) => setFocus(e.target.value)}
-          placeholder="Optional — what should it look into?"
-          className="min-h-[36px] w-full max-w-[420px] flex-1 resize-none py-2 text-[13px]"
-        />
-      </div>
-
-      <p className="text-muted-foreground mt-2 text-[12.5px]">{fileLine(person)}</p>
+      </form>
     </div>
   );
 }
@@ -616,11 +614,7 @@ export function PersonHeader({
 /* ------------------------------------------------------------- the cards */
 
 /**
- * EVERYONE, AS CARDS, with the way to add one as the last of them.
- *
- * THE ADD TILE IS PART OF THE GRID rather than a button in a toolbar, for the
- * Ventures page's reason: the list and the way to grow it are the same
- * gesture, and on an empty grid the dotted square IS the empty state.
+ * EVERYONE, AS CARDS.
  *
  * TWO ACTIONS AND THEY ARE DIFFERENT VERBS. "Open" goes to the file — the
  * numbers, the activity, everything ever written. "Add to chat" brings the
@@ -632,68 +626,52 @@ export function PersonGrid({
   people,
   attached,
   onAttach,
-  onAdd,
 }: {
   people: WatchPerson[];
   /** Whose chip is currently in the composer, so the card can say so rather
    *  than offering to attach somebody who already is. */
   attached: string | null;
   onAttach: (person: WatchPerson) => void;
-  onAdd: () => void;
 }) {
   return (
-    <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(240px,1fr))]">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4 max-sm:gap-2.5">
       {people.map((p) => (
-        <div key={p.id} className="bg-card flex min-h-[168px] flex-col rounded-[14px] p-4">
-          <Link to={personAddress(p.id)} className="flex items-start gap-2.5">
-            <PersonAvatar person={p} size={26} className="mt-0.5" />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+        <div key={p.id} className="surface hover:bg-card-hover relative flex flex-col p-4 transition-colors">
+          <div className="flex items-start gap-3">
+            <PersonAvatar person={p} size={34} className="mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <h3 className="type-card flex items-center gap-2">
+                <Link
+                  to={personAddress(p.id)}
+                  className="focus-visible:after:ring-ring min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2"
+                >
                   {p.name}
-                </span>
-                <span className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
-              </span>
-              <span className="text-muted-foreground block truncate text-[12.5px]">
-                {whoLine(p)}
-              </span>
-            </span>
-          </Link>
+                </Link>
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
+              </h3>
+              <p className="type-small text-muted-foreground truncate">{whoLine(p)}</p>
+            </div>
+          </div>
 
-          <Tags tags={p.tags} className="mt-2.5" />
+          <Tags tags={p.tags} className="mt-3" />
 
           {/* THE FIGURES, NOT A SENTENCE ABOUT THEM. See `PersonStats`: the
               dossier count keeps its old line as a tooltip, and everything
               beside it is a reading that would not have fitted in prose. */}
-          <PersonStats person={p} className="mt-2.5" />
-
-          <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
+          <div className="mt-auto flex flex-wrap items-end gap-x-2 gap-y-2 pt-3">
+            <PersonStats person={p} className="relative z-10 min-w-0 flex-1 pb-1" />
             <Button
-              size="sm"
+              size="xs"
               variant="outline"
+              className="relative z-10"
               disabled={attached === p.id}
               onClick={() => onAttach(p)}
             >
               {attached === p.id ? "In the box" : "Add to chat"}
             </Button>
-            <Button size="sm" variant="ghost" asChild>
-              <Link to={personAddress(p.id)}>Open</Link>
-            </Button>
           </div>
         </div>
       ))}
-
-      {/* THE DOTTED SQUARE. Square rather than card-shaped so it reads as a
-          slot to fill rather than as a person with no name, and capped in
-          height so that on a wide grid it does not stretch four real cards to
-          the width of a column. */}
-      <button
-        onClick={onAdd}
-        className="text-muted-foreground hover:border-line-strong hover:text-foreground border-line-strong/60 flex aspect-square max-h-[220px] min-h-[168px] flex-col items-center justify-center gap-2 rounded-[14px] border border-dashed transition-colors"
-      >
-        <Plus className="size-[22px]" strokeWidth={1.5} />
-        <span className="text-[14px]">Add one</span>
-      </button>
     </div>
   );
 }
@@ -717,20 +695,19 @@ export function WatchlistButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       onClick={onClick}
       title={open ? "Hide the watchlist" : "Everyone you are watching"}
       aria-pressed={open}
       aria-expanded={open}
-      className={cn(
-        "text-muted-foreground hover:bg-accent hover:text-foreground flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13.5px]",
-        open && "bg-accent text-foreground",
-      )}
+      className={cn(open && "bg-control")}
     >
-      <Users className="size-3.5 shrink-0" strokeWidth={1.6} />
-      Watchlist
-      <span className="tabular-nums">· {total}</span>
-    </button>
+      <Users className="size-4" strokeWidth={1.7} />
+      <span className="max-sm:sr-only">Watchlist</span>
+      <span className="text-muted-foreground font-normal tabular-nums">{total}</span>
+    </Button>
   );
 }
 
@@ -813,15 +790,6 @@ export function WatchlistDrawer({
     if (!open) setQ("");
   }
 
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [open, onClose]);
-
   const needle = q.trim().toLowerCase();
   const shown = useMemo(
     () =>
@@ -833,136 +801,104 @@ export function WatchlistDrawer({
     [people, needle],
   );
 
+  const foot =
+    "type-small text-muted-foreground hover:bg-control hover:text-foreground focus-visible:ring-ring flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2";
+
   return (
-    <aside
-      aria-hidden={!open}
-      inert={!open || undefined}
-      aria-label="The watchlist"
-      className={cn(
-        "bg-sidebar border-line-soft absolute inset-y-0 right-0 z-20 flex w-[360px] max-w-full flex-col border-l shadow-lg transition-transform duration-300 ease-out",
-        open ? "translate-x-0" : "translate-x-full",
-      )}
-    >
-      <div className="border-line-soft shrink-0 border-b px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Users className="text-muted-foreground size-3.5" strokeWidth={1.6} />
-          <h2 className="text-[14px] font-medium">
-            Watchlist{" "}
-            <span className="text-muted-foreground tabular-nums">{people.length}</span>
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label="Close the watchlist"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded-lg p-1.5"
-          >
-            <X className="size-3.5" strokeWidth={1.6} />
+    <SidePanel
+      open={open}
+      label="The watchlist"
+      onClose={onClose}
+      title={
+        <>
+          Watchlist <span className="text-muted-foreground font-normal tabular-nums">{people.length}</span>
+        </>
+      }
+      head={
+        <>
+          {/* WHEN EVERYBODY WAS LAST PULLED. Nothing is claimed before the read
+              is back: a stamp is a promise about rows that are not on screen
+              yet. */}
+          <p className="type-meta text-muted-foreground">
+            {sweep ? sweepLine(sweep).replace(" · ", ", ") : loading ? "Reading the list…" : ""}
+          </p>
+          <div className="relative mt-3">
+            <Search
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              strokeWidth={1.7}
+            />
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Search the watchlist"
+              placeholder="Search by name or company"
+              className="pl-9"
+            />
+          </div>
+        </>
+      }
+      foot={
+        <>
+          <button onClick={onAdd} className={foot}>
+            <Plus className="size-4 shrink-0" strokeWidth={1.7} />
+            Add a person
           </button>
-        </div>
-
-        {/* WHEN EVERYBODY WAS LAST PULLED. Nothing is claimed before the read
-            is back: a stamp is a promise about rows that are not on screen
-            yet. */}
-        <p className="text-muted-foreground mt-1 text-[12px]">
-          {sweep ? sweepLine(sweep) : loading ? "Reading the list…" : ""}
-        </p>
-
-        <div className="relative mt-2.5">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
-            strokeWidth={1.6}
-          />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Search the watchlist"
-            placeholder="Search by name or company"
-            className="h-8 pl-8 text-[13px]"
-          />
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          {/* THE PILE THAT BELONGS TO NOBODY, from here too. It is part of the
+              list's story — dossiers written before somebody was on it, or after
+              they came off — and it is otherwise only reachable from the one
+              view this drawer exists to be independent of. */}
+          {unfiled > 0 && (
+            <Link to={`/team/people?person=${UNFILED}`} onClick={onClose} className={foot}>
+              <span aria-hidden className="bg-line-strong mx-1 size-1.5 shrink-0 rounded-full" />
+              Unfiled dossiers
+              <span className="ml-auto tabular-nums">{unfiled}</span>
+            </Link>
+          )}
+        </>
+      }
+    >
+      <ul className="flex flex-col gap-4">
         {shown.map((p) => (
-          <div key={p.id} className="hover:bg-accent rounded-[10px] px-2 py-2 transition-colors">
-            <div className="flex items-start gap-2">
-              <PersonAvatar person={p} size={24} className="mt-0.5" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[13.5px]">{p.name}</span>
-                  <span className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
-                </div>
-                <div className="text-muted-foreground truncate text-[12px]">
-                  {whoLine(p)}
-                </div>
-                {/* THE FIGURES STAY OFF THESE ROWS, AND THE BUTTONS SHARE A
-                    LINE WITH WHAT IS LEFT. In 360 pixels beside a face, six
-                    numbers wrap onto three lines and the drawer becomes the
-                    grid it exists to reach past; the file count, what is new
-                    and what moved are the three that answer "who should I look
-                    at", which is the question that opened this panel. */}
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <PersonStats
-                    person={p}
-                    figures={false}
-                    className="min-w-0 flex-1 text-[12px]"
-                  />
-                  {onAttach && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={attached === p.id}
-                      onClick={() => onAttach(p)}
-                    >
-                      {attached === p.id ? "In the box" : "Add to chat"}
-                    </Button>
-                  )}
-                  <Button size="xs" variant="ghost" asChild>
-                    <Link to={personAddress(p.id)} onClick={onClose}>
-                      Open
-                    </Link>
+          <li key={p.id} className="flex items-start gap-3">
+            <PersonAvatar person={p} size={30} className="mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="type-card flex items-center gap-2">
+                <span className="min-w-0 truncate">{p.name}</span>
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone(p))} />
+              </p>
+              <p className="type-small text-muted-foreground truncate">{whoLine(p)}</p>
+              {/* THE FIGURES STAY OFF THESE ROWS, AND THE BUTTONS SHARE A
+                  LINE WITH WHAT IS LEFT. In this width beside a face, six
+                  numbers wrap onto three lines and the drawer becomes the
+                  grid it exists to reach past; the file count, what is new
+                  and what moved are the three that answer "who should I look
+                  at", which is the question that opened this panel. */}
+              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <PersonStats person={p} figures={false} className="min-w-0 flex-1" />
+                {onAttach && (
+                  <Button size="xs" variant="outline" disabled={attached === p.id} onClick={() => onAttach(p)}>
+                    {attached === p.id ? "In the box" : "Add to chat"}
                   </Button>
-                </div>
+                )}
+                <Button size="xs" variant="ghost" asChild>
+                  <Link to={personAddress(p.id)} onClick={onClose}>Open</Link>
+                </Button>
               </div>
             </div>
-          </div>
+          </li>
         ))}
+      </ul>
 
-        {shown.length === 0 && (
-          <p className="text-muted-foreground px-2 py-2 text-[12.5px]">
-            {loading
-              ? "Reading the list…"
-              : needle
-                ? `Nobody on the list matches “${q.trim()}”.`
-                : "Nobody on the list yet."}
-          </p>
-        )}
-      </div>
-
-      <div className="border-line-soft flex shrink-0 flex-col gap-px border-t p-2">
-        <button
-          onClick={onAdd}
-          className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-left text-[13.5px] transition-colors"
-        >
-          <Plus className="size-4 shrink-0" strokeWidth={1.6} />
-          Add a person
-        </button>
-        {/* THE PILE THAT BELONGS TO NOBODY, from here too. It is part of the
-            list's story — dossiers written before somebody was on it, or after
-            they came off — and it is otherwise only reachable from the one
-            view this drawer exists to be independent of. */}
-        {unfiled > 0 && (
-          <Link
-            to={`/team/people?person=${UNFILED}`}
-            onClick={onClose}
-            className="text-muted-foreground hover:bg-accent hover:text-foreground flex w-full items-center gap-2 rounded-[9px] px-1.5 py-1.5 text-[13.5px] transition-colors"
-          >
-            <span className="bg-border size-1.5 shrink-0 rounded-full" />
-            Unfiled dossiers
-            <span className="ml-auto tabular-nums">{unfiled}</span>
-          </Link>
-        )}
-      </div>
-    </aside>
+      {shown.length === 0 && (
+        <p className="type-small text-muted-foreground">
+          {loading
+            ? "Reading the list…"
+            : needle
+              ? `Nobody on the list matches “${q.trim()}”.`
+              : "Nobody on the list yet."}
+        </p>
+      )}
+    </SidePanel>
   );
 }
 
@@ -1006,14 +942,14 @@ export function PersonDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[86vh] gap-3 overflow-y-auto sm:max-w-[560px]">
+      <DialogContent className="max-h-[86dvh] overflow-y-auto sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>
             {person ? `Edit ${person.name}` : "Add a person of interest"}
           </DialogTitle>
           <DialogDescription>
             Only the name is required. Everything else is what the analyst has to
-            go on — the links are where it reads them in public.
+            go on, and the links are where it reads them in public.
           </DialogDescription>
         </DialogHeader>
         {/* KEYED ON WHO IS BEING EDITED so re-opening on somebody else starts
@@ -1077,97 +1013,74 @@ function PersonFields({
     });
 
   return (
-    <div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-muted-foreground text-[12.5px]">
-            Name — the only thing that is required
-          </span>
+    <div className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name" htmlFor="watch-name">
           <Input
+            id="watch-name"
             autoFocus
             value={form.name}
             onChange={(e) => set({ name: e.target.value })}
             placeholder="Jane Doe"
           />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-muted-foreground text-[12.5px]">Role</span>
-          <Input
-            value={form.role}
-            onChange={(e) => set({ role: e.target.value })}
-            placeholder="Founder"
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-muted-foreground text-[12.5px]">Company</span>
-          <Input
-            value={form.company}
-            onChange={(e) => set({ company: e.target.value })}
-            placeholder="Acme"
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-muted-foreground text-[12.5px]">Email</span>
-          <Input
-            value={form.email}
-            onChange={(e) => set({ email: e.target.value })}
-            placeholder="jane@acme.com"
-          />
-        </label>
+        </Field>
+        <Field label="Role" optional htmlFor="watch-role">
+          <Input id="watch-role" value={form.role} onChange={(e) => set({ role: e.target.value })} placeholder="Founder" />
+        </Field>
+        <Field label="Company" optional htmlFor="watch-company">
+          <Input id="watch-company" value={form.company} onChange={(e) => set({ company: e.target.value })} placeholder="Acme" />
+        </Field>
+        <Field label="Email" optional htmlFor="watch-email">
+          <Input id="watch-email" value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="jane@example.com" />
+        </Field>
       </div>
 
-      <label className="mt-2 flex flex-col gap-1">
-        <span className="text-muted-foreground text-[12.5px]">
-          Tags — your own words, separated by commas
-        </span>
+      <Field label="Tags" optional htmlFor="watch-tags" hint="Your own words, separated by commas.">
         <Input
+          id="watch-tags"
           value={form.tags}
           onChange={(e) => set({ tags: e.target.value })}
           placeholder="investor, met at the conference"
         />
-      </label>
+      </Field>
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {LINK_SITES.map((site) => (
-          <label key={site.key} className="flex flex-col gap-1">
-            <span className="text-muted-foreground text-[12.5px]">{site.label}</span>
+          /* WHERE IT WILL ACTUALLY GO, as they type. A handle box that
+             silently becomes a URL should show the URL rather than making
+             somebody save and click to find out. */
+          <Field
+            key={site.key}
+            label={site.label}
+            optional
+            htmlFor={`watch-${site.key}`}
+            hint={hrefFor(site.key, form.links[site.key]) && (
+              <span className="block truncate">{hrefFor(site.key, form.links[site.key])}</span>
+            )}
+          >
             <Input
+              id={`watch-${site.key}`}
               value={form.links[site.key] ?? ""}
               onChange={(e) => set({ links: { ...form.links, [site.key]: e.target.value } })}
               placeholder={site.hint}
             />
-            {/* WHERE IT WILL ACTUALLY GO, as they type. A handle box that
-                silently becomes a URL should show the URL rather than making
-                somebody save and click to find out. */}
-            {hrefFor(site.key, form.links[site.key]) && (
-              <span className="text-muted-foreground truncate text-[11.5px]">
-                {hrefFor(site.key, form.links[site.key])}
-              </span>
-            )}
-          </label>
+          </Field>
         ))}
       </div>
 
-      <label className="mt-2 flex flex-col gap-1">
-        <span className="text-muted-foreground text-[12.5px]">
-          Note — why they are on the list. It goes to the analyst with every
-          dossier.
-        </span>
+      <Field label="Note" optional htmlFor="watch-note" hint="Why they are on the list. It goes to the analyst with every dossier.">
         <Textarea
+          id="watch-note"
           rows={3}
           value={form.note}
           onChange={(e) => set({ note: e.target.value })}
           placeholder="Met at the conference; considering a partnership."
         />
-      </label>
+      </Field>
 
-      {problem && (
-        <p role="alert" className="text-destructive mt-2 text-[12.5px]">
-          {problem}
-        </p>
-      )}
+      {problem && <Problem>{problem}</Problem>}
 
-      <DialogFooter className="mt-4">
+      <DialogFooter>
         <Button variant="ghost" onClick={onCancel} disabled={saving}>
           Cancel
         </Button>

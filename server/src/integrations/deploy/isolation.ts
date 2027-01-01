@@ -127,9 +127,9 @@ function tooOpen(path: string, mode: number): boolean {
 /** What each file is supposed to be, said on the row so a reader can see why
  *  0640 is right on one line and wrong on the next. */
 function intendedMode(path: string): string {
-  if (path === AGENT_KEY_FILE) return "0640 — owner writes, agent group reads";
+  if (path === AGENT_KEY_FILE) return "0640: owner writes, agent group reads";
   if (path === DATA_DIR) return "a directory; the files inside are what matter";
-  return "0600 — this process only";
+  return "0600: this process only";
 }
 
 function facts(path: string): FileFacts {

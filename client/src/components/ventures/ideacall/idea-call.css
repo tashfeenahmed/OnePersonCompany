@@ -12,18 +12,20 @@
  *
  * THE TWO THEMES ARE THE SAME DESIGN, NOT AN INVERSION. The dark one is the
  * mockup exactly. The light one keeps the layout, the type and the alphas and
- * swaps the two ends: paper `#f6f4ee` and ink `#16150f`, with every dim, faint,
- * ghost and hair value being that ink at the alpha the dark theme used on its
- * own foreground. Anything that cannot survive that swap — the orb's additive
+ * swaps the two ends: paper `#f6f4ee` and ink `#16150f`. Quiet text is that ink
+ * at an alpha that still reads (4.5:1), and every control is a tint of it: no
+ * outlines anywhere. The serif is for what is SAID; the controls round it use
+ * the app's own face, so the call reads as part of the app. Anything that cannot survive that swap — the orb's additive
  * white — is handled in `orb.ts`, not here.
  */
 
 .idea-call {
   --ic-serif: "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+  --ic-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --ic-gut: clamp(24px, 6vw, 90px);
   --ic-big: clamp(28px, 4.4vw, 56px);
   --ic-e: cubic-bezier(0.22, 0.68, 0.16, 1);
-  --ic-d: 680ms;
+  --ic-d: 420ms;
 
   position: fixed;
   inset: 0;
@@ -52,27 +54,27 @@
 .idea-call[data-theme="dark"] {
   --ic-bg: #000;
   --ic-fg: #f4f2ec;
-  --ic-dim: rgba(244, 242, 236, 0.42);
+  --ic-dim: rgba(244, 242, 236, 0.62);
   --ic-faint: rgba(244, 242, 236, 0.18);
-  --ic-ghost: rgba(244, 242, 236, 0.11);
-  --ic-hair: rgba(244, 242, 236, 0.1);
-  --ic-edge: rgba(244, 242, 236, 0.26);
-  --ic-live: rgba(244, 242, 236, 0.55);
+  --ic-fill: rgba(244, 242, 236, 0.1);
+  --ic-fill-strong: rgba(244, 242, 236, 0.17);
+  --ic-sheet: #1d1d1b;
+  --ic-set-on: #3c3b38;
   --ic-ring: rgba(244, 242, 236, 0.35);
-  --ic-me: rgba(244, 242, 236, 0.6);
+  --ic-me: rgba(244, 242, 236, 0.68);
 }
 
 .idea-call[data-theme="light"] {
   --ic-bg: #f6f4ee;
   --ic-fg: #16150f;
-  --ic-dim: rgba(22, 21, 15, 0.42);
+  --ic-dim: rgba(22, 21, 15, 0.68);
   --ic-faint: rgba(22, 21, 15, 0.18);
-  --ic-ghost: rgba(22, 21, 15, 0.11);
-  --ic-hair: rgba(22, 21, 15, 0.1);
-  --ic-edge: rgba(22, 21, 15, 0.26);
-  --ic-live: rgba(22, 21, 15, 0.55);
+  --ic-fill: rgba(22, 21, 15, 0.07);
+  --ic-fill-strong: rgba(22, 21, 15, 0.12);
+  --ic-sheet: #fffefb;
+  --ic-set-on: #ffffff;
   --ic-ring: rgba(22, 21, 15, 0.35);
-  --ic-me: rgba(22, 21, 15, 0.6);
+  --ic-me: rgba(22, 21, 15, 0.68);
 }
 
 /* Used for one frame while the column is remeasured at full size. */
@@ -97,11 +99,11 @@
   gap: 2px;
 }
 .ic-answering {
-  margin-left: 10px;
-  font-size: 10px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--ic-faint);
+  margin-left: 8px;
+  font-family: var(--ic-sans);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ic-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -110,39 +112,44 @@
 .ic-icon {
   background: none;
   border: 0;
-  padding: 10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
   cursor: pointer;
   display: grid;
   place-items: center;
-  color: inherit;
-  opacity: 0.55;
-  transition: opacity 0.4s;
+  color: var(--ic-dim);
+  transition:
+    background-color 0.15s,
+    color 0.15s;
   -webkit-tap-highlight-color: transparent;
 }
-.ic-icon:hover {
-  opacity: 0.95;
+.ic-icon:hover,
+.ic-icon[aria-expanded="true"] {
+  background: var(--ic-fill);
+  color: var(--ic-fg);
 }
 .ic-icon svg {
+  width: 19px;
+  height: 19px;
   stroke: currentColor;
   fill: none;
-  stroke-width: 0.85;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ic-icon.ic-quiet svg {
-  width: 21px;
-  height: 21px;
-}
-/* Larger glyph, thinner stroke: it scales up without gaining weight. */
 .ic-icon.ic-dismiss {
-  opacity: 0.9;
+  color: var(--ic-fg);
 }
 .ic-icon.ic-dismiss svg {
-  width: 31px;
-  height: 31px;
+  width: 22px;
+  height: 22px;
 }
-.ic-icon.ic-dismiss:hover {
-  opacity: 1;
+.idea-call button:focus-visible,
+.idea-call .ic-settings select:focus-visible,
+.idea-call .ic-settings input:focus-visible {
+  outline: 2px solid var(--ic-fg);
+  outline-offset: 2px;
 }
 
 /* ── orb ─────────────────────────────────────────────────────────────────── */
@@ -164,7 +171,7 @@
   margin: auto;
   width: 112px;
   height: 112px;
-  border: 1px solid var(--ic-faint);
+  background: var(--ic-fill-strong);
   border-radius: 50%;
   animation: ic-breathe 3.4s ease-in-out infinite;
 }
@@ -187,20 +194,20 @@
 }
 
 .ic-caption {
-  height: 16px;
+  height: 20px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   padding: 0 var(--ic-gut);
-  font-size: 10px;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
+  font-family: var(--ic-sans);
+  font-size: 13px;
+  line-height: 19px;
   color: var(--ic-dim);
   text-align: center;
   opacity: 0;
-  transition: opacity 0.7s var(--ic-e);
+  transition: opacity 0.3s var(--ic-e);
 }
 .ic-caption.ic-on {
   opacity: 1;
@@ -300,9 +307,9 @@
 .ic-w {
   display: inline-block;
   opacity: 0;
-  filter: blur(14px);
-  transform: translateY(0.2em);
-  animation: ic-rise 1s var(--ic-e) forwards;
+  filter: blur(6px);
+  transform: translateY(0.08em);
+  animation: ic-rise 0.45s var(--ic-e) forwards;
 }
 @keyframes ic-rise {
   to {
@@ -321,19 +328,36 @@
   flex: 0 0 auto;
 }
 .ic-jump {
-  background: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: var(--ic-fill);
   border: 0;
-  font-family: var(--ic-serif);
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: var(--ic-dim);
+  border-radius: 9px;
+  font-family: var(--ic-sans);
+  font-size: 13px;
+  color: var(--ic-fg);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  padding: 6px;
-  margin-bottom: 16px;
-  transition: opacity 0.45s var(--ic-e);
+  margin-bottom: 14px;
+  transition:
+    opacity 0.25s var(--ic-e),
+    background-color 0.15s;
+}
+.ic-jump:hover {
+  background: var(--ic-fill-strong);
+}
+.ic-jump svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .idea-call.ic-behind .ic-jump {
   opacity: 1;
@@ -358,26 +382,26 @@
   padding: 0;
   overflow: hidden;
   flex: 0 0 auto;
-  height: 68px;
+  height: 60px;
   display: flex;
   align-items: center;
-  border: 1px solid var(--ic-hair);
-  border-radius: 34px;
+  background: var(--ic-fill);
+  border-radius: 16px;
   transition:
-    width 0.62s var(--ic-e),
-    opacity 0.4s var(--ic-e),
-    margin 0.62s var(--ic-e),
-    padding 0.62s var(--ic-e),
-    border-color 0.4s;
+    width 0.32s var(--ic-e),
+    opacity 0.25s var(--ic-e),
+    margin 0.32s var(--ic-e),
+    padding 0.32s var(--ic-e),
+    background-color 0.15s;
 }
 .ic-dock.ic-open .ic-field {
   width: min(520px, 54vw);
   opacity: 1;
-  margin-right: 14px;
-  padding: 0 30px;
+  margin-right: 12px;
+  padding: 0 20px;
 }
 .ic-field:focus-within {
-  border-color: var(--ic-edge);
+  background: var(--ic-fill-strong);
 }
 .ic-input {
   width: 100%;
@@ -386,50 +410,49 @@
   border: 0;
   outline: 0;
   color: var(--ic-fg);
-  font-family: var(--ic-serif);
-  font-size: 21px;
+  font-family: var(--ic-sans);
+  font-size: 16px;
   height: 100%;
 }
 .ic-input::placeholder {
-  color: var(--ic-ghost);
-  font-style: italic;
+  color: var(--ic-dim);
   opacity: 1;
 }
 
 .ic-btn {
   position: relative;
-  border: 1px solid var(--ic-hair);
+  border: 0;
   border-radius: 50%;
-  background: none;
+  background: var(--ic-fill);
   color: inherit;
   cursor: pointer;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
   transition:
-    border-color 0.4s,
-    opacity 0.4s;
+    background-color 0.15s,
+    color 0.15s,
+    opacity 0.25s;
   -webkit-tap-highlight-color: transparent;
 }
 .ic-btn:hover:not(:disabled) {
-  border-color: var(--ic-edge);
+  background: var(--ic-fill-strong);
 }
 .ic-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.45;
   cursor: default;
 }
 .ic-btn svg {
   stroke: currentColor;
   fill: none;
-  stroke-width: 1.2;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: stroke 0.4s;
 }
 .ic-mic {
-  width: 76px;
-  height: 76px;
-  margin-right: 14px;
+  width: 72px;
+  height: 72px;
+  margin-right: 12px;
 }
 .ic-mic svg {
   width: 24px;
@@ -444,17 +467,21 @@
   height: 22px;
 }
 .ic-dock.ic-open .ic-key {
-  border-color: var(--ic-edge);
+  background: var(--ic-fill-strong);
 }
-.ic-mic.ic-live {
-  border-color: var(--ic-live);
+/* Listening is the one state that must not be missed: the button inverts. */
+.ic-mic.ic-live,
+.ic-mic.ic-live:hover:not(:disabled) {
+  background: var(--ic-fg);
+  color: var(--ic-bg);
 }
 .ic-mic.ic-live::after {
   content: "";
   position: absolute;
-  inset: -1px;
+  inset: 0;
+  z-index: -1;
   border-radius: 50%;
-  border: 1px solid var(--ic-ring);
+  background: var(--ic-ring);
   animation: ic-ping 1.7s ease-out infinite;
 }
 @keyframes ic-ping {
@@ -484,9 +511,15 @@
 
 @media (max-width: 640px) {
   .ic-dock.ic-open .ic-field {
-    width: min(520px, 42vw);
-    padding: 0 22px;
-    height: 60px;
+    width: min(520px, calc(100vw - 2 * var(--ic-gut) - 132px));
+    margin-right: 8px;
+    padding: 0 16px;
+    height: 52px;
+  }
+  .ic-dock.ic-open .ic-mic {
+    width: 52px;
+    height: 52px;
+    margin-right: 8px;
   }
   .ic-mic {
     width: 64px;
@@ -502,37 +535,140 @@
 }
 
 /* ── call settings ────────────────────────────────────────────────────────
-   A quiet sheet down the left edge, under the buttons that open it. The same
-   ink and hairlines as the call: it is part of the room, not a dialog from
-   the app behind it. */
+   A quiet sheet under the buttons that open it: one surface, tinted fields,
+   and space between the three parts. */
 .idea-call .ic-settings {
-  position: absolute; z-index: 5; top: 64px; left: calc(var(--ic-gut) - 10px);
-  width: min(380px, calc(100vw - 32px)); max-height: calc(100% - 96px); overflow-y: auto;
-  padding: 18px 20px 20px; border: 1px solid var(--ic-hair); border-radius: 18px;
-  background: var(--ic-bg); color: var(--ic-fg);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; line-height: 1.45;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+  position: absolute;
+  z-index: 5;
+  top: 60px;
+  left: calc(var(--ic-gut) - 10px);
+  width: min(380px, calc(100vw - 2 * var(--ic-gut) + 20px));
+  max-height: calc(100% - 84px);
+  overflow-y: auto;
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: var(--ic-sheet);
+  color: var(--ic-fg);
+  font-family: var(--ic-sans);
+  font-size: 13px;
+  line-height: 19px;
+  box-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.3);
 }
-.idea-call .ic-set-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
-.idea-call .ic-set-head h2 { font-family: var(--ic-serif); font-weight: 400; font-size: 22px; margin: 0; }
-.idea-call .ic-set-close { background: none; border: 0; color: var(--ic-dim); cursor: pointer; font: inherit; padding: 4px; }
-.idea-call .ic-set-close:hover { color: var(--ic-fg); }
-.idea-call .ic-settings section { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--ic-hair); }
-.idea-call .ic-settings h3 { margin: 0 0 10px; font-size: 10px; font-weight: 500; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ic-dim); }
-.idea-call .ic-set-row { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 8px; }
-.idea-call .ic-set-row > span { color: var(--ic-dim); }
-.idea-call .ic-set-row input, .idea-call .ic-set-row select {
-  width: 100%; min-width: 0; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--ic-hair);
-  background: transparent; color: var(--ic-fg); font: inherit; outline: none;
+.idea-call .ic-set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-.idea-call .ic-set-row select option { color: #16150f; background: #f6f4ee; }
-.idea-call .ic-set-row input:focus, .idea-call .ic-set-row select:focus { border-color: var(--ic-dim); }
-.idea-call .ic-set-row input::placeholder { color: var(--ic-faint); }
-.idea-call .ic-set-choice { display: flex; gap: 6px; }
+.idea-call .ic-set-head h2 {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.012em;
+}
+.idea-call .ic-set-close {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ic-fill);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  transition: background-color 0.15s;
+}
+.idea-call .ic-set-close:hover {
+  background: var(--ic-fill-strong);
+}
+.idea-call .ic-settings section {
+  margin-top: 20px;
+}
+.idea-call .ic-settings h3 {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.idea-call .ic-set-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.idea-call .ic-set-row > span {
+  color: var(--ic-dim);
+}
+.idea-call .ic-set-row input,
+.idea-call .ic-set-row select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ic-fill);
+  color: var(--ic-fg);
+  font: inherit;
+  transition: background-color 0.15s;
+}
+.idea-call .ic-set-row input:hover,
+.idea-call .ic-set-row select:hover {
+  background: var(--ic-fill-strong);
+}
+.idea-call .ic-set-row select option {
+  color: #16150f;
+  background: #f6f4ee;
+}
+.idea-call .ic-set-row input::placeholder {
+  color: var(--ic-dim);
+  opacity: 1;
+}
+.idea-call .ic-set-choice {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--ic-fill);
+}
 .idea-call .ic-set-choice button {
-  flex: 1; height: 32px; border-radius: 10px; border: 1px solid var(--ic-hair); background: none; color: var(--ic-dim); font: inherit; cursor: pointer;
+  flex: 1;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ic-dim);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
-.idea-call .ic-set-choice button[aria-checked="true"] { color: var(--ic-fg); border-color: var(--ic-dim); }
-.idea-call .ic-set-choice button:disabled { opacity: 0.35; cursor: default; }
-.idea-call .ic-set-note { margin: 10px 0 0; color: var(--ic-dim); font-size: 12px; }
-.idea-call .ic-link { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+.idea-call .ic-set-choice button:hover:not(:disabled) {
+  color: var(--ic-fg);
+}
+.idea-call .ic-set-choice button[aria-checked="true"] {
+  background: var(--ic-set-on);
+  color: var(--ic-fg);
+  font-weight: 500;
+}
+.idea-call .ic-set-choice button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.idea-call .ic-set-note {
+  margin-top: 8px;
+  color: var(--ic-dim);
+  font-size: 12px;
+  line-height: 17px;
+}
+.idea-call .ic-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+@media (max-width: 640px) {
+  .idea-call .ic-set-row input,
+  .idea-call .ic-set-row select {
+    font-size: 16px;
+  }
+}

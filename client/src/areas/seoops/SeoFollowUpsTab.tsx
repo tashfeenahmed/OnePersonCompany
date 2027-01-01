@@ -1,12 +1,17 @@
 import type { ComponentProps } from "react";
+import { Disclosure } from "@/components/Disclosure";
+import { Panel, SectionHeading } from "@/components/Panel";
+import { sentence } from "@/components/studio/sentence";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, Play, Search, X } from "lucide-react";
+import { ChevronDown, Loader2, Play, Search, X } from "lucide-react";
 import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ago, pct } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { seoopsApi, type SeoBaseline, type SeoReading, type SeoVerdict } from "@/lib/api/seoops";
 
 /**
@@ -32,70 +37,63 @@ import { seoopsApi, type SeoBaseline, type SeoReading, type SeoVerdict } from "@
 const TONE: Record<SeoVerdict, ComponentProps<typeof Badge>["variant"]> = {
   up: "ok",
   down: "destructive",
-  flat: "secondary",
+  flat: "muted",
   /* Neither good nor bad: there was not enough traffic to compare. */
-  thin: "secondary",
-  /* Grey and never green. Nothing was measured, which is not "no change" — the
-     dashed edge is what says "no reading" rather than "a reading of nought". */
-  unmeasured: "outline",
+  thin: "muted",
+  /* Grey and never green. Nothing was measured, which is not "no change", and
+     the word itself is what says so. */
+  unmeasured: "muted",
 };
 
-const DASHED: Partial<Record<SeoVerdict, string>> = { unmeasured: "border-dashed" };
+/** A figure that is not there is a hyphen, whether it came as null or not at all. */
+const two = (n: number | null | undefined, unit = "") => (n === null || n === undefined ? "-" : `${Number.isInteger(n) ? n : n.toFixed(2)}${unit}`);
 
-function Figure({ value, suffix = "" }: { value: number | null; suffix?: string }) {
-  if (value === null) return <span className="text-muted-foreground">—</span>;
-  return (
-    <span className="tabular-nums">
-      {Number.isInteger(value) ? value : value.toFixed(2)}
-      {suffix}
-    </span>
-  );
-}
-
-function Delta({ value, percent, invert }: { value: number | null; percent?: number | null; invert?: boolean }) {
-  if (value === null) return <span className="text-muted-foreground">—</span>;
+function Delta({ value, percent, invert }: { value: number | null | undefined; percent?: number | null; invert?: boolean }) {
+  if (value === null || value === undefined) return <span className="text-muted-foreground">-</span>;
   const good = invert ? value < 0 : value > 0;
   const bad = invert ? value > 0 : value < 0;
   return (
-    <span className={cn("tabular-nums", good && "text-ok", bad && "text-destructive")}>
+    <span className={cn("tabular-nums", good && "text-ok-ink", bad && "text-bad-ink")}>
       {value > 0 ? "+" : ""}
-      {Number.isInteger(value) ? value : value.toFixed(2)}
-      {percent !== null && percent !== undefined && (
-        <span className="opacity-70">
-          {" "}
-          ({percent > 0 ? "+" : ""}
-          {pct(percent / 100)})
-        </span>
-      )}
+      {two(value)}
+      {percent !== null && percent !== undefined && ` (${percent > 0 ? "+" : ""}${pct(percent / 100)})`}
     </span>
   );
 }
 
-function ReadingLine({ r, label }: { r: SeoReading; label: string }) {
-  if (!r.measured)
-    return (
-      <div className="text-muted-foreground border-line-soft border-l-2 border-dashed py-1 pl-2.5 text-[13px]">
-        <span className="font-medium">{label}</span> — not measured. {r.error}
-      </div>
-    );
+/** The same four figures at every reading, in columns so they can be compared
+ *  by eye. An unmeasured reading takes the whole row, in words. */
+function Readings({ rows }: { rows: { label: string; r: SeoReading }[] }) {
+  if (!rows.length) return null;
   return (
-    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 py-1 text-[13px]">
-      <span className="font-medium">{label}</span>
-      <span>
-        <Figure value={r.clicks} /> <span className="text-muted-foreground">clicks</span>
-      </span>
-      <span>
-        <Figure value={r.impressions} /> <span className="text-muted-foreground">impressions</span>
-      </span>
-      <span>
-        <Figure value={r.ctr} suffix="%" /> <span className="text-muted-foreground">ctr</span>
-      </span>
-      <span>
-        <Figure value={r.position} /> <span className="text-muted-foreground">avg position</span>
-      </span>
-      <span className="text-muted-foreground ml-auto text-[12px]">
-        {r.window.days}d to {r.window.end} · {r.source === "stored-capped" ? "stored, capped" : "exact, filtered"}
-      </span>
+    <div className="no-scrollbar mt-4 overflow-x-auto">
+      <table className="type-small w-full min-w-[520px] tabular-nums">
+        <thead>
+          <tr className="type-meta text-muted-foreground text-left [&>th]:pr-4 [&>th]:pb-1 [&>th]:font-normal">
+            <th>Reading</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Average position</th><th>Window</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ label, r }) => (
+            <tr key={`${label}-${r.at}`} className="align-baseline [&>td]:py-1 [&>td]:pr-4">
+              <td className="font-medium whitespace-nowrap">{label}</td>
+              {r.measured ? (
+                <>
+                  <td>{two(r.clicks)}</td>
+                  <td>{two(r.impressions)}</td>
+                  <td>{two(r.ctr, "%")}</td>
+                  <td>{two(r.position)}</td>
+                  <td className="text-muted-foreground whitespace-nowrap">
+                    {r.window.days}d to {r.window.end}, {r.source === "stored-capped" ? "stored, capped" : "exact, filtered"}
+                  </td>
+                </>
+              ) : (
+                <td colSpan={5} className="text-muted-foreground">Not measured. {plain(r.error ?? "")}</td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -122,59 +120,41 @@ export function SeoFollowUpsTab() {
     }
   }
 
-  if (doc.error) return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Reading…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">The API is not answering: {plain(doc.error)}</p>;
+  if (!doc.data) return <p role="status" className="type-body text-muted-foreground">Reading…</p>;
   const d = doc.data;
 
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="text-[14px]">
-          {d.count} URL{d.count === 1 ? "" : "s"} tracked · follow-ups at {d.schedule.offsetsDays.join(", ")} days ·{" "}
-          {d.schedule.windowDays}-day windows
-        </span>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void run(() => seoopsApi.sweep(), "sweep")}
-          >
-            {busy === "sweep" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <Search className="size-3.5" strokeWidth={1.8} />
-            )}
-            Sweep finished cards
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            onClick={() => void run(() => seoopsApi.runDue(), "due")}
-          >
-            {busy === "due" ? (
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-            ) : (
-              <Play className="size-3.5" strokeWidth={1.8} />
-            )}
-            Take the readings that are due
-          </Button>
-        </div>
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <SectionHeading meta={`Follow-ups at ${d.schedule.offsetsDays.join(", ")} days, over ${d.schedule.windowDays}-day windows`}>
+            {`${d.count} URL${d.count === 1 ? "" : "s"} tracked`}
+          </SectionHeading>
+          <div className="flex gap-1.5">
+            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void run(() => seoopsApi.sweep(), "sweep")}>
+              {busy === "sweep" ? <Loader2 className="animate-spin" /> : <Search />}
+              Sweep finished cards
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void run(() => seoopsApi.runDue(), "due")}>
+              {busy === "due" ? <Loader2 className="animate-spin" /> : <Play />}
+              Take due readings
+            </Button>
+          </div>
       </div>
 
-      {problem && <p className="text-destructive mb-3 text-[13.5px]">{problem}</p>}
+      {problem && <p role="alert" className="type-small bg-bad-bg text-bad-ink mb-3 rounded-lg px-3 py-2">{plain(problem)}</p>}
 
-      <div className="mb-5 flex flex-wrap gap-2">
-        <input
-          className="border-line-soft bg-card min-w-[260px] flex-1 rounded-[11px] px-3 py-2 text-[13.5px]"
-          placeholder={`Track a URL by hand — for work that never went through a card tagged ${d.schedule.tag}`}
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Input
+          className="min-w-[220px] flex-1"
+          aria-label="URL to track by hand"
+          title={`For work that never went through a card tagged ${d.schedule.tag}`}
+          placeholder={`Track a URL by hand, for work with no card tagged ${d.schedule.tag}`}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
         />
         <Button
           variant="outline"
-          size="sm"
           disabled={!url.trim() || busy !== null}
           onClick={() =>
             void run(async () => {
@@ -188,7 +168,7 @@ export function SeoFollowUpsTab() {
       </div>
 
       {cands.data && cands.data.tagged > 0 && (
-        <p className="text-muted-foreground mb-4 text-[13px]">
+        <p className="type-small text-muted-foreground mb-3">
           {cands.data.tagged} finished card{cands.data.tagged === 1 ? " carries" : "s carry"} {cands.data.tag} out of{" "}
           {cands.data.doneCardsScanned} in Done.{" "}
           {cands.data.candidates.reduce((n, c) => n + c.urls.filter((_, i) => !c.tracked[i]).length, 0)} URL(s) on them
@@ -197,57 +177,62 @@ export function SeoFollowUpsTab() {
       )}
 
       {!d.count ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground">
           Nothing is tracked yet. Mark a board card done with {d.schedule.tag} in it and a URL in its body, then press
-          Sweep — or paste a URL above.
+          Sweep. Or paste a URL above.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[14px] bg-card">
-          {d.baselines.map((b: SeoBaseline, i) => {
+        <Panel as="div" className="px-2 py-2 sm:px-2.5 sm:py-2.5">
+          {d.baselines.map((b: SeoBaseline) => {
             const latest = b.diagnoses.at(-1) ?? null;
             const overdue = b.due.filter((x) => x.overdue).length;
+            const isOpen = open === b.id;
             return (
-              <div key={b.id} className={cn(i > 0 && "border-line-soft border-t")}>
+              <div key={b.id}>
                 <button
-                  onClick={() => setOpen(open === b.id ? null : b.id)}
-                  className="hover:bg-accent flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5 py-2.5 text-left text-[13.5px]"
-                >
-                  {latest ? (
-                    <Badge variant={TONE[latest.verdict]} className={DASHED[latest.verdict]}>
-                      {latest.verdict}
-                      {latest.verdict !== "unmeasured" && latest.verdict !== "thin" ? ` · ${latest.diagnosis}` : ""}
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="border-dashed">
-                      no reading yet
-                    </Badge>
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen(isOpen ? null : b.id)}
+                  className={cn(
+                    "hover:bg-control/60 focus-visible:ring-ring flex w-full items-start gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2",
+                    isOpen && "bg-control",
                   )}
-                  <span className="font-medium">{b.title}</span>
-                  {b.ventureName && <span className="text-muted-foreground">{b.ventureName}</span>}
-                  <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px]">
-                    {overdue > 0 && <span className="text-warn">{overdue} due · </span>}
-                    day {b.daysSinceAction} · {ago(b.actionAt)}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="type-card min-w-0">{b.title}</span>
+                      <Badge variant={latest ? TONE[latest.verdict] : "muted"}>{latest ? sentence(latest.verdict) : "No reading yet"}</Badge>
+                    </span>
+                    <span className="type-small text-muted-foreground block">
+                      {[b.ventureName, latest && latest.verdict !== "unmeasured" ? plain(latest.diagnosis) : null].filter(Boolean).join(". ")}
+                    </span>
                   </span>
+                  <span className="type-small text-muted-foreground shrink-0 text-right">
+                    <span className="block">day {b.daysSinceAction}</span>
+                    {overdue > 0 && <span className="type-meta text-warn-ink block">{overdue} due</span>}
+                  </span>
+                  <ChevronDown className={cn("text-muted-foreground mt-0.5 size-4 shrink-0 transition-transform duration-150", isOpen && "rotate-180")} strokeWidth={1.7} aria-hidden />
                 </button>
 
-                {open === b.id && (
-                  <div className="border-line-soft border-t px-3.5 py-3">
+                {isOpen && (
+                  <div className="px-2.5 pt-3 pb-6">
                     <a
                       href={b.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-muted-foreground hover:text-foreground block truncate font-mono text-[12.5px]"
+                      className="type-small block truncate underline underline-offset-2"
                     >
                       {b.url}
                     </a>
-                    <p className="text-muted-foreground mt-0.5 text-[12px]">
+                    <p className="type-small text-muted-foreground mt-0.5">
+                      Changed {ago(b.actionAt)}.{" "}
                       {b.property ? `Measured under ${b.property}.` : "No Search Console property covers this URL."}
                       {b.source.kind === "card" ? ` From board card #${b.source.ref}.` : " Tracked by hand."}
                       {b.outcomeId && (
                         <>
                           {" "}
                           Also filed as an{" "}
-                          <Link to="/workflows/outcomes" className="underline">
+                          <Link to="/workflows/outcomes" className="underline underline-offset-2">
                             outcome
                           </Link>
                           .
@@ -255,64 +240,61 @@ export function SeoFollowUpsTab() {
                       )}
                     </p>
 
-                    <div className="mt-2.5">
-                      {b.baseline && <ReadingLine r={b.baseline} label="before" />}
-                      {b.followUps.map((f) => (
-                        <ReadingLine key={`${f.at}-${f.dayOffset}`} r={f} label={`day ${f.dayOffset}`} />
-                      ))}
-                    </div>
+                    <Readings
+                      rows={[
+                        ...(b.baseline ? [{ label: "Before", r: b.baseline }] : []),
+                        ...b.followUps.map((f) => ({ label: `Day ${f.dayOffset}`, r: f })),
+                      ]}
+                    />
 
                     {b.diagnoses.map((dg) => (
-                      <div key={dg.dayOffset} className="border-line-soft mt-2.5 rounded-[11px] border px-2.5 py-2">
-                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]">
-                          <Badge variant={TONE[dg.verdict]} className={DASHED[dg.verdict]}>
-                            {dg.verdict}
-                          </Badge>
-                          <span className="font-medium">{dg.diagnosis}</span>
-                          <span className="text-muted-foreground text-[12px]">
-                            at day {dg.dayOffset} · decided by {dg.decidedBy === "model" ? `a model${dg.model ? ` (${dg.model})` : ""}` : `rule ${dg.rule}`}
+                      <div key={dg.dayOffset} className="mt-5 max-w-[84ch]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h4 className="type-card">Day {dg.dayOffset}</h4>
+                          <Badge variant={TONE[dg.verdict]}>{sentence(dg.verdict)}</Badge>
+                          <span className="type-meta text-muted-foreground">
+                            decided by {dg.decidedBy === "model" ? `a model${dg.model ? ` (${dg.model})` : ""}` : `rule ${dg.rule}`}
                           </span>
                         </div>
+                        <p className="type-small mt-0.5">{plain(dg.diagnosis)}</p>
                         {dg.delta && (
-                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
+                          <p className="type-small mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
                             <span>
-                              <span className="text-muted-foreground">clicks </span>
+                              <span className="text-muted-foreground">Clicks </span>
                               <Delta value={dg.delta.clicks} percent={dg.delta.clicksPct} />
                             </span>
                             <span>
-                              <span className="text-muted-foreground">impressions </span>
+                              <span className="text-muted-foreground">Impressions </span>
                               <Delta value={dg.delta.impressions} percent={dg.delta.impressionsPct} />
                             </span>
                             <span>
-                              <span className="text-muted-foreground">ctr </span>
+                              <span className="text-muted-foreground">CTR </span>
                               <Delta value={dg.delta.ctr} />
                             </span>
                             <span title="A rank: going down is going up.">
-                              <span className="text-muted-foreground">position </span>
+                              <span className="text-muted-foreground">Position </span>
                               <Delta value={dg.delta.position} invert />
                             </span>
-                          </div>
+                          </p>
                         )}
-                        <p className="mt-1.5 text-[13px]">{dg.next}</p>
-                        {dg.modelNote && (
-                          <p className="text-muted-foreground mt-1 text-[12.5px] italic">{dg.modelNote}</p>
-                        )}
-                        {dg.note && <p className="text-muted-foreground mt-1 text-[12px]">{dg.note}</p>}
+                        <p className="type-small mt-1">{plain(dg.next)}</p>
+                        {dg.modelNote && <p className="type-small text-muted-foreground mt-1">{dg.modelNote}</p>}
+                        {dg.note && <p className="type-meta text-muted-foreground mt-1">{plain(dg.note)}</p>}
                       </div>
                     ))}
 
                     {b.missedOffsets.length > 0 && (
-                      <p className="text-muted-foreground mt-2.5 text-[12px] leading-relaxed">
+                      <p className="type-meta text-muted-foreground mt-4 max-w-[84ch]">
                         The day {b.missedOffsets.join(", ")} reading{b.missedOffsets.length === 1 ? "" : "s"} can never
                         be taken: {b.missedOffsets.length === 1 ? "that day" : "those days"} had already passed when
-                        this URL was first tracked, so there is no window to measure. Nothing was lost — there was
+                        this URL was first tracked, so there is no window to measure. Nothing was lost, there was
                         never anything there to read.
                       </p>
                     )}
-                    <p className="text-muted-foreground mt-2.5 text-[12px] leading-relaxed">{b.window}</p>
-                    <p className="text-muted-foreground text-[12px] leading-relaxed">{b.caveat}</p>
+                    <p className="type-meta text-muted-foreground mt-4 max-w-[84ch]">{plain(b.window)}</p>
+                    <p className="type-meta text-muted-foreground max-w-[84ch]">{plain(b.caveat)}</p>
 
-                    <div className="mt-2.5 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-1.5">
                       {b.due.some((x) => x.overdue) && (
                         <Button
                           variant="outline"
@@ -320,11 +302,7 @@ export function SeoFollowUpsTab() {
                           disabled={busy !== null}
                           onClick={() => void run(() => seoopsApi.runOne(b.id), b.id)}
                         >
-                          {busy === b.id ? (
-                            <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-                          ) : (
-                            <Play className="size-3.5" strokeWidth={1.8} />
-                          )}
+                          {busy === b.id ? <Loader2 className="animate-spin" /> : <Play />}
                           Take the day-{b.due.find((x) => x.overdue)!.dayOffset} reading
                         </Button>
                       )}
@@ -335,7 +313,7 @@ export function SeoFollowUpsTab() {
                           disabled={busy !== null}
                           onClick={() => void run(() => seoopsApi.closeOne(b.id), `close-${b.id}`)}
                         >
-                          <X className="size-3.5" strokeWidth={1.8} />
+                          <X />
                           Stop following this one
                         </Button>
                       )}
@@ -345,16 +323,18 @@ export function SeoFollowUpsTab() {
               </div>
             );
           })}
-        </div>
+        </Panel>
       )}
 
-      <div className="mt-6">
-        {d.notes.map((n) => (
-          <p key={n} className="text-muted-foreground mb-1.5 max-w-[760px] text-[12.5px] leading-relaxed">
-            {n}
-          </p>
-        ))}
-      </div>
-    </>
+      {d.notes.length > 0 && (
+        <Disclosure summary="How these readings work" className="mt-5">
+          <div className="type-small text-muted-foreground flex max-w-[84ch] flex-col gap-2">
+            {d.notes.map((n) => (
+              <p key={n}>{plain(n)}</p>
+            ))}
+          </div>
+        </Disclosure>
+      )}
+    </section>
   );
 }

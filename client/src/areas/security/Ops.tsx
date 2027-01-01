@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { useSearchParams, useParams } from "react-router-dom";
 import { Camera, ImageOff, Loader2, RefreshCw } from "lucide-react";
-import { SubTabs } from "@/components/TabStrip";
+import { DataCell, DataRow, DataTable, Figure, FoldRow, PageBody, PageTabs } from "@/components/DataPage";
+import { InfoHint } from "@/components/InfoHint";
+import { PageHeader } from "@/components/PageHeader";
+import { Panel, PanelHeader, SectionHeading } from "@/components/Panel";
 import { RunApp } from "@/components/runs/RunApp";
 import { Button } from "@/components/ui/button";
-import { PageShell } from "@/components/PageShell";
+import { Loading } from "@/components/ui/state";
 import { useApi } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
-import { ago, bytes, count, durationS, pct } from "@/lib/format";
+import { ago, bytes, count, durationS, pct, when } from "@/lib/format";
+import { plain } from "@/lib/plain";
 import { VisualQaSection } from "@/areas/seoops/VisualQaSection";
 import {
   shotsqaApi,
@@ -28,34 +32,27 @@ import {
  * has eleven.
  */
 const TABS = [
-  { key: "snapshots", label: "Snapshots" },
-  { key: "shotsqa", label: "Shots QA" },
-] as const;
+  { key: "snapshots", label: "Snapshots", to: "/ops" },
+  { key: "shotsqa", label: "Shots QA", to: "/ops?tab=shotsqa" },
+];
 
 export function Ops() {
   const { runId } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const tab = params.get("tab") === "shotsqa" ? "shotsqa" : "snapshots";
 
   if (runId) return <RunApp kind="shotsqa" slug="ops" name="Screenshot QA" />;
   return (
-    <PageShell
-      title="Ops"
-      sub="What a box was doing at the moment it mattered, and whether the picture on each venture's card is a picture of the site."
-      wide
-      action={
-        <SubTabs
-          tabs={TABS}
-          activeKey={tab}
-          onSelect={(k) => setParams(k === "snapshots" ? {} : { tab: k })}
-          className="mb-0"
-        />
-      }
-    >
-      {tab === "snapshots" ? <Snapshots /> : <ShotsQa />}
-    </PageShell>
+    <>
+      <PageHeader title="Ops" info={<p>What a box was doing at the moment it mattered, and whether the picture on each venture's card is a picture of the site.</p>}>
+        <PageTabs tabs={TABS} activeKey={tab} />
+      </PageHeader>
+      <PageBody className="max-w-[1080px]">{tab === "snapshots" ? <Snapshots /> : <ShotsQa />}</PageBody>
+    </>
   );
 }
+
+const Spinner = () => <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" strokeWidth={1.8} />;
 
 /* ------------------------------------------------------------- snapshots */
 
@@ -86,201 +83,149 @@ function Snapshots() {
     }
   }
 
-  if (index.error)
-    return <p className="text-muted-foreground text-[14px]">The API is not answering: {index.error}</p>;
-  if (!index.data) return <p className="text-muted-foreground text-[14px]">Reading…</p>;
+  if (index.error) return <p className="type-body text-bad-ink" role="alert">The API is not answering: {index.error}</p>;
+  if (!index.data) return <Loading what="the snapshots" />;
 
   const d = index.data;
 
   return (
     <>
-      <p className="text-muted-foreground mb-4 max-w-[720px] text-[13.5px] leading-relaxed">{d.note}</p>
-
       {!d.hosts.length ? (
-        <p className="text-muted-foreground text-[14px]">
+        <p className="type-body text-muted-foreground max-w-[76ch]">
           No box is connected. Snapshots reach your machines over the Fleet integration's own ssh
-          accounts — connect one there and it appears here with nothing else to set up.
+          accounts. Connect one there and it appears here with nothing else to set up.
         </p>
       ) : (
-        <div className="mb-6 overflow-hidden rounded-[14px] bg-card">
-          {d.hosts.map((h, i) => (
-            <div
-              key={h.id}
-              className={cn(
-                "flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5 py-2.5 text-[13.5px]",
-                i > 0 && "border-line-soft border-t",
-              )}
-            >
-              <span className="font-medium">{h.label}</span>
-              <span className="text-muted-foreground font-mono text-[12.5px]">{h.target}</span>
-              <span className="text-muted-foreground ml-auto text-[12.5px]">
-                last {h.lastSnapshotAt ? ago(h.lastSnapshotAt) : "never"}
-              </span>
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void capture(h.id)}>
-                {busy === h.id ? (
-                  <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-                ) : (
-                  <Camera className="size-3.5" strokeWidth={1.8} />
-                )}
-                {busy === h.id ? "Capturing…" : "Capture now"}
-              </Button>
-            </div>
-          ))}
-        </div>
+        <Panel>
+          <PanelHeader level="h2" title="Boxes" />
+          <ul className="mt-1.5 space-y-1">
+            {d.hosts.map((h) => (
+              <li key={h.id} className="flex items-center gap-3 py-1">
+                <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+                  <span className="type-body font-medium">{h.label}</span>
+                  <span className="type-small text-muted-foreground break-all">{h.target}</span>
+                  <span className="type-small text-muted-foreground">{h.lastSnapshotAt ? `last snapshot ${ago(h.lastSnapshotAt)}` : "no snapshot yet"}</span>
+                </span>
+                <Button variant="outline" size="sm" className="shrink-0" disabled={busy !== null} onClick={() => void capture(h.id)}>
+                  {busy === h.id ? <Spinner /> : <Camera className="size-3.5" strokeWidth={1.8} />}
+                  {busy === h.id ? "Capturing…" : "Capture now"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
 
-      {problem && <p className="text-destructive mb-4 text-[13.5px]">{problem}</p>}
+      {problem && <p role="alert" className="type-body text-bad-ink">{problem}</p>}
       {d.problems.map((p) => (
-        <p key={p} className="text-muted-foreground mb-2 text-[13.5px]">
-          {p}
+        <p key={p} className="type-small text-warn-ink">
+          {plain(p)}
         </p>
       ))}
 
-      <div className="text-muted-foreground mb-2 text-[12px] tracking-[0.06em] uppercase">
-        Snapshots
-      </div>
-      {!d.snapshots.length ? (
-        <p className="text-muted-foreground text-[14px]">
-          None yet. Press Capture now, or wait for an uptime host linked to the same venture as a box
-          to start failing.
-        </p>
-      ) : (
-        <div className="overflow-hidden rounded-[14px] bg-card">
-          {d.snapshots.map((s, i) => (
-            <button
-              key={s.id}
-              onClick={() => setOpen(open === s.id ? null : s.id)}
-              className={cn(
-                "hover:bg-accent flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5 py-2.5 text-left text-[13.5px]",
-                i > 0 && "border-line-soft border-t",
-                open === s.id && "bg-accent",
-              )}
-            >
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 translate-y-[-1px] rounded-full",
-                  s.ok ? "bg-ok" : "bg-destructive",
-                )}
-              />
-              <span className="font-medium">{s.host}</span>
-              <span className="text-muted-foreground min-w-0 truncate">{s.reason}</span>
-              <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px] tabular-nums">
-                {bytes(s.size)} · {ago(s.ts)}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {open !== null && (
-        <div className="mt-5">
-          {doc.error && <p className="text-destructive text-[13.5px]">{doc.error}</p>}
-          {doc.data && <SnapshotView snap={doc.data} />}
-        </div>
-      )}
+      <section className="pt-2">
+        <SectionHeading info={<p>{plain(d.note)}</p>} meta={d.snapshots.length ? `${count(d.snapshots.length)}, newest first` : undefined}>Snapshots</SectionHeading>
+        {!d.snapshots.length ? (
+          <p className="type-body text-muted-foreground max-w-[76ch]">
+            None yet. Press Capture now, or wait for an uptime host linked to the same venture as a box
+            to start failing.
+          </p>
+        ) : (
+          <Panel as="div" className="mt-1.5 space-y-0.5 p-2! sm:p-2!">
+            {d.snapshots.map((s) => (
+              <FoldRow
+                key={s.id}
+                open={open === s.id}
+                onToggle={() => setOpen(open === s.id ? null : s.id)}
+                detail={doc.error ? <p role="alert" className="type-body text-bad-ink">{doc.error}</p> : doc.data && doc.data.id === s.id ? <SnapshotView snap={doc.data} /> : <Loading what="the snapshot" />}
+              >
+                <span className="type-body flex items-center gap-2 font-medium">
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", s.ok ? "bg-ok" : "bg-destructive")} />
+                  {s.host}
+                  {!s.ok && <span className="type-small text-bad-ink font-normal">did not answer</span>}
+                </span>
+                <span className="type-small text-muted-foreground min-w-0 max-sm:basis-full sm:flex-1">{plain(s.reason)}</span>
+                <span className="type-small text-muted-foreground shrink-0 tabular-nums">
+                  {bytes(s.size)} · {ago(s.ts)}
+                </span>
+              </FoldRow>
+            ))}
+          </Panel>
+        )}
+      </section>
     </>
   );
 }
 
 function Lines({ title, lines, note }: { title: string; lines: string[]; note: string }) {
   return (
-    <div className="mt-4">
-      <div className="text-muted-foreground mb-1.5 text-[12px] tracking-[0.06em] uppercase">{title}</div>
+    <div>
+      <PartHeading note={note}>{title}</PartHeading>
       {lines.length ? (
-        <pre className="bg-card overflow-x-auto rounded-[14px] px-4.5 py-3.5 font-mono text-[12.5px] leading-relaxed">
-          {lines.join("\n")}
-        </pre>
+        <pre className="text-muted-foreground overflow-x-auto font-mono text-[12.5px] leading-relaxed">{lines.join("\n")}</pre>
       ) : (
-        <p className="text-muted-foreground text-[13.5px]">Nothing was returned.</p>
+        <p className="type-small text-muted-foreground">Nothing was returned.</p>
       )}
-      <p className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">{note}</p>
     </div>
   );
 }
 
+const PartHeading = ({ children, note }: { children: string; note?: string }) => (
+  <h3 className="type-card mb-1 flex items-center gap-0.5">{children}{note && <InfoHint label={`About ${children}`}><p>{plain(note)}</p></InfoHint>}</h3>
+);
+
 function SnapshotView({ snap }: { snap: Snapshot }) {
   return (
-    <div className="rounded-[14px] bg-card p-4">
-      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[16px]">{snap.host}</span>
-        <span className="text-muted-foreground font-mono text-[12.5px]">{snap.target}</span>
-        <span className="text-muted-foreground ml-auto text-[12.5px]">
-          {snap.ts} · {snap.tookMs} ms
-        </span>
-      </div>
-      <p className="text-muted-foreground mb-3 text-[13.5px]">{snap.reason}</p>
+    <div className="space-y-6">
+      <p className="type-small text-muted-foreground">
+        Taken {when(snap.ts, { year: true })} in {count(snap.tookMs)} ms, over <span className="break-all">{snap.target}</span>
+      </p>
 
       {!snap.ok && (
-        <p className="text-destructive mb-3 text-[13.5px] leading-relaxed">
-          The box did not answer: {snap.error}. That is itself the record — this snapshot says the
-          machine was unreachable at that moment.
+        <p className="type-body text-bad-ink max-w-[76ch]">
+          The box did not answer: {snap.error}. That is itself the record: the machine could not be
+          reached at that moment.
         </p>
       )}
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {[
-          { k: "hostname", v: snap.meta.hostname ?? "—" },
-          { k: "kernel", v: snap.meta.kernel ?? "—" },
-          { k: "uptime", v: durationS(snap.meta.uptimeS) },
-          {
-            k: "established connections",
-            v: snap.connections.established === null ? "not counted" : count(snap.connections.established),
-          },
-        ].map((t) => (
-          <div key={t.k} className="bg-card min-w-[150px] flex-1 rounded-[14px] px-4.5 py-3.5">
-            <div className="truncate text-[16px] tracking-[-0.02em]" title={t.v}>
-              {t.v}
-            </div>
-            <div className="text-muted-foreground mt-0.5 text-[12.5px]">{t.k}</div>
-          </div>
-        ))}
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
+        <Figure small value={<span className="break-words">{snap.meta.hostname ?? "-"}</span>}>hostname</Figure>
+        <Figure small value={<span className="break-words">{snap.meta.kernel ?? "-"}</span>}>kernel</Figure>
+        <Figure small value={durationS(snap.meta.uptimeS, { nullText: "-" })}>uptime</Figure>
+        <Figure small value={snap.connections.established === null ? "-" : count(snap.connections.established)}>
+          {snap.connections.established === null ? "established connections, not counted" : "established connections"}
+        </Figure>
       </div>
 
       {(["byCpu", "byMem"] as const).map((which) => (
-        <div key={which} className="mt-4">
-          <div className="text-muted-foreground mb-1.5 text-[12px] tracking-[0.06em] uppercase">
-            {which === "byCpu" ? "Heaviest by CPU" : "Heaviest by memory"}
-          </div>
-          <div className="overflow-hidden rounded-[14px] bg-card">
-            {snap.processes[which].length ? (
-              snap.processes[which].map((p, i) => (
-                <div
-                  key={`${which}-${i}`}
-                  className={cn(
-                    "flex items-baseline gap-3 px-3.5 py-1.5 text-[12.5px]",
-                    i > 0 && "border-line-soft border-t",
-                  )}
-                >
-                  <span className="w-12 shrink-0 tabular-nums">{pct(p.cpu === null ? null : p.cpu / 100)}</span>
-                  <span className="w-12 shrink-0 tabular-nums">{pct(p.mem === null ? null : p.mem / 100)}</span>
-                  <span className="text-muted-foreground w-16 shrink-0 truncate">{p.user ?? "—"}</span>
-                  <span className="min-w-0 flex-1 truncate font-mono" title={p.command}>
-                    {p.command}
-                  </span>
-                  <span className="text-muted-foreground shrink-0 tabular-nums">{p.elapsed ?? "—"}</span>
-                </div>
-              ))
-            ) : (
-              <div className="text-muted-foreground px-3.5 py-2.5 text-[13.5px]">
-                No process list was returned.
-              </div>
-            )}
-          </div>
+        <div key={which}>
+          <PartHeading note={snap.processes.note}>{which === "byCpu" ? "Heaviest by CPU" : "Heaviest by memory"}</PartHeading>
+          {snap.processes[which].length ? (
+            <div className="-mx-2 max-md:mx-0 md:-ml-3">
+              <DataTable
+                label={which === "byCpu" ? "Heaviest processes by CPU" : "Heaviest processes by memory"}
+                columns={[{ label: "Command", className: "w-full" }, { label: "User" }, { label: "Running for", right: true }, { label: "CPU", right: true }, { label: "Memory", right: true }]}
+              >
+                {snap.processes[which].map((p, i) => (
+                  <DataRow key={`${which}-${i}`} className="max-md:py-1.5">
+                    <DataCell className="font-mono text-[12.5px] break-all max-md:w-full">{p.command}</DataCell>
+                    <DataCell className="type-small text-muted-foreground">{p.user ?? "-"}</DataCell>
+                    <DataCell right className="type-small text-muted-foreground whitespace-nowrap">{p.elapsed ?? "-"}</DataCell>
+                    <DataCell right name="CPU" className={which === "byCpu" ? "font-medium" : undefined}>{pct(p.cpu === null ? null : p.cpu / 100, { nullText: "-" })}</DataCell>
+                    <DataCell right name="Memory" className={which === "byMem" ? "font-medium" : undefined}>{pct(p.mem === null ? null : p.mem / 100, { nullText: "-" })}</DataCell>
+                  </DataRow>
+                ))}
+              </DataTable>
+            </div>
+          ) : (
+            <p className="type-small text-muted-foreground">No process list was returned.</p>
+          )}
         </div>
       ))}
-      <p className="text-muted-foreground mt-1 text-[12.5px] leading-relaxed">{snap.processes.note}</p>
 
-      <Lines
-        title={`Listening sockets${snap.ports.tool ? ` · ${snap.ports.tool}` : ""}`}
-        lines={snap.ports.lines}
-        note={snap.ports.note}
-      />
+      <Lines title={`Listening sockets${snap.ports.tool ? ` (${snap.ports.tool})` : ""}`} lines={snap.ports.lines} note={snap.ports.note} />
       <Lines title="Filesystems" lines={snap.disks.lines} note={snap.disks.note} />
-      <Lines
-        title={`Log tail${snap.logs.source ? ` · ${snap.logs.source}` : ""}`}
-        lines={snap.logs.lines}
-        note={snap.logs.note}
-      />
+      <Lines title={`Log tail${snap.logs.source ? ` (${snap.logs.source})` : ""}`} lines={snap.logs.lines} note={snap.logs.note} />
       <Lines title="Containers" lines={snap.docker.lines} note={snap.docker.note} />
     </div>
   );
@@ -293,7 +238,7 @@ const TONE: Record<QaVerdict, string> = {
   fail: "bg-destructive",
   /* Grey, and never green. An unchecked check is not a passing one — see the
      server's own rules on this route. */
-  unchecked: "bg-border",
+  unchecked: "bg-muted-foreground/50",
 };
 
 function ShotsQa() {
@@ -318,101 +263,78 @@ function ShotsQa() {
     }
   }
 
-  if (doc.error)
-    return <p className="text-muted-foreground text-[14px]">The API is not answering: {doc.error}</p>;
-  if (!doc.data) return <p className="text-muted-foreground text-[14px]">Reading…</p>;
+  if (doc.error) return <p role="alert" className="type-body text-bad-ink">The API is not answering: {doc.error}</p>;
+  if (!doc.data) return <Loading what="the last pass" />;
 
   const d = doc.data;
   const failing = d.ventures.filter((v) => v.failed > 0);
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-baseline gap-3">
-        <span className="text-[14px]">
-          {d.ts ? (
-            <>
-              Last pass {ago(d.ts)} — {d.ventures.length} venture(s), {failing.length} with a failed
-              check
-            </>
-          ) : (
-            "No pass has been run yet."
-          )}
-        </span>
-        <Button variant="outline" size="sm" className="ml-auto" disabled={busy} onClick={() => void runNow()}>
-          {busy ? (
-            <Loader2 className="size-3.5 animate-spin" strokeWidth={1.8} />
-          ) : (
-            <RefreshCw className="size-3.5" strokeWidth={1.8} />
-          )}
-          {busy ? "Queued…" : "Run now"}
-        </Button>
-      </div>
-      {problem && <p className="text-destructive mb-3 text-[13.5px]">{problem}</p>}
-      <p className="text-muted-foreground mb-4 max-w-[720px] text-[13.5px] leading-relaxed">{d.note}</p>
+      <section>
+        <SectionHeading
+          info={<p>{plain(d.note)}</p>}
+          meta={d.ts ? `Last pass ${ago(d.ts)}: ${d.ventures.length} ${d.ventures.length === 1 ? "venture" : "ventures"}, ${failing.length} with a failed check` : "No pass has been run yet"}
+          actions={
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void runNow()}>
+              {busy ? <Spinner /> : <RefreshCw className="size-3.5" strokeWidth={1.8} />}
+              {busy ? "Queued…" : "Run now"}
+            </Button>
+          }
+        >
+          Measured checks
+        </SectionHeading>
+        {problem && <p role="alert" className="type-body text-bad-ink mt-1">{problem}</p>}
 
-      {!d.ventures.length ? (
-        <p className="text-muted-foreground text-[14px]">
-          Nothing has been examined yet. Press Run now — it asks no model and costs nothing.
-        </p>
-      ) : (
-        <div className="overflow-hidden rounded-[14px] bg-card">
-          {d.ventures.map((v, i) => (
-            <div key={v.ventureId} className={cn(i > 0 && "border-line-soft border-t")}>
-              <button
-                onClick={() => setOpen(open === v.ventureId ? null : v.ventureId)}
-                className="hover:bg-accent flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5 py-2.5 text-left text-[13.5px]"
+        {!d.ventures.length ? (
+          <p className="type-body text-muted-foreground">
+            Nothing has been examined yet. Press Run now. It asks no model and costs nothing.
+          </p>
+        ) : (
+          <Panel as="div" className="mt-1.5 space-y-0.5 p-2! sm:p-2!">
+            {d.ventures.map((v) => (
+              <FoldRow
+                key={v.ventureId}
+                open={open === v.ventureId}
+                onToggle={() => setOpen(open === v.ventureId ? null : v.ventureId)}
+                detail={
+                  <ul className="space-y-2">
+                    {v.checks.map((c) => (
+                      <li key={c.key} className="flex gap-2.5">
+                        <span aria-hidden className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", TONE[c.verdict])} />
+                        <span className="type-body min-w-0">
+                          <span className="font-medium">{c.label}</span>
+                          <span className="sr-only"> ({c.verdict})</span>
+                          <span className="type-small text-muted-foreground block">{plain(c.detail)}</span>
+                        </span>
+                      </li>
+                    ))}
+                    {v.pixels === null && (
+                      <li className="type-small text-muted-foreground flex items-start gap-1.5 pt-1">
+                        <ImageOff aria-hidden className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} />
+                        The image was not decoded, so there are no blankness figures.
+                      </li>
+                    )}
+                  </ul>
+                }
               >
-                <span className="flex shrink-0 gap-1">
+                <span className="type-body font-medium">{v.venture}</span>
+                <span className="flex shrink-0 items-center gap-1 self-center">
                   {v.checks.map((c) => (
-                    <span
-                      key={c.key}
-                      title={`${c.label}: ${c.verdict}`}
-                      className={cn("size-1.5 translate-y-[-1px] rounded-full", TONE[c.verdict])}
-                    />
+                    <span key={c.key} title={`${c.label}: ${c.verdict}`} className={cn("size-1.5 rounded-full", TONE[c.verdict])} />
                   ))}
                 </span>
-                <span className="font-medium">{v.venture}</span>
-                {v.failed > 0 && (
-                  <span className="text-destructive">
-                    {v.failed} failed
-                  </span>
-                )}
-                {v.unchecked > 0 && (
-                  <span className="text-muted-foreground">{v.unchecked} unchecked</span>
-                )}
-                <span className="text-muted-foreground ml-auto shrink-0 text-[12.5px] tabular-nums">
-                  {v.width && v.height ? `${v.width}x${v.height} · ` : ""}
+                {v.failed > 0 && <span className="type-small text-bad-ink">{v.failed} failed</span>}
+                {v.unchecked > 0 && <span className="type-small text-muted-foreground">{v.unchecked} unchecked</span>}
+                <span className="type-small text-muted-foreground shrink-0 tabular-nums sm:ml-auto">
+                  {v.width && v.height ? `${v.width} x ${v.height} · ` : ""}
                   {v.shotTs ? ago(v.shotTs) : "never captured"}
                 </span>
-              </button>
-              {open === v.ventureId && (
-                <div className="border-line-soft border-t px-3.5 py-3">
-                  {v.checks.map((c) => (
-                    <div key={c.key} className="mb-1.5 flex gap-2 text-[13px] last:mb-0">
-                      <span
-                        className={cn(
-                          "mt-1.5 size-1.5 shrink-0 rounded-full",
-                          TONE[c.verdict],
-                        )}
-                      />
-                      <span className="min-w-0">
-                        <span className="font-medium">{c.label}</span>{" "}
-                        <span className="text-muted-foreground">— {c.detail}</span>
-                      </span>
-                    </div>
-                  ))}
-                  {v.pixels === null && (
-                    <p className="text-muted-foreground mt-2 flex items-center gap-1.5 text-[12.5px]">
-                      <ImageOff className="size-3.5" strokeWidth={1.8} />
-                      The image was not decoded, so the blankness figures are absent rather than zero.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+              </FoldRow>
+            ))}
+          </Panel>
+        )}
+      </section>
 
       {/* THE MODEL'S OPINIONS, UNDER THE MEASUREMENTS AND NOT INSIDE THEM. The
           table above is arithmetic over the PNG; this is a model looking at
@@ -420,28 +342,22 @@ function ShotsQa() {
       <VisualQaSection />
 
       {d.passes.length > 1 && (
-        <>
-          <div className="text-muted-foreground mt-6 mb-2 text-[12px] tracking-[0.06em] uppercase">
-            Earlier passes
-          </div>
-          <div className="overflow-hidden rounded-[14px] bg-card">
-            {d.passes.map((p, i) => (
-              <div
-                key={p.runId}
-                className={cn(
-                  "flex flex-wrap items-baseline gap-x-3 px-3.5 py-2 text-[13px]",
-                  i > 0 && "border-line-soft border-t",
-                )}
-              >
-                <span className="font-mono">{p.runId}</span>
-                <span className="text-muted-foreground">{ago(p.ts)}</span>
-                <span className="text-muted-foreground ml-auto tabular-nums">
-                  {p.ventures} ventures · {p.failed} failed · {p.unchecked} unchecked
-                </span>
-              </div>
-            ))}
-          </div>
-        </>
+        <section className="pt-3">
+          <SectionHeading>Earlier passes</SectionHeading>
+          <Panel as="div" className="mt-1.5 p-2! sm:p-2!">
+            <DataTable label="Earlier passes" columns={[{ label: "Run", className: "w-full" }, { label: "When" }, { label: "Ventures", right: true }, { label: "Failed", right: true }, { label: "Unchecked", right: true }]}>
+              {d.passes.map((p) => (
+                <DataRow key={p.runId} className="max-md:px-2">
+                  <DataCell className="max-md:w-full break-all">{p.runId}</DataCell>
+                  <DataCell className="text-muted-foreground whitespace-nowrap">{ago(p.ts)}</DataCell>
+                  <DataCell right name="Ventures">{p.ventures}</DataCell>
+                  <DataCell right name="Failed" className={p.failed > 0 ? "text-bad-ink" : undefined}>{p.failed}</DataCell>
+                  <DataCell right name="Unchecked">{p.unchecked}</DataCell>
+                </DataRow>
+              ))}
+            </DataTable>
+          </Panel>
+        </section>
       )}
     </>
   );

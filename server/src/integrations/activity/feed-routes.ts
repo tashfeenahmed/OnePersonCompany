@@ -28,6 +28,7 @@ import { Hono } from "hono";
 import { ventureRow, ventureRows } from "../../db.ts";
 import { db } from "../../db.ts";
 import { WINDOW_DAYS, runFeedPass } from "./feed.ts";
+import { plainMessage } from "../proactive/alert-words.ts";
 
 export const activityRoutes = new Hono();
 
@@ -132,7 +133,7 @@ activityRoutes.get("/", (c) => {
       kind: r.kind,
       venture: r.venture_id,
       product: r.product,
-      title: r.title,
+      title: r.kind === "alert" ? plainMessage(r.title) : r.title,
       detail: ((): unknown => {
         try {
           return JSON.parse(r.detail);

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
-import { CalendarClock, Compass, Brain, History, LayoutGrid, Lightbulb, LineChart, Settings2, Target } from "lucide-react";
-import { PageShell, TopBar } from "@/components/PageShell";
+import { PageHeader } from "@/components/PageHeader";
 import { TabStrip, type Tab } from "@/components/TabStrip";
+import { TabBody } from "@/components/studio/TabBody";
 import { GoalsTab } from "./GoalsTab";
 import { MemoryTab } from "./MemoryTab";
 import { OutcomesTab } from "./OutcomesTab";
@@ -39,25 +39,25 @@ import { SeoFollowUpsTab } from "@/areas/seoops/SeoFollowUpsTab";
  * /workflows/pipeline address lands on the Overview.
  */
 
-const TABS: { key: string; label: string; icon: typeof Compass }[] = [
-  { key: "overview", label: "Overview", icon: LayoutGrid },
-  { key: "runs", label: "Runs", icon: History },
-  { key: "editor", label: "Steps & schedule", icon: Settings2 },
-  { key: "proposals", label: "Proposals", icon: Lightbulb },
-  { key: "rounds", label: "Venture rounds", icon: CalendarClock },
-  { key: "goals", label: "Goals", icon: Target },
-  { key: "memory", label: "Memory", icon: Brain },
-  { key: "outcomes", label: "Outcomes", icon: Compass },
-  { key: "seo", label: "SEO follow-ups", icon: LineChart },
+const TABS: { key: string; label: string }[] = [
+  { key: "overview", label: "Overview" },
+  { key: "runs", label: "Runs" },
+  { key: "editor", label: "Steps & schedule" },
+  { key: "proposals", label: "Proposals" },
+  { key: "rounds", label: "Venture rounds" },
+  { key: "goals", label: "Goals" },
+  { key: "memory", label: "Memory" },
+  { key: "outcomes", label: "Outcomes" },
+  { key: "seo", label: "SEO follow-ups" },
 ];
 
 const SUB: Record<string, string> = {
   overview: "Everything that runs on its own: how it is doing, when it runs next, and what needs you.",
   runs: "Every run of the nightly workflow, step by step.",
   editor: "When the nightly workflow runs and what its steps do.",
-  proposals: "The next actions the workflow proposed for each venture — and the ones its checks refused.",
+  proposals: "The next actions the workflow proposed for each venture, and the ones its checks refused.",
   rounds: "An older once-a-day walk that hands jobs to sub-agents, and every job it decided not to do.",
-  goals: "What you are trying to do — read into every conversation, and into every scheduled brief.",
+  goals: "What you are trying to do. It is read into every conversation and every scheduled brief.",
   memory: "What the assistant knows about you, dated, and yours to correct.",
   outcomes: "Whether a thing you did moved a number. Correlation, never cause.",
   seo: "Whether a page you changed moved in Search Console. A page absent from a report is unmeasured, never zero.",
@@ -76,13 +76,15 @@ export function Workflows() {
   const tabs: Tab[] = order
     .map((k) => TABS.find((t) => t.key === k))
     .filter((t): t is (typeof TABS)[number] => !!t)
-    .map((t) => ({ key: t.key, to: `/workflows/${t.key}`, label: t.label, icon: t.icon }));
+    .map((t) => ({ key: t.key, to: `/workflows/${t.key}`, label: t.label }));
 
   return (
-    <>
-      <TopBar label="Workflows" />
-      <PageShell title="Workflows" sub={SUB[tab]} wide>
-        <TabStrip tabs={tabs} activeKey={tab} onReorder={setOrder} showOnMobile className="mb-5" />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader title="Workflows" info={SUB[tab]}>
+        <TabStrip tabs={tabs} activeKey={tab} onReorder={setOrder} showOnMobile className="mt-1.5 -ml-2.5" />
+      </PageHeader>
+      {/* KEYED ON THE TAB, so each one opens at its own top. */}
+      <TabBody key={tab}>
         {tab === "overview" && <OverviewTab />}
         {tab === "runs" && <RunsTab />}
         {tab === "editor" && <EditorTab />}
@@ -92,7 +94,7 @@ export function Workflows() {
         {tab === "memory" && <MemoryTab />}
         {tab === "outcomes" && <OutcomesTab />}
         {tab === "seo" && <SeoFollowUpsTab />}
-      </PageShell>
-    </>
+      </TabBody>
+    </div>
   );
 }

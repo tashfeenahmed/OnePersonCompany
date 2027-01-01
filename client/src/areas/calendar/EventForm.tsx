@@ -19,6 +19,7 @@ import {
   type CalendarEventInput,
   type CalendarReport,
 } from "@/lib/api/reports";
+import { plain } from "@/lib/plain";
 import { addDays, eventEnd, eventStart, isoDay, parseISODay } from "./dates";
 
 /**
@@ -82,7 +83,7 @@ function initial(target: FormTarget) {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[13px]">
+    <label className="type-small flex min-w-0 flex-col gap-1.5">
       <span className="text-muted-foreground">{label}</span>
       {children}
     </label>
@@ -170,10 +171,10 @@ export function EventForm({
               : "Added straight to Google Calendar. No guests are invited."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="flex flex-col gap-3.5">
+        <form onSubmit={submit} className="flex flex-col gap-4">
           {error && (
-            <p role="alert" className="text-destructive text-[13px]">
-              {error}
+            <p role="alert" className="type-small bg-bad-bg text-bad-ink rounded-lg px-3 py-2">
+              {plain(error)}
             </p>
           )}
           <Field label="Title">
@@ -186,7 +187,7 @@ export function EventForm({
             />
           </Field>
 
-          <label className="flex items-center gap-2.5 text-[13px]">
+          <label className="type-body flex items-center gap-2.5">
             <Switch checked={form.allDay} onCheckedChange={(v) => set("allDay", v)} />
             All day
           </label>
@@ -263,7 +264,7 @@ export function EventForm({
           </Field>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>

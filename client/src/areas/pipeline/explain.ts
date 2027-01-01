@@ -39,16 +39,16 @@ export const TONE_FILL: Record<Tone, string> = {
   fail: "bg-destructive",
   warn: "bg-warn",
   skip: "bg-muted-foreground/25",
-  running: "bg-blue-400 animate-pulse",
-  none: "bg-muted",
+  running: "bg-foreground/60 motion-safe:animate-pulse",
+  none: "bg-control",
 };
 
 export const TONE_TEXT: Record<Tone, string> = {
-  ok: "text-ok",
-  fail: "text-destructive",
-  warn: "text-warn",
+  ok: "text-ok-ink",
+  fail: "text-bad-ink",
+  warn: "text-warn-ink",
   skip: "text-muted-foreground",
-  running: "text-blue-400",
+  running: "text-foreground",
   none: "text-muted-foreground",
 };
 
@@ -120,12 +120,12 @@ function dayIndex(d: Date): number {
 /**
  * A MOMENT AS A PERSON SAYS IT: "today 14:02", "yesterday 02:00",
  * "tomorrow 02:00", "Mon 02:00", "12 Sep 02:00". Local time, 24-hour clock.
- * A missing moment is "never"; one that will not parse is a dash.
+ * A missing moment is "never"; one that will not parse is a hyphen.
  */
 export function humanWhen(v: string | number | Date | null | undefined, now: Date = new Date()): string {
   if (v === null || v === undefined || v === "") return "never";
   const ms = toMs(v);
-  if (ms === null) return "—";
+  if (ms === null) return "-";
   const d = new Date(ms);
   const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const diff = dayIndex(d) - dayIndex(now);
@@ -153,7 +153,7 @@ export function humanDay(v: string, now: Date = new Date()): string {
 /** "in 3 hours", "in 25 minutes", "2 days ago", "just now". */
 export function relative(v: string | number | Date | null | undefined, now: Date = new Date()): string {
   const ms = toMs(v);
-  if (ms === null) return v === null || v === undefined || v === "" ? "never" : "—";
+  if (ms === null) return v === null || v === undefined || v === "" ? "never" : "-";
   const delta = ms - now.getTime();
   const mins = Math.round(Math.abs(delta) / 60_000);
   if (mins < 1) return "just now";
@@ -175,9 +175,9 @@ export function daysSince(v: string | null | undefined, now: Date = new Date()):
   return ms === null ? null : Math.floor((now.getTime() - ms) / 86_400_000);
 }
 
-/** "1h 58m", "14m", "25s", "under a second". Null is "—". */
+/** "1h 58m", "14m", "25s", "under a second". Null is "-". */
 export function took(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return "—";
+  if (ms === null || ms === undefined || !Number.isFinite(ms) || ms < 0) return "-";
   if (ms < 1000) return "under a second";
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s}s`;
@@ -227,7 +227,7 @@ export function runHeadline(r: RunLike): string {
   if (r.overBudget) parts.push(`${r.overBudget} ran out of time`);
   if (!parts.length && r.completed === 0 && r.skipped === r.planned) return "Nothing was due";
   if (!parts.length) return r.completed === r.planned - r.skipped ? "Every due step finished" : `${r.completed} of ${r.planned} steps done`;
-  return `${r.completed} of ${r.planned} done · ${parts.join(" · ")}`;
+  return `${r.completed} of ${r.planned} done, ${parts.join(", ")}`;
 }
 
 export function triggerWord(r: { dry: boolean; trigger: string }): string {
@@ -308,7 +308,7 @@ export function attention(input: AttentionInput, now: Date = new Date()): Attent
     if (outOfTime.length)
       out.push({
         tone: "warn",
-        title: `${outOfTime.length} step${outOfTime.length === 1 ? "" : "s"} never ran — the night ran out of time`,
+        title: `${outOfTime.length} step${outOfTime.length === 1 ? "" : "s"} never ran: the night ran out of time`,
         detail:
           `${list(outOfTime.map((s) => s.title))} were left out because the steps before them used up ` +
           `${input.maxMinutes ? `the night's ${input.maxMinutes}-minute limit` : "the night's time limit"}.`,
