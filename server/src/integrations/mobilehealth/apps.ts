@@ -248,7 +248,7 @@ export function appsDoc(days: number) {
     ).all() as { package: string; active_devices: number | null; active_at: string | null; rating_total: number | null }[]).map((r) => [r.package, r]),
   );
   /* One iOS app per venture is the same product as that venture's Play app
-     even when the ids differ (app.hapticasmr on iOS, app.hapticasmr.paid on
+     even when the ids differ (com.example.app on iOS, com.example.app.paid on
      Play), so the Play side joins it instead of becoming a second card. ONLY
      WHEN THE VENTURE HAS ONE SUCH PLAY APP: with two, joining the first would
      be a guess, and the iOS app's real twin would then overwrite it. */

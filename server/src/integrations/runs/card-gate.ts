@@ -2,9 +2,9 @@
  * WHAT A RUN IS ALLOWED TO PUT ON THE BOARD, DECIDED BY A MODEL.
  *
  * WHY THIS EXISTS. On 2026-09-21 the owner read the whole Backlog and found
- * thirty cards that were not work: "Read Natural Cycles' Plan Pregnancy page",
- * "Confirm Clue Plus pricing on helloclue.com", "Track SpeakBold and BoldSpeak
- * as new entrants", "Capture the full IAP prices of the mobile rivals". Fifteen
+ * thirty cards that were not work, of the kind "Read a competitor's features
+ * page", "Confirm a competitor's pricing on its site", "Track two new entrants",
+ * "Capture the full in-app prices of the mobile rivals". Fifteen
  * came from `competitors` runs and nine from `demand`. Every one is a sub-agent
  * assigning its own homework to a human: the thing asked for is another look at
  * the world, and nothing about the product is different when it is done. His
