@@ -37,10 +37,10 @@ test("a phrase never answered is still written as skipped", () => {
 
 test("a real answer clears the deferral", () => {
   db.exec("DELETE FROM demand_queries");
-  writeDemandQuery(row("ai group call", "ok", 2));
-  writeDemandQuery(row("ai group call", "skipped"));
-  writeDemandQuery(row("ai group call", "ok", 3));
-  const q = get("ai group call");
+  writeDemandQuery(row("shared shopping list", "ok", 2));
+  writeDemandQuery(row("shared shopping list", "skipped"));
+  writeDemandQuery(row("shared shopping list", "ok", 3));
+  const q = get("shared shopping list");
   assert.equal(q.items, 3);
   assert.equal(q.deferred_at, null);
   assert.equal(demandQueryOwed(q), false);

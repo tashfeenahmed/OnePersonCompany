@@ -51,7 +51,7 @@ test("known causes are said in plain words; the rest are shortened, not dressed 
 });
 
 test("a LAN address is not a link a phone can open away from home", () => {
-  assert.equal(lanOnly("http://192.168.1.17:8787"), true);
+  assert.equal(lanOnly("http://192.168.0.20:8787"), true);
   assert.equal(lanOnly("http://localhost:8787"), true);
   assert.equal(lanOnly("https://opc.example.com"), false);
 });

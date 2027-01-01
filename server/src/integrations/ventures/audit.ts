@@ -157,7 +157,7 @@ async function getOnce(
        than the per-request limit, a timeout is the budget running out, not
        the site being slow — and reporting it as "no answer within 10 seconds"
        is how the last link a 45-second link check reached became a broken
-       link on planintel.ie, twice, on pages that answer in 0.2 s. */
+       link on one healthy site, twice, on pages that answer in 0.2 s. */
     const budgetCuts = deadline - Date.now() < REQUEST_MS;
     try {
       const res = await fetch(current, {
@@ -435,7 +435,7 @@ function decode(s: string): string {
  * THE OLD COUNT ONLY SAW THE LATIN ALPHABET. It kept a whitespace token if it
  * contained `[a-zA-Z0-9]`, so an Arabic sentence counted as nothing and a page
  * of it read as its brand name, its prices and its nav. Measured on
- * 2026-09-30: livetutor.io/ar/pricing carries about 1,150 Arabic words and was
+ * 2026-09-30: an Arabic pricing page carries about 1,150 Arabic words and was
  * counted as 44, and the same fault filed every /ar/, /ru/, /hi/ and /zh-CN/
  * page of two venture sites as thin — 45 warnings about a crawler that could
  * not read. A token is now a word if it holds any Unicode letter or number
@@ -492,7 +492,7 @@ export function countWords(text: string): number {
  */
 export function headings(html: string): { count: number; first: string | null } {
   /* COUNTED BY THE OPENING TAG, NOT THE PAIR. A heading's markup can run long
-     — gososho.com's hero carries two inline icons and Tailwind class lists,
+     — a hero heading can carry two inline icons and Tailwind class lists,
      some 700 characters between <h1> and </h1> — and a pair matcher with a
      length cap read it as no h1 at all. The text is read up to the close tag
      with a far wider cap, for the first heading only. */
