@@ -613,15 +613,17 @@ const metricRows = (doc: unknown): { x?: unknown; y?: unknown }[] =>
 export async function breakdown(
   session: Session,
   websiteId: string,
-  dimension: Dimension,
+  dimension: Dimension | "utmSource",
   startAt: number,
   endAt: number,
   limit = DIMENSION_LIMIT,
+  filter: Record<string, string> = {},
 ): Promise<{ rows: TopRow[]; capped: boolean }> {
   const doc = await get(
     session,
     `/api/websites/${encodeURIComponent(websiteId)}/metrics` +
-      `?startAt=${startAt}&endAt=${endAt}&type=${dimension}&limit=${limit}`,
+      `?startAt=${startAt}&endAt=${endAt}&type=${dimension}&limit=${limit}` +
+      Object.entries(filter).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join(""),
   );
   const raw = metricRows(doc);
   const out: TopRow[] = [];
@@ -694,6 +696,60 @@ export async function participants(
   } catch (err) {
     return { count: null, endpoint, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** One page of the visitors who fired an event in a window, with the country
+ *  and device the analytics server gave them. `count` is the whole window's. */
+export type EventSession = { id: string; country: string | null; device: string | null };
+export async function eventSessions(
+  session: Session, websiteId: string, eventName: string, startAt: number, endAt: number, page = 1, pageSize = 500,
+): Promise<{ count: number | null; rows: EventSession[] }> {
+  const doc = (await get(
+    session,
+    `/api/websites/${encodeURIComponent(websiteId)}/sessions` +
+      `?startAt=${startAt}&endAt=${endAt}&event=${encodeURIComponent(eventName)}&pageSize=${pageSize}&page=${page}`,
+  )) as { count?: unknown; data?: unknown } | null;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const rows = (Array.isArray(doc?.data) ? (doc.data as Record<string, unknown>[]) : []).flatMap((r) =>
+    typeof r.id === "string" ? [{ id: r.id, country: text(r.country), device: text(r.device) }] : [],
+  );
+  return { count: num(doc?.count), rows };
+}
+
+/** Everything one visitor did in a window, oldest first. */
+export type Activity = { at: number; event: string | null; path: string | null; query: string | null; referrer: string | null };
+export async function sessionActivity(
+  session: Session, websiteId: string, sessionId: string, startAt: number, endAt: number,
+): Promise<Activity[]> {
+  const doc = await get(
+    session,
+    `/api/websites/${encodeURIComponent(websiteId)}/sessions/${encodeURIComponent(sessionId)}/activity` +
+      `?startAt=${startAt}&endAt=${endAt}`,
+  );
+  const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return (Array.isArray(doc) ? (doc as Record<string, unknown>[]) : [])
+    .map((r) => ({
+      at: Date.parse(String(r.createdAt ?? "")), event: text(r.eventName), path: text(r.urlPath),
+      query: text(r.urlQuery), referrer: text(r.referrerDomain),
+    }))
+    .filter((r) => Number.isFinite(r.at))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** How often each value of one event property was sent. Occurrences, not people. */
+export async function propertyValues(
+  session: Session, websiteId: string, eventName: string, property: string, startAt: number, endAt: number,
+): Promise<TopRow[]> {
+  const event = encodeURIComponent(eventName);
+  const doc = await get(
+    session,
+    `/api/websites/${encodeURIComponent(websiteId)}/event-data/values` +
+      `?startAt=${startAt}&endAt=${endAt}&event=${event}&eventName=${event}&propertyName=${encodeURIComponent(property)}`,
+  );
+  return (Array.isArray(doc) ? (doc as Record<string, unknown>[]) : []).flatMap((r) => {
+    const n = num(r.total);
+    return n === null || typeof r.value !== "string" ? [] : [{ name: r.value, count: n }];
+  });
 }
 
 /** One property value of one event, as `/event-data/events` reports it.

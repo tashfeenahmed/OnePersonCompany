@@ -759,6 +759,8 @@ export function scopeLive(
       devInsights: scoped.devInsights,
       tiktok: scoped.tiktok,
       webAnalytics: scoped.webAnalytics,
+      /* Five portfolio readings; none of them can be cut to one venture. */
+      growthBoards: scoped.growthBoards,
     });
     if (patch) liveTypes.add(type);
   }

@@ -96,6 +96,8 @@ import { DASH, ago, bytes, clock, compact, count, day, duration, durationS, inDa
    labels are real code and the catalog check runs this file under bare node. */
 import { windowLabel, type WindowValue } from "./window.ts";
 import { SERVER_BUILDERS } from "./serverWidgets.ts";
+import { GROWTH_BUILDERS } from "./growthWidgets.ts";
+import type { GrowthBoards } from "@/lib/api/growthboards";
 
 /**
  * How each live widget turns collected data into the shape its card draws.
@@ -352,6 +354,8 @@ export type LiveInputs = {
   /** Public TikTok — accounts, videos, search suggestions, Discover. */
   tiktok?: TiktokReport | null;
   webAnalytics?: WebAnalyticsDocs | null;
+  /** The five growth boards: one document, its own clock. */
+  growthBoards?: GrowthBoards | null;
   /*
     THE PER-PROJECT CONTRACT. A widget whose catalog entry says `perProject`
     is placed with a venture id (`PlacedWidget.param`); the card resolves it
@@ -15195,7 +15199,7 @@ for (const type of Object.keys(LIVE_BUILDERS).filter((t) => /^(umami|analytics)\
   };
 }
 
-Object.assign(LIVE_BUILDERS, SERVER_BUILDERS);
+Object.assign(LIVE_BUILDERS, SERVER_BUILDERS, GROWTH_BUILDERS);
 
 for (const type of ["insights.pace", "insights.dormant", "insights.infrastructure"]) LIVE_BUILDERS[type] = d => d.insights ? { insightData: d.insights } : null;
 

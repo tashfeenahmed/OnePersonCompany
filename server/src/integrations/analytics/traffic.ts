@@ -101,6 +101,13 @@ export function linkedSites(ventureId: string, chosen = chosenSites()): SiteRef[
   ];
 }
 
+/** The venture's Umami websites that OpenPanel has taken over. Their figures
+ *  are never added to OpenPanel's, but an event only they hold is still held. */
+export const replacedSitesOf = (v: VentureRow, chosen = chosenSites()): Replaced[] => {
+  const linked = new Set(linkedEntities(v.id, "umami").map(normaliseEntity));
+  return chosen.replaced.filter((s) => linked.has(normaliseEntity(s.website_id)) || sameSite(v.host ?? v.website, s.domain));
+};
+
 /** The links first, because a link is a decision; failing those, the sites on
  *  the venture's own host. */
 export function sitesOfVenture(v: VentureRow, chosen = chosenSites()): SiteRef[] {

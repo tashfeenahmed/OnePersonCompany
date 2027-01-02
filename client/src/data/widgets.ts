@@ -12,7 +12,9 @@ import type { WidgetWindow } from "../lib/window.ts";
 import type { ServerFleetData } from "../lib/serverWidgets.ts";
 
 import type { AppEntry, AppsDoc } from "../lib/api/apps.ts";
+import type { CrowdGroup, GradeRow, StoryRow, SwingRow, TrendTile, VersusRow, WaffleItem } from "./pictures.ts";
 import { BOARD_TEMPLATES } from "./boardTemplates.ts";
+import { GROWTH_PRESETS, GROWTH_WIDGETS } from "./growthCatalog.ts";
 
 export type WidgetKind =
   | "metric"
@@ -29,6 +31,14 @@ export type WidgetKind =
   | "profile"
   | "proportion"
   | "waterfall"
+  /** The growth boards' own pictures: see data/pictures. */
+  | "story"
+  | "swing"
+  | "crowd"
+  | "waffle"
+  | "versus"
+  | "trends"
+  | "grades"
   | "feed"
   | "domain-search"
   /** A section title across the board, no card around it — the line that
@@ -178,6 +188,8 @@ export type RankedRow = {
   value: number;
   text: string;
   sub?: string;
+  /** Over a limit, or one of two kinds: a colour of its own for the bar. */
+  tone?: "bad" | "sale" | "flat";
   mark?: string | null;
   /**
    * The row's own recent line — a few dozen daily values — drawn small
@@ -277,8 +289,10 @@ export type DailyBar = {
    *  under the bar itself when every bar has one. */
   label?: string;
   tick?: string;
+  /** Written above the bar, for a card with few enough bars to read them. */
+  text?: string;
   /** `host` is a hostname for the venture favicon in the legend. */
-  parts?: { label: string; value: number; mark?: string | null; host?: string | null; app?: Pick<AppEntry, "icon" | "name" | "ventureId"> }[];
+  parts?: { label: string; value: number; tone?: StatusTone; mark?: string | null; host?: string | null; app?: Pick<AppEntry, "icon" | "name" | "ventureId"> }[];
 };
 
 /**
@@ -327,6 +341,8 @@ export type DumbbellRow = {
   b: number;
   text: string;
   sub?: string;
+  /** A hostname, for its venture's favicon beside the label. */
+  host?: string | null;
 };
 
 /**
@@ -365,7 +381,6 @@ export type WaterfallStep = {
   total?: boolean;
 };
 
-
 export type WidgetSource = {
   name: string;
   /** Simple Icons slug, or null for a service with no brand mark. */
@@ -373,6 +388,8 @@ export type WidgetSource = {
   mono?: string;
   tint?: string;
   connected: boolean;
+  /** Several services read together: there is no mark to put on the card. */
+  joined?: true;
 };
 
 /**
@@ -695,6 +712,8 @@ export type Widget = {
      * reported and never instead of it.
      */
     webAnalytics?: boolean;
+    /** /api/growthboards: the five growth boards in one document. */
+    growthBoards?: boolean;
   };
   /**
    * A WORD ABOUT WHAT KIND OF NUMBER THIS IS, worn as a small mono pill after
@@ -734,6 +753,16 @@ export type Widget = {
   appsDoc?: AppsDoc;
   /** sitetiles — one small card per website (Search board). */
   sites?: SiteTile[];
+  /** The growth boards' pictures, one field for each kind (data/pictures). */
+  story?: StoryRow[];
+  swing?: SwingRow[];
+  crowd?: CrowdGroup[];
+  waffle?: WaffleItem[];
+  versus?: VersusRow[];
+  trends?: TrendTile[];
+  grades?: GradeRow[];
+  /** grades — what the figure before the steps is, the steps, the last figure. */
+  gradeHeads?: [string, string[], string];
   /** daily — one entry per day: the total and, for the split tab, its parts. */
   daily?: DailyBar[];
   /** daily — the split tab's name: "By model", "By source". */
@@ -813,6 +842,8 @@ export type Widget = {
    *  it, the longest row is simply the biggest and four mediocre scores would
    *  draw as one full bar and three nearly-full ones. See charts `Ranked`. */
   rankedMax?: number;
+  /** ranked — a value no bar should pass, drawn as a line across each. */
+  rankedLimit?: number;
   /**
    * proportion — a figure and the whole it is part of. The hero is `value`
    * and `sub` as on a metric; `parts` is the split bar under it with a key
@@ -1323,9 +1354,11 @@ export const SOURCES: Record<string, WidgetSource> = {
     tint: "#3d6fa8",
     connected: true,
   },
+  growthboards: { name: "Growth", icon: null, mono: "Gr", tint: "#2f7d5b", connected: true, joined: true },
 };
 
 export const WIDGETS: Record<string, Widget> = {
+  ...GROWTH_WIDGETS,
   "insights.pace": { src: "insights", name: "At this pace", kind: "profile", presentation: "workdash", span: 12, live: { insights: true }, insightView: "pace", window: "now" },
   "insights.dormant": { src: "insights", name: "Dormant ventures", kind: "profile", presentation: "workdash", span: 6, live: { insights: true }, insightView: "dormant", window: "now" },
   "insights.infrastructure": { src: "insights", name: "Infrastructure changes", kind: "feed", presentation: "workdash", span: 12, live: { insights: true }, insightView: "infrastructure", window: "now" },
@@ -5753,7 +5786,7 @@ export type PresetWidget =
 
 export const presetWidgetType = (w: PresetWidget) => (typeof w === "string" ? w : w.type);
 
-type DashboardPreset = { id: string; label: string; note: string; widgets: PresetWidget[] };
+export type DashboardPreset = { id: string; label: string; note: string; widgets: PresetWidget[] };
 
 /** The presets offered when a new dashboard is created: blank, then the
  *  owner's live boards (data/boardTemplates.ts, exported from the running
@@ -6272,6 +6305,7 @@ const HAND_PRESETS: DashboardPreset[] = [
   },
 ];
 
+HAND_PRESETS.push(...GROWTH_PRESETS);
 const liveIds = new Set(BOARD_TEMPLATES.map((t) => t.id));
 export const DASHBOARD_PRESETS: DashboardPreset[] = [
   HAND_PRESETS[0]!,

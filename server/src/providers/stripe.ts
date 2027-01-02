@@ -664,6 +664,14 @@ type StripeSubscription = {
 export const CANCELLATION_COMMENT_MAX = 500;
 
 /**
+ * HAS THIS CUSTOMER ASKED TO STOP? Stripe says so in two places. Its newer
+ * billing mode sets a `cancel_at` date and leaves the older flag false, so
+ * reading the flag alone missed most of the people who were leaving.
+ */
+export const isLeaving = (s: Pick<StripeSubscription, "cancel_at" | "cancel_at_period_end">): boolean =>
+  s.cancel_at_period_end === true || (s.cancel_at ?? null) !== null;
+
+/**
  * Why a subscription ended, in two voices: Stripe's `reason` (what the SYSTEM
  * saw — a request, a failed card, a dispute) and the customer's `feedback` and
  * `comment` from the cancellation survey (what THEY said). Empty strings are
@@ -1047,7 +1055,7 @@ async function collectAccount(
       plan: firstPrice ? (planOf.get(firstPrice.id ?? "") ?? null) : null,
       createdAt: iso(s.created ?? 0)!,
       endedAt: iso(ended),
-      cancelAtPeriodEnd: Boolean(s.cancel_at_period_end),
+      cancelAtPeriodEnd: isLeaving(s),
       cancelAt: iso(s.cancel_at ?? s.current_period_end),
       trialStart: iso(s.trial_start),
       trialEnd: iso(s.trial_end),

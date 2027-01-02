@@ -59,6 +59,7 @@ import { customersApi, type DisputeDoc, type RecoveryQueue } from "@/lib/api/cus
 import { seoboard, type SeoOpsDocs } from "@/lib/api/seoboard";
 import { socialboard, type SocialBoardDocs } from "@/lib/api/socialboard";
 import { adsboard, type AdsBoardDocs } from "@/lib/api/adsboard";
+import { growthBoardsApi, type GrowthBoards } from "@/lib/api/growthboards";
 import { mobilehealthboard, type MobileHealthDocs } from "@/lib/api/mobilehealthboard";
 import { appsApi, type AppsDoc } from "@/lib/api/apps";
 import { devInsightsApi, type DevInsights } from "@/lib/api/devInsights";
@@ -303,6 +304,7 @@ export type LiveData = {
   /** Who the visitors were, what a bot heuristic would take off, and what the
    *  custom events recorded. Gated on Umami, whose rows it reads. */
   webAnalytics: WebAnalyticsDocs | null;
+  growthBoards: GrowthBoards | null;
   /**
    * THE WINDOW EVERY DOCUMENT ABOVE WAS ASKED FOR — the picker's, from the
    * store. Carried here so a card can label itself and a builder can tell
@@ -373,6 +375,7 @@ const LiveContext = createContext<LiveData>({
   devInsights: null,
   tiktok: null,
   webAnalytics: null,
+  growthBoards: null,
   window: DEFAULT_WINDOW,
   sourceStates: {}, sourceErrors: {},
   loading: true,
@@ -464,6 +467,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [devInsights, setDevInsights] = useState<DevInsights | null>(null);
   const [tiktok, setTiktok] = useState<TiktokReport | null>(null);
   const [webAnalytics, setWebAnalytics] = useState<WebAnalyticsDocs | null>(null);
+  const [growthBoards, setGrowthBoards] = useState<GrowthBoards | null>(null);
   const [tick, setTick] = useState(0);
   const [sourceStates, setSourceStates] = useState<LiveData["sourceStates"]>({});
   const [sourceErrors, setSourceErrors] = useState<Record<string, string>>({});
@@ -531,6 +535,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     let needsApps = false;
     let needsDevInsights = false;
     let needsTiktok = false;
+    let needsGrowthBoards = false;
     let needsWebAnalytics = false;
     for (const w of Object.values(WIDGETS)) {
       if (w.live?.metric) series.add(w.live.metric);
@@ -583,6 +588,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       if (w.live?.devInsights) needsDevInsights = true;
       if (w.live?.tiktok) needsTiktok = true;
       if (w.live?.webAnalytics) needsWebAnalytics = true;
+      if (w.live?.growthBoards) needsGrowthBoards = true;
     }
     return {
       series: [...series],
@@ -635,6 +641,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       needsDevInsights,
       needsTiktok,
       needsWebAnalytics,
+      needsGrowthBoards,
     };
   }, []);
 
@@ -740,6 +747,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       devInsights: () => setDevInsights(null),
       tiktok: () => setTiktok(null),
       webAnalytics: () => setWebAnalytics(null),
+      growthBoards: () => setGrowthBoards(null),
     };
     const clearError = (source: string) => setSourceErrors(s => { const next = {...s}; delete next[source]; return next; });
     void (async () => {
@@ -1172,6 +1180,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setWebAnalytics,
         "webAnalytics",
       );
+      /* No gate on a credential: the renewals need only Stripe, the products
+         only whatever is connected, and each part says what it lacks. */
+      tryFetch(wanted.needsGrowthBoards, () => growthBoardsApi.doc(daysFor(selected, 180)), setGrowthBoards, "growthBoards");
 
       await Promise.all(tasks);
       const pairs = await Promise.all(
@@ -1263,6 +1274,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         devInsights,
         tiktok,
         webAnalytics,
+        growthBoards,
         window: readingWindow,
       });
       if (patch) liveTypes.add(type);
@@ -1319,6 +1331,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       devInsights,
       tiktok,
       webAnalytics,
+      growthBoards,
       window: readingWindow,
       sourceStates, sourceErrors, loading, error, liveTypes,
       reload: () => setTick((t) => t + 1),
@@ -1377,6 +1390,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     devInsights,
     tiktok,
     webAnalytics,
+    growthBoards,
   ]);
 
   // A complete snapshot is the fallback for the next range change. The guard
@@ -1787,6 +1801,8 @@ export function collectedAt(src: string, live: LiveData): string | null {
       );
     case "webanalytics":
       return live.webAnalytics?.site?.readAt ?? null;
+    case "growthboards":
+      return live.growthBoards?.generatedAt ?? null;
     default:
       return null;
   }

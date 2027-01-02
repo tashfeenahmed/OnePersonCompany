@@ -38,8 +38,9 @@ import { manifest as references } from "./references/manifest.ts";
 import { manifest as ideacall } from "./ideacall/manifest.ts";
 import { manifest as errors } from "./errors/manifest.ts";
 import { manifest as redditarchive } from "./redditarchive/manifest.ts";
+import { manifest as growthboards } from "./growthboards/manifest.ts";
 
-export const MANIFESTS: IntegrationManifest[] = [insights, analytics, ops, signals, ventures, runs, subagents, chief, mailflow, activity, proactive, people, security, video, growth, mobilehealth, agentcore, knowledge, deploy, finance, pipeline, customers, migrate, nurture, publishing, webanalytics, runtime, socialfeed, seoops, videoplus, references, ideacall, redditarchive, errors];
+export const MANIFESTS: IntegrationManifest[] = [insights, analytics, ops, signals, ventures, runs, subagents, chief, mailflow, activity, proactive, people, security, video, growth, mobilehealth, agentcore, knowledge, deploy, finance, pipeline, customers, migrate, nurture, publishing, webanalytics, runtime, socialfeed, seoops, videoplus, references, ideacall, redditarchive, errors, growthboards];
 
 export function manifestPlugins(): Record<string, PluginRegistryEntry> {
   return Object.assign({}, ...MANIFESTS.map((m) => m.plugins ?? {}));

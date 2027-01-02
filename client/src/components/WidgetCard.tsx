@@ -15,6 +15,7 @@ import { AdGallery } from "@/components/ads/AdGallery";
 import { SiteGrid } from "@/components/seo/SiteGrid";
 import { HostMark } from "@/components/HostMark";
 import { SiteTiles } from "@/components/SiteTiles";
+import { Crowd, Grades, Story, Swing, Trends, Versus, Waffle } from "@/components/pictures";
 import {
   Bars,
   Chart,
@@ -102,6 +103,7 @@ function inputsOf(live: LiveData, points: LiveInputs["points"], extra: Pick<Live
     devInsights: live.devInsights,
     tiktok: live.tiktok,
     webAnalytics: live.webAnalytics,
+    growthBoards: live.growthBoards,
     window: live.window,
     ...extra,
   };
@@ -434,14 +436,16 @@ export function WidgetCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <BrandTile
-          icon={src.icon}
-          name={src.name}
-          mono={src.mono}
-          tint={src.tint}
-          className="size-5 rounded-md"
-          glyphClassName="size-[11px] text-[10px]"
-        />
+        {!src.joined && (
+          <BrandTile
+            icon={src.icon}
+            name={src.name}
+            mono={src.mono}
+            tint={src.tint}
+            className="size-5 rounded-md"
+            glyphClassName="size-[11px] text-[10px]"
+          />
+        )}
         {/* NAME, TAG AND LIVE DOT STAY ON ONE LINE. The header wraps, and a
             one-column tile is narrow enough that a tag pushed the dot onto a
             line of its own under the name. The three are one group with the
@@ -685,6 +689,8 @@ export function WidgetCard({
           <SiteTiles sites={def.sites} caption={def.caption} />
         )}
 
+        {!empty && PICTURES.has(def.kind) && <Picture def={def} />}
+
         {!empty && def.kind === "daily" && def.daily && (
           <DailyBars days={def.daily} unit={def.unit ?? "count"} caption={def.caption} split={def.dailySplit} open={def.dailyOpen} />
         )}
@@ -722,7 +728,7 @@ export function WidgetCard({
 
         {!empty && def.kind === "ranked" &&
           (def.ranked?.length ? (
-            <Ranked rows={def.ranked} caption={def.caption} max={def.rankedMax} />
+            <Ranked rows={def.ranked} caption={def.caption} max={def.rankedMax} limit={def.rankedLimit} />
           ) : (
             <p className="text-muted-foreground type-small mt-2">Nothing measured yet.</p>
           ))}
@@ -925,6 +931,20 @@ function Figure({ text }: { text: string }) {
       <span className="text-muted-foreground text-[0.5em] font-medium">{parts.cents}</span>
     </>
   );
+}
+
+const PICTURES = new Set<Widget["kind"]>(["story", "swing", "crowd", "waffle", "versus", "trends", "grades"]);
+/** The growth boards' pictures. One with nothing in it says why, in words. */
+function Picture({ def }: { def: Widget }) {
+  const { caption } = def;
+  if (def.story?.length) return <Story rows={def.story} caption={caption} />;
+  if (def.swing?.length) return <Swing rows={def.swing} caption={caption} />;
+  if (def.crowd?.length) return <Crowd groups={def.crowd} caption={caption} />;
+  if (def.waffle?.length) return <Waffle items={def.waffle} caption={caption} />;
+  if (def.versus?.length) return <Versus rows={def.versus} names={def.names ?? ["Before", "After"]} caption={caption} />;
+  if (def.trends?.length) return <Trends tiles={def.trends} caption={caption} />;
+  if (def.grades?.length) return <Grades rows={def.grades} heads={def.gradeHeads ?? ["", [], ""]} caption={caption} />;
+  return <p className="text-muted-foreground type-small mt-2">{caption ?? "Nothing measured yet."}</p>;
 }
 
 /** A collection time in words, or the honest absence of one. */
