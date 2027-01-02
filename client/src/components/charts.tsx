@@ -24,7 +24,6 @@ import { useStore } from "@/lib/store";
 import type {
   ChartSeries,
   DailyBar,
-  FunnelRow,
   DonutSlice,
   DumbbellRow,
   FeedItem,
@@ -93,7 +92,7 @@ type TipState = {
  * (fourteen runway rows, ten bars) shares one tooltip instead of mounting one
  * per mark and fighting over which is visible.
  */
-function useTip() {
+export function useTip() {
   const [tip, setTip] = useState<TipState>(null);
   const hide = useCallback(() => setTip(null), []);
   return { tip, show: setTip, hide };
@@ -115,7 +114,7 @@ function useTip() {
  * still reserve the plot's height with a style so the card does not resize on
  * the frame the measurement lands.
  */
-function useMeasuredWidth<T extends HTMLElement = HTMLDivElement>(): [
+export function useMeasuredWidth<T extends HTMLElement = HTMLDivElement>(): [
   RefObject<T | null>,
   number,
 ] {
@@ -163,7 +162,7 @@ const clamp = (v: number, lo: number, hi: number) =>
  * the reading it is quoting, so the flip is a decision and not a fallback —
  * see `below`.
  */
-function ChartTip({ tip, width }: { tip: TipState; width: number }) {
+export function ChartTip({ tip, width }: { tip: TipState; width: number }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [half, setHalf] = useState(0);
 
@@ -1074,48 +1073,6 @@ export function Bars({
   );
 }
 
-/* ----------------------------------------------------------------- funnel */
-
-/**
- * STEPS IN ORDER, each bar the share of the step ABOVE it that went on.
- *
- * Drawn against the step above and not against the first one: three hundred
- * thousand visitors beside a thousand buyers would be one full bar and three
- * slivers, and the question is where people stop, which is between two
- * neighbours. The step to work on is named, in words.
- */
-export function Funnel({ rows, caption }: { rows: FunnelRow[]; caption?: string }) {
-  /* Most visitors of any site press nothing, so the first loss is always the
-     largest and says little. The one named is among people who showed interest. */
-  const from = rows.length > 3 ? 2 : 1;
-  const least = rows.length > from + 1 ? rows.slice(from).reduce((a, b) => (b.kept < a.kept ? b : a)) : null;
-  return (
-    <div className="mt-1">
-      <ol className="flex flex-col gap-3.5">
-        {rows.map((r) => (
-          <li key={r.label}>
-            <div className="flex items-baseline justify-between gap-3 text-[13px]">
-              <span className="min-w-0 truncate font-medium">{r.label}</span>
-              <span className="type-section shrink-0 tabular-nums">{r.text}</span>
-            </div>
-            <div className="bg-muted mt-1.5 h-2.5 overflow-hidden rounded-[3px]">
-              <div
-                className="h-full rounded-[3px]"
-                style={{ width: `${Math.max(0.5, Math.min(1, r.kept) * 100)}%`, background: seriesColour(0), opacity: r === least ? 1 : 0.8 }}
-              />
-            </div>
-            <div className="text-muted-foreground mt-1 text-[12px] leading-snug tabular-nums">
-              {r.note}
-              {r === least && <span className="text-foreground font-medium"> The step to work on.</span>}
-            </div>
-          </li>
-        ))}
-      </ol>
-      {caption && <p className="text-muted-foreground mt-3 text-[12px] leading-snug">{caption}</p>}
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ daily */
 
 /** Enough distinct hues for six named parts; "Other" is always the border grey. */
@@ -1161,10 +1118,10 @@ export function DailyBars({
   const splitOn = hasParts && tab === "split";
 
   /* The window's top six parts, in size order, with their marks. */
-  const sums = new Map<string, { value: number; mark?: string | null; host?: string | null; app?: DailyApp }>();
+  const sums = new Map<string, { value: number; tone?: StatusTone; mark?: string | null; host?: string | null; app?: DailyApp }>();
   for (const d of days)
     for (const p of d.parts ?? []) {
-      const cur = sums.get(p.label) ?? { value: 0, mark: p.mark, host: p.host, app: p.app };
+      const cur = sums.get(p.label) ?? { value: 0, tone: p.tone, mark: p.mark, host: p.host, app: p.app };
       cur.value += p.value;
       sums.set(p.label, cur);
     }
@@ -1173,7 +1130,7 @@ export function DailyBars({
   const index = new Map(named.map(([label], i) => [label, i]));
   const hasOther = ranked.length > named.length;
   const legend = [
-    ...named.map(([label, v], i) => ({ label, mark: v.mark, host: v.host, app: v.app, colour: PART_COLOURS[i]! })),
+    ...named.map(([label, v], i) => ({ label, mark: v.mark, host: v.host, app: v.app, colour: v.tone === "bad" ? "var(--chart-line-4)" : PART_COLOURS[i]! })),
     ...(hasOther ? [{ label: OTHER, mark: null, host: null, app: undefined, colour: "var(--border)" }] : []),
   ];
 
@@ -1193,7 +1150,8 @@ export function DailyBars({
     return vals;
   });
 
-  const hasMarks = days.some((d) => d.marks?.length);
+  /* Room above the tallest bar for the figure written on it. */
+  const written = days.length <= 14 && days.some((d) => d.text);
   const max = Math.max(...days.map((d) => d.total), 0) || 1;
   const peak = days.reduce((bi, d, i) => (d.total > days[bi]!.total ? i : bi), 0);
   const H = 132;
@@ -1221,7 +1179,7 @@ export function DailyBars({
           </div>
         </div>
       )}
-      <div className="text-muted-foreground mb-1 text-[11.5px] tabular-nums">{axisLabel(max, unit)}</div>
+      {!written && <div className="text-muted-foreground mb-1 text-[11.5px] tabular-nums">{axisLabel(max, unit)}</div>}
       <div
         className="flex items-end gap-[clamp(1px,0.3%,3px)]"
         style={{ height: H }}
@@ -1254,24 +1212,21 @@ export function DailyBars({
                 x: box.left - hostBox.left + box.width / 2,
                 y: box.top - hostBox.top,
                 title: `${d.label ?? dateLong(d.day)} · ${reading(d.total, unit)}`,
-                rows: parts.length || d.marks?.length ? (
+                rows: parts.length ? (
                   <>
                     {parts.map((p) => (
                       <TipRow key={p.label} label={p.label} value={reading(p.v, unit)} />
                     ))}
-                    {d.marks?.slice(0, 6).map((m, k) => (
-                      <TipRow key={`mark-${k}`} label={m.label} value={m.kind === "price" ? "Price" : "Release"} />
-                    ))}
-                    {(d.marks?.length ?? 0) > 6 && <TipRow label="And more" value={`${d.marks!.length - 6}`} />}
                   </>
                 ) : null,
               });
             }}
           >
+            {written && <span className="mb-1 text-center text-[11px] leading-none whitespace-nowrap tabular-nums">{d.text}</span>}
             {splitOn ? (
               <div
-                className="flex min-h-[2px] flex-col-reverse overflow-hidden rounded-t-[3px]"
-                style={{ height: `${(d.total / max) * 100}%` }}
+                className="flex min-h-[2px] shrink-0 flex-col-reverse overflow-hidden rounded-t-[3px]"
+                style={{ height: `${(d.total / max) * (written ? 86 : 100)}%` }}
               >
                 {stacks[i]!.map((v, k) =>
                   v > 0 ? (
@@ -1283,7 +1238,7 @@ export function DailyBars({
               <div
                 className="min-h-[2px] rounded-t-[3px]"
                 style={{
-                  height: `${(d.total / max) * 100}%`,
+                  height: `${(d.total / max) * (written ? 86 : 100)}%`,
                   background: seriesColour(0),
                   opacity: i === peak ? 1 : 0.8,
                 }}
@@ -1292,24 +1247,6 @@ export function DailyBars({
           </div>
         ))}
       </div>
-      {hasMarks && (
-        /* What changed, under the day it changed: a diamond for a price, a
-           dot for a release. Two shapes, so colour is never the only sign. */
-        <div aria-hidden className="mt-1.5 flex h-2.5 gap-[clamp(1px,0.3%,3px)]">
-          {days.map((d) => {
-            const price = d.marks?.some((m) => m.kind === "price");
-            return (
-              <span key={d.day} className="flex min-w-0 flex-1 items-center justify-center">
-                {price ? (
-                  <i className="size-[7px] shrink-0 rotate-45" style={{ background: "var(--chart-line-2)" }} />
-                ) : d.marks?.length ? (
-                  <i className="bg-muted-foreground size-1 shrink-0 rounded-full" />
-                ) : null}
-              </span>
-            );
-          })}
-        </div>
-      )}
       {days.length > 0 && days.every((d) => d.tick) ? (
         /* Buckets with names (months) are few enough to label every one. */
         <div className="text-muted-foreground mt-1 flex gap-[3px] text-[11px]">
@@ -1559,14 +1496,18 @@ export function Donut({
  * mean "how much of the available credit was earned", and four mediocre scores
  * look mediocre.
  */
+const RANKED_TONE = { bad: "var(--chart-line-4)", sale: "var(--chart-line-2)", flat: "var(--chart-4)" };
 export function Ranked({
   rows,
   caption,
   max,
+  limit,
 }: {
   rows: RankedRow[];
   caption?: string;
   max?: number;
+  /** A line across every bar, at a value none of them should pass. */
+  limit?: number;
 }) {
   const top = max ?? Math.max(1, ...rows.map((r) => Math.max(r.value, 0)));
   /* Ventures by id, for the favicon a row names with `venture`. */
@@ -1601,11 +1542,15 @@ export function Ranked({
             >
               <div
                 className="absolute inset-y-0 left-0 min-w-[3px] rounded-sm"
-                style={{ width: `${share}%`, background: seriesColour(0), opacity: 0.85 }}
+                style={{ width: `${share}%`, background: r.tone ? RANKED_TONE[r.tone] : seriesColour(0), opacity: 0.85 }}
               />
+              {limit !== undefined && (
+                <i aria-hidden className="bg-foreground absolute -inset-y-0.5 w-[1.5px]" style={{ left: `${(limit / top) * 78}%` }} />
+              )}
               <span
                 className="absolute top-1/2 -translate-y-1/2 text-[12px] leading-none whitespace-nowrap tabular-nums"
-                style={{ left: `calc(${Math.max(share, 0.5)}% + 6px)` }}
+                /* A short bar's figure goes past the limit line, not under it. */
+                style={{ left: `calc(${Math.max(share, 0.5, limit !== undefined && share < (limit / top) * 78 ? (limit / top) * 78 : 0)}% + 6px)` }}
               >
                 {r.text}
               </span>
@@ -1779,6 +1724,7 @@ export function Dumbbell({
         return (
           <div key={r.label} className="min-w-0">
             <div className="flex items-baseline gap-2 text-[13px]">
+              {r.host && <HostMark host={r.host} size={16} className="self-center" fallback />}
               <span className="truncate">{r.label}</span>
               <span className="text-muted-foreground ml-auto shrink-0 text-[12px] tabular-nums">
                 {r.sub ? `${r.sub} · ` : ""}
@@ -1820,7 +1766,7 @@ export function Dumbbell({
           <span
             key={t}
             className="absolute -translate-x-1/2"
-            style={{ left: `${X(t)}%`, transform: i === 0 ? "none" : i === ticks.length - 1 ? "translateX(-100%)" : undefined }}
+            style={{ left: `${X(t)}%`, transform: i === 0 ? "none" : i === ticks.length - 1 && X(t) > 92 ? "translateX(-100%)" : undefined }}
           >
             {count(t)}
           </span>

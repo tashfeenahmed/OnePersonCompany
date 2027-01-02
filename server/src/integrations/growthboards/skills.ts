@@ -9,7 +9,8 @@ export const SKILLS: Skill[] = [
       "Five answers in one document. `checkouts`: people at each step to a sale, by device, plan and country, how " +
       "buyers arrived and how long they took. `renewals`: yearly customers by the month they are due, those already " +
       "leaving, and three forecasts. `products`: one row per business with visits, sign-ups, returns, sales and " +
-      "money. `changes`: prices and releases with the seven days before and after. Money is in `currency`.",
+      "money. `changes`: prices and releases with the seven days before and after, and `tracks` with each business's " +
+      "daily line and what was live on it. Money is in `currency`.",
     rules: [
       "A step counts PEOPLE in the window, so a person who came on two days is one. Plans and reasons count TIMES, not people.",
       "`renewals.forecast` is arithmetic on three stay rates nobody has measured yet. Never quote one as expected income.",

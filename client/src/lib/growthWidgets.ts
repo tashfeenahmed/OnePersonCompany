@@ -5,11 +5,11 @@
  * printed with the counts behind it, and a card with too few people to read
  * says so instead of drawing a percentage of nine.
  */
-import type { RankedRow, StatusTone, Widget } from "@/data/widgets";
-import type { GrowthBoards, GrowthChange, GrowthCheckout, GrowthSeason } from "@/lib/api/growthboards";
+import type { Widget } from "@/data/widgets";
+import type { Grade, PictureTone, StoryBar, StoryLevel, StoryRow } from "@/data/pictures";
+import type { GrowthBoards, GrowthChange, GrowthCheckout, GrowthSeason, GrowthStretch, GrowthTrack } from "@/lib/api/growthboards";
 import type { LiveInputs } from "./liveWidgets.ts";
 import { DASH, count, money, pct } from "./format.ts";
-import { GROWTH_WIDGETS } from "../data/growthCatalog.ts";
 
 type Built = Partial<Widget> | null;
 type Make = (g: GrowthBoards) => Built;
@@ -30,6 +30,17 @@ function country(code: string): string {
   try { name = REGIONS?.of(c) ?? c; } catch { /* not a region */ }
   return `${String.fromCodePoint(...[...c].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65))} ${name}`;
 }
+/** Shares as whole dots that add up to `of`, and never none for somebody. */
+function dots(parts: number[], of: number): number[] {
+  const total = parts.reduce((n, p) => n + p, 0);
+  if (!total) return parts.map(() => 0);
+  const out = parts.map((p) => (p > 0 ? Math.max(1, Math.round((p / total) * of)) : 0));
+  const big = out.indexOf(Math.max(...out));
+  out[big]! += of - out.reduce((n, d) => n + d, 0);
+  return out;
+}
+/** "15 in 100", or "4.5 in 100" where a whole number would hide a third of it. */
+const inHundred = (n: number, of: number) => { const v = of > 0 ? (n / of) * 100 : 0; return `${v >= 10 || v === 0 ? Math.round(v) : Math.round(v * 10) / 10} in 100`; };
 
 /* ------------------------------------------------------------- checkout */
 
@@ -61,26 +72,49 @@ const checkout: Record<string, Make> = {
   { value: DASH, sub: NO_SHOP }),
   sales: (g) => shop(g, (c) => ({ value: count(c.sales.count), sub: `${cash(g)(c.sales.money)} charged, by Stripe's count. Renewals are not in it.` }), { value: DASH, sub: NO_SHOP }),
   steps: (g) => shop(g, (c) => {
-    const list = [...(c.visitors !== null ? [{ label: "Visited", people: c.visitors }] : []), ...c.steps];
-    const kept = list.map((s, i) => (i ? s.people / (list[i - 1]!.people || 1) : 1));
+    const list = [...(c.visitors !== null ? [{ label: "Only looked", people: c.visitors }] : []), ...c.steps];
+    const stopped = list.map((s, i) => Math.max(0, s.people - (list[i + 1]?.people ?? 0)));
+    const n = dots(stopped, 1000);
+    const last = list.length - 1;
     return {
-      funnel: list.map((s, i) => ({
-        label: s.label, text: count(s.people), kept: kept[i]!,
-        note: i ? `${pct(kept[i]!, { digits: 1 })} went on. ${count(list[i - 1]!.people - s.people)} stopped.` : "Everyone who opened the site",
+      crowd: list.map((s, i) => ({
+        label: i === last ? s.label : i === 0 && c.visitors !== null ? s.label : `${s.label}, then left`, n: n[i]!, text: `${count(stopped[i]!)} people.`,
+        tone: i === last ? "won" as const : i === last - 1 ? "lost" as const : i === 0 ? "grey" as const : "dark" as const,
+        ...(i === last - 1 ? { note: "The ones to win back." } : {}),
       })),
       caption: join(
-        `${c.venture}, counted by ${c.countedBy}. Each bar is the share of the step above it.`,
+        `${c.venture}, counted by ${c.countedBy}. ${c.visitors === null ? "Each dot is one in a thousand of those who pressed something." : ""}`.trim(),
         c.stepsFrom === "names" ? "The steps were recognised by their names." : "",
         `Stripe counted ${count(c.sales.count)} sales in the same days.`, held(c)),
     };
   }),
-  payTrend: (g) => shop(g, (c) => ({
-    unit: "percent",
-    chart: [{ label: "Pay rate", points: c.daily.filter((d) => d.reached >= 20).map((d) => ({ ts: `${d.day}T00:00:00Z`, value: Math.round((d.paid / d.reached) * 1000) / 10 })) }],
-    caption: join("People who paid, of the people who reached payment that day.", held(c)),
-  })),
+  payTrend: (g) => shop(g, (c) => {
+    const days = c.daily.map((d) => ({ ...d, sale: false }));
+    const prices = (g.changes.tracks.find((k) => k.venture === c.venture)?.stretches ?? []).filter((s) => s.lane === "price" && s.to >= c.window.from && s.from <= c.window.to);
+    const level = (from: string, to: string, tone?: PictureTone): StoryLevel | null => {
+      const mine = days.filter((d) => d.day >= from && d.day <= to);
+      const reached = mine.reduce((n, d) => n + d.reached, 0);
+      const paid = mine.reduce((n, d) => n + d.paid, 0);
+      return reached ? { from: mine[0]!.day, to: mine.at(-1)!.day, value: paid / reached, text: share(paid, reached), ...(tone ? { tone } : {}) } : null;
+    };
+    const levels = prices.length ? prices.map((s) => level(s.from, s.to, s.sale ? "sale" : "flat")) : [level(c.window.from, c.window.to)];
+    const on = new Set(prices.filter((s) => s.sale).flatMap((s) => days.filter((d) => d.day >= s.from && d.day <= s.to).map((d) => d.day)));
+    return {
+      story: [{
+        name: c.venture, measure: "Share of people at the payment page who paid",
+        days: days.map((d) => ({ day: d.day, value: d.reached >= 20 ? d.paid / d.reached : null, text: share(d.paid, d.reached), more: `, ${count(d.paid)} of ${count(d.reached)}`, tone: on.has(d.day) ? "sale" as const : "flat" as const })),
+        levels: levels.filter((l) => l !== null),
+        note: "Of the people who reached the payment page each day, the share who paid. The lines are averages.",
+        lanes: prices.length ? [{
+          label: "Price",
+          bars: prices.map((s) => ({ from: s.from > c.window.from ? s.from : c.window.from, to: s.to < c.window.to ? s.to : c.window.to, label: s.label, tone: s.sale ? "sale" as const : "flat" as const, title: "", note: "", verdict: "" })),
+        }] : [],
+      }],
+      caption: held(c) || undefined,
+    };
+  }),
   devices: (g) => shop(g, (c) => {
-    const rows = c.devices.filter((d) => d.reached >= 50).sort((a, b) => b.paid / b.reached - a.paid / a.reached);
+    const rows = c.devices.filter((d) => d.reached >= 50 && d.device in DEVICES).sort((a, b) => a.paid / a.reached - b.paid / b.reached);
     const phone = c.devices.find((d) => d.device === "mobile");
     const pcs = c.devices.filter((d) => d.device === "laptop" || d.device === "desktop");
     const reached = pcs.reduce((n, d) => n + d.reached, 0);
@@ -88,8 +122,11 @@ const checkout: Record<string, Make> = {
     const gap = phone && phone.reached >= 50 && reached >= 50 && c.sales.average !== null
       ? Math.round(phone.reached * (paid / reached - phone.paid / phone.reached)) : 0;
     return {
-      ranked: rows.map((d) => ({ label: DEVICES[d.device] ?? word(d.device), value: d.paid / d.reached, text: share(d.paid, d.reached), sub: `${count(d.paid)} of ${count(d.reached)}` })),
-      caption: gap > 0 ? `If phones paid like computers, that is ${count(gap)} more sales, about ${cash(g)(gap * c.sales.average!)}.` : "People who paid, of those who reached payment.",
+      waffle: rows.map((d) => ({
+        label: DEVICES[d.device]!, icon: d.device === "mobile" ? "phone" as const : d.device as "tablet" | "laptop" | "desktop",
+        hit: Math.round((d.paid / d.reached) * 100), value: inHundred(d.paid, d.reached), note: `${count(d.paid)} of ${count(d.reached)} paid`,
+      })),
+      caption: gap > 0 ? `If phones paid like computers, that is ${count(gap)} more sales, about ${cash(g)(gap * c.sales.average!)}.` : undefined,
     };
   }),
   reasons: (g) => shop(g, (c) => {
@@ -102,12 +139,11 @@ const checkout: Record<string, Make> = {
     };
   }),
   plans: (g) => shop(g, (c) => ({
-    table: c.plans.map((p) => [
-      word(p.plan), count(p.checkouts), count(p.paid), share(p.paid, p.checkouts), p.average === null ? DASH : cash(g)(p.average, 2),
-      p.average === null ? DASH : cash(g)((p.paid / p.checkouts) * p.average * 100),
-    ]),
-    rowLines: c.plans.map((p) => `${share(p.paid, p.checkouts)} paid, ${count(p.paid)} of ${count(p.checkouts)}${p.average === null ? "" : `, ${cash(g)(p.average, 2)} each`}`),
-    caption: c.plans.length ? join("Counts checkouts, so one person who tried twice is two.", cutNote(c).replace("Visitors are", "This table is")) : "The checkout events carry no plan, so the plans cannot be told apart.",
+    waffle: c.plans.filter((p) => p.checkouts >= 50).slice(0, 4).map((p) => ({
+      label: word(p.plan), hit: Math.round((p.paid / p.checkouts) * 100), value: inHundred(p.paid, p.checkouts),
+      note: `${count(p.paid)} of ${count(p.checkouts)} paid${p.average === null ? "" : `. 100 checkouts bring ${cash(g)((p.paid / p.checkouts) * p.average * 100)}`}`,
+    })),
+    caption: c.plans.length ? join("Someone who tried twice is counted twice.", cutNote(c).replace("Visitors are", "This is")) : "The checkout events carry no plan, so the plans cannot be told apart.",
   })),
 };
 
@@ -125,8 +161,18 @@ const partly = (c: GrowthCheckout) => {
     c.buyers.read < c.buyers.people * 0.98 ? `Read for ${count(c.buyers.read)} of ${count(c.buyers.people)} buyers so far.` : "",
     unknown > 0 ? `${count(unknown)} who paid in another browser are left out.` : "");
 };
-/** Too few on either side and one buyer moves the rate by whole points. */
-const sourceRate = (s: { n: number; visitors: number | null }) => (s.visitors !== null && s.visitors >= MIN_VISITORS && s.n >= 5 ? per1000(s.n, s.visitors).toFixed(1) : null);
+/** A share as "31", and never "0" for somebody who did come. */
+const ofHundred = (v: number) => (v >= 0.095 ? String(Math.round(v * 100)) : v >= 0.0005 ? (v * 100).toFixed(1) : v > 0 ? "under 0.1" : "0");
+/** The biggest on either side, so neither a crowd that does not pay nor a small
+ *  group that does is left out. */
+function versus(rows: { label: string; flag?: string; icon?: string | null; a: number; b: number }[]) {
+  const top = (k: "a" | "b", n: number) => [...rows].sort((x, y) => y[k] - x[k]).slice(0, n);
+  return [...new Set([...top("a", 8), ...top("b", 8)])].sort((x, y) => y.a - x.a).map((r) => ({ ...r, aText: ofHundred(r.a), bText: ofHundred(r.b) }));
+}
+const ICONS: Record<string, string> = {
+  "Direct or unknown": "direct", Google: "google", GitHub: "github", Bing: "microsoftbing", DuckDuckGo: "duckduckgo", Brave: "brave", YouTube: "youtube", Reddit: "reddit", "AI chats": "chat",
+};
+const SIDES: [string, string] = ["Of 100 visitors", "Of 100 buyers"];
 
 const buyers: Record<string, Make> = {
   buyers: (g) => shop(g, (c) => {
@@ -139,31 +185,30 @@ const buyers: Record<string, Make> = {
     return c.buyers.medianMinutes === null ? { value: DASH, sub: "No buyer's visits have been read yet." }
       : { value: minutes(c.buyers.medianMinutes), sub: `from first visit to payment for the middle buyer. ${share(quick, c.buyers.known, 0)} paid within an hour.` };
   }, { value: DASH, sub: NO_SHOP }),
+  countryShare: (g) => shop(g, (c) => {
+    const all = c.countries.reduce((n, x) => ({ v: n.v + x.visitors, p: n.p + x.paid }), { v: 0, p: 0 });
+    return {
+      names: SIDES,
+      versus: versus(c.countries.map((x) => { const [flag, ...name] = country(x.country).split(" "); return { label: name.join(" ") || flag!, ...(name.length ? { flag: flag! } : {}), a: x.visitors / (all.v || 1), b: x.paid / (all.p || 1) }; })),
+      caption: join("A long grey bar with a short green one is a crowd that looks and does not buy.", cutNote(c)),
+    };
+  }),
+  sources: (g) => shop(g, (c) => ({
+    names: SIDES,
+    versus: c.visitors ? versus(c.buyers.sources.filter((s) => s.visitors !== null).map((s) => ({
+      label: s.source.replace(/^Tagged link: (.*)$/, "$1 link").replace("Direct or unknown", "Direct").replace(/^[a-z]/, (l) => l.toUpperCase()),
+      icon: ICONS[s.source] ?? (s.source.startsWith("Tagged link") ? "link" : null), a: s.visitors! / c.visitors!, b: s.n / (c.buyers.known || 1),
+    }))) : [],
+    caption: join("The first place each person came from. Direct means no site sent them.", partly(c), cutNote(c)),
+  })),
   countries: (g) => shop(g, (c) => ({
     ranked: c.countries.filter((x) => x.visitors >= MIN_VISITORS && x.paid >= 5)
-      .sort((a, b) => b.paid / b.visitors - a.paid / a.visitors).slice(0, 12)
+      .sort((a, b) => b.paid / b.visitors - a.paid / a.visitors).slice(0, 8)
       .map((x) => ({ label: country(x.country), value: per1000(x.paid, x.visitors), text: per1000(x.paid, x.visitors).toFixed(1), sub: `${count(x.paid)} of ${count(x.visitors)}` })),
     caption: join(`Countries with ${count(MIN_VISITORS)} visitors and 5 buyers or more.`, cutNote(c)),
   })),
-  quietCountries: (g) => shop(g, (c) => {
-    const all = c.countries.reduce((n, x) => ({ v: n.v + x.visitors, p: n.p + x.paid }), { v: 0, p: 0 });
-    const rows = [...c.countries].sort((a, b) => b.visitors - a.visitors).slice(0, 25).filter((x) => x.paid * all.v < all.p * x.visitors * 0.5).slice(0, 8);
-    return {
-      table: rows.map((x) => [country(x.country), count(x.visitors), count(x.reached), count(x.paid), per1000(x.paid, x.visitors).toFixed(1)]),
-      rowLines: rows.map((x) => `${count(x.paid)} buyers from ${count(x.visitors)} visitors, ${per1000(x.paid, x.visitors).toFixed(1)} per 1,000`),
-      caption: join(`Among the 25 biggest, those that buy less than half as often as the site's ${per1000(all.p, all.v).toFixed(1)} per 1,000.`, cutNote(c)),
-    };
-  }),
-  sources: (g) => shop(g, (c) => {
-    const rows = c.buyers.sources.slice(0, 20);
-    return {
-      table: rows.map((s) => [s.source, count(s.n), share(s.n, c.buyers.known, 0), s.visitors === null ? DASH : count(s.visitors), sourceRate(s) ?? DASH]),
-      rowLines: rows.map((s) => `${count(s.n)} buyers, ${share(s.n, c.buyers.known, 0)}${sourceRate(s) ? `, ${sourceRate(s)} per 1,000 visitors` : ""}`),
-      caption: join("The first place each buyer came from. Someone who returned in a new month counts as new.", partly(c), cutNote(c)),
-    };
-  }),
   firstPages: (g) => shop(g, (c) => ({
-    ranked: c.buyers.pages.slice(0, 10).map((p) => ({ label: PAGES[p.page] ?? p.page, value: p.n, text: count(p.n), sub: share(p.n, c.buyers.known, 0) })),
+    ranked: c.buyers.pages.slice(0, 6).map((p) => ({ label: PAGES[p.page] ?? p.page, value: p.n, text: count(p.n), sub: share(p.n, c.buyers.known, 0) })),
     caption: join("The page each buyer opened first.", partly(c)),
   })),
   speed: (g) => shop(g, (c) => ({
@@ -182,9 +227,13 @@ const renewals: Record<string, Make> = {
   },
   leaving: (g) => ({ value: count(g.renewals.leaving), sub: `of ${count(g.renewals.customers)} yearly customers asked to stop: ${share(g.renewals.leaving, g.renewals.customers)}, or ${cash(g)(g.renewals.leavingMoney)} a year.` }),
   renewalMonths: (g) => ({
-    unit: g.currency === "USD" ? "usd" : "count",
-    daily: g.renewals.months.map((m) => ({ day: `${m.month}-01`, total: m.money, label: `${monthName(m.month)}: ${count(m.customers)} customers`, tick: MONTHS[+m.month.slice(5, 7) - 1] })),
-    caption: "What comes in if everyone who has not asked to leave pays again.",
+    unit: g.currency === "USD" ? "usd" : "count", dailySplit: "Staying and leaving", dailyOpen: "split",
+    daily: g.renewals.months.filter((m, i, all) => m.customers + m.leaving > 0 || all.slice(0, i).some((x) => x.customers)).map((m) => ({
+      day: `${m.month}-01`, total: m.money + m.leavingMoney, text: cash(g)(m.money),
+      label: `${monthName(m.month)}: ${count(m.customers)} due, ${count(m.leaving)} leaving`, tick: MONTHS[+m.month.slice(5, 7) - 1],
+      parts: [{ label: "Due to pay again", value: m.money }, { label: "Already leaving", value: m.leavingMoney, tone: "bad" as const }],
+    })),
+    caption: g.renewals.customers ? "Yearly customers, by the month their year ends. The figure on each bar is its green part: those who have not asked to leave." : "No yearly customer yet.",
   }),
   forecast: (g) => ({
     ranked: [...g.renewals.forecast].reverse().map((f) => ({ label: `${f.stay} in 100 stay`, value: f.money, text: cash(g)(f.money), sub: `${count(f.customers)} customers` })),
@@ -192,115 +241,154 @@ const renewals: Record<string, Make> = {
       ? `Three guesses. So far ${count(g.renewals.tested.stayed)} of ${count(g.renewals.tested.due)} customers who reached a renewal stayed.`
       : "Three guesses, not a prediction. Too few customers have reached a renewal to know the real share.",
   }),
-  renewalTable: (g) => {
-    const rows = g.renewals.months.filter((m) => m.customers || m.leaving);
-    return {
-      table: rows.map((m) => [monthName(m.month), count(m.customers), cash(g)(m.money), count(m.leaving), cash(g)(m.leavingMoney)]),
-      rowLines: rows.map((m) => `${count(m.customers)} due, ${cash(g)(m.money)}. ${count(m.leaving)} leaving.`),
-      caption: rows.length ? "Customers due are those who have not asked to leave." : "No yearly customer yet.",
-    };
-  },
   moneySplit: (g) => ({
     unit: g.currency === "USD" ? "usd" : "count", dailySplit: "By kind", dailyOpen: "split",
     daily: g.renewals.split.map((m) => ({
-      day: `${m.month}-01`, total: m.once + m.first + m.renewal, label: monthName(m.month), tick: MONTHS[+m.month.slice(5, 7) - 1],
+      day: `${m.month}-01`, total: m.once + m.first + m.renewal, text: cash(g)(m.once + m.first + m.renewal), label: monthName(m.month), tick: MONTHS[+m.month.slice(5, 7) - 1],
       parts: [{ label: "One-time", value: m.once }, { label: "First year of a plan", value: m.first }, { label: "Renewals", value: m.renewal }],
     })),
     caption: g.renewals.splitFrom ? `Stripe charges, held since ${dayName(g.renewals.splitFrom)} ${g.renewals.splitFrom.slice(0, 4)}. The first and last month are not whole.` : "No charge yet.",
   }),
-  joined: (g) => {
-    const rows = g.renewals.joined.filter((j) => j.joined >= 10);
-    return {
-      table: rows.map((j) => [monthName(j.month), count(j.joined), count(j.gone), count(j.leaving), share(j.gone + j.leaving, j.joined)]),
-      rowLines: rows.map((j) => `${count(j.gone + j.leaving)} of ${count(j.joined)} stopped or leaving, ${share(j.gone + j.leaving, j.joined)}`),
-      caption: "Yearly customers. Months with fewer than 10 are left out. Newer months have had less time to leave.",
-    };
-  },
+  joined: (g) => ({
+    ranked: g.renewals.joined.filter((j) => j.joined >= 10).map((j) => ({
+      label: monthName(j.month), value: (j.gone + j.leaving) / j.joined, text: inHundred(j.gone + j.leaving, j.joined), sub: `${count(j.gone + j.leaving)} of ${count(j.joined)}`, tone: "bad" as const,
+    })),
+    caption: "Yearly customers who stopped or asked to. Newer months have had less time to leave.",
+  }),
 };
 
 /* ---------------------------------------------------------- next winner */
 
+/** The steps the server grades, by its own names. */
+const STEPS: { label: string; head: string; text: (rate: number, cash: (n: number, digits?: number) => string) => string }[] = [
+  { label: "Visit to sign-up", head: "Join", text: (r) => pct(r, { digits: r < 0.1 ? 1 : 0 }) },
+  { label: "Coming back", head: "Come back", text: (r) => pct(r, { digits: 0 }) },
+  { label: "Paying", head: "Pay, per 100", text: (r, money) => money(r * 100, r < 0.1 ? 2 : 0) },
+];
+/** Ten bars for a window, whatever its length: a day is noise at this size. */
+function bunch(points: number[], into = 10): number[] {
+  const size = points.length / into;
+  return size <= 1 ? points : Array.from({ length: into }, (_, i) => points.slice(Math.round(i * size), Math.round((i + 1) * size)).reduce((n, v) => n + v, 0));
+}
+/** "+57%" up to double, and "2.7 times" from there, which is easier to picture. */
+const timesText = (times: number) => (times >= 2 ? `${times >= 10 ? Math.round(times) : Math.round(times * 10) / 10} times` : `${times > 1 ? "+" : ""}${Math.round((times - 1) * 100)}%`);
+
+/** Where mail services start to act against a sender. */
+const LOST = 0.05;
+
 const products: Record<string, Make> = {
   products: (g) => {
-    const rows = g.products.rows;
-    const back = (p: (typeof rows)[number]) => (p.cameBack === null ? DASH : share(p.cameBack, p.tracked, 0));
-    const n = (v: number | null) => (v === null ? DASH : count(v));
+    const rows = g.products.rows.filter((p) => p.steps.length);
+    const grade = (against: number | null): Grade | null => (against === null ? null : against >= 1.5 ? "strong" : against <= 0.67 ? "weak" : "usual");
     return {
-      rowHosts: rows.map((p) => p.host),
-      table: rows.map((p) => [p.name, n(p.people), n(p.signups), n(p.installs), back(p), p.sales ? count(p.sales) : DASH, p.money ? cash(g)(p.money) : DASH, p.weakest ?? DASH]),
-      rowLines: rows.map((p) => [
-        p.people === null ? "" : `${count(p.people)} visits`, p.signups === null ? "" : `${count(p.signups)} sign-ups`, p.installs === null ? "" : `${count(p.installs)} installs`,
-        p.cameBack === null ? "" : `${back(p)} came back`, p.money ? cash(g)(p.money) : "", p.weakest ? `weakest: ${p.weakest.toLowerCase()}` : "",
-      ].filter(Boolean).join(" · ")),
+      gradeHeads: ["Visits", STEPS.map((s) => s.head), "Money"],
+      grades: rows.map((p) => {
+        const cells = STEPS.map((s) => { const x = p.steps.find((y) => y.label === s.label); return { text: x ? s.text(x.rate, cash(g)) : DASH, grade: x ? grade(x.against) : null, against: x?.against ?? null }; });
+        const weak = cells.flatMap((c, i) => (c.grade === "weak" ? [{ i, against: c.against! }] : [])).sort((a, b) => a.against - b.against)[0];
+        return { name: p.name, host: p.host, lead: p.people === null ? DASH : count(p.people), cells: cells.map(({ text, grade: of }) => ({ text, grade: of })), end: p.money ? cash(g)(p.money) : DASH, worst: weak?.i ?? null };
+      }),
       caption: join(
-        "Visits leave out likely bots. Came back means a day or more after joining. Weakest is the step furthest below your other products.",
-        g.products.spread ? "Google Play pays by month, so its part is spread over the days." : "",
-        `Installs run to ${dayName(g.products.installsTo)}, the last day the stores reported.`),
+        "Each step against the middle of your apps. Join: visitors who sign up. Come back: a day or more after joining. Pay per 100: the money from every 100 sign-ups or installs. A dash has too few people to say.",
+        g.products.spread ? "Google Play pays by month, so its part is spread over the days." : ""),
     };
   },
-  growing: (g) => {
-    const rows = g.products.rows.flatMap((p): (RankedRow & { grow: number })[] => {
-      const [now, was, what] = p.sales + p.salesBefore >= 30 ? [p.sales, p.salesBefore, "sales"]
-        : p.signups !== null ? [p.signups, p.signupsBefore ?? 0, "sign-ups"] : [p.installs ?? 0, p.installsBefore ?? 0, "installs"];
-      if (now < 20 || was < 5) return [];
-      const grow = now / was - 1;
-      return [{ grow, label: p.name, host: p.host, value: Math.max(0, grow), text: `${grow > 0 ? "+" : ""}${Math.round(grow * 100)}%`, sub: `${count(was)} to ${count(now)} ${what}` }];
-    }).sort((a, b) => b.grow - a.grow);
-    return {
-      ranked: rows.slice(0, 10).map(({ grow: _grow, ...r }) => r),
-      caption: `Against the ${g.days} days before. Products with fewer than 20 now or 5 before are left out.`,
-    };
-  },
+  growing: (g) => ({
+    trends: g.products.rows.flatMap((p) => {
+      if (!p.trend) return [];
+      const half = p.trend.points.length / 2;
+      const was = p.trend.points.slice(0, half);
+      const now = p.trend.points.slice(half);
+      const [a, b] = [was, now].map((l) => l.reduce((n, v) => n + v, 0)) as [number, number];
+      if (b < 20 && a < 20 || a < 5) return [];
+      const times = b / a;
+      return [{ times, name: p.name, host: p.host, before: bunch(was), now: bunch(now), value: count(b), note: `${p.trend.measure}, was ${count(a)}`, move: timesText(times), tone: times >= 1.1 ? "good" as const : times <= 0.9 ? "bad" as const : "flat" as const }];
+    }).sort((a, b) => b.times - a.times).map(({ times: _times, ...t }) => t),
+    caption: `Grey is the ${g.days} days before, colour is the last ${g.days} days. Each app has its own scale. Installs run to ${dayName(g.products.installsTo)}, the last day the stores reported.`,
+  }),
   realVisits: (g) => {
     const rows = g.products.rows.filter((p) => p.visits !== null && p.likelyBots > 0).sort((a, b) => b.likelyBots - a.likelyBots).slice(0, 12);
     return {
       names: ["Likely people", "All visits"], log: true,
-      dumbbell: rows.map((p) => ({ label: p.name, a: Math.max(1, p.people!), b: p.visits!, text: `${count(p.people!)} of ${count(p.visits!)}`, sub: `${share(p.likelyBots, p.visits!, 0)} likely bots` })),
+      dumbbell: rows.map((p) => ({ label: p.name, host: p.host, a: Math.max(1, p.people!), b: p.visits!, text: `${count(p.people!)} of ${count(p.visits!)}`, sub: `${share(p.likelyBots, p.visits!, 0)} likely bots` })),
       caption: rows.length ? "Takes off sudden bursts and screens only automatic browsers use. Steady bots stay in, so the real number can be lower." : "No sign of bots in this window.",
     };
   },
   mail: (g) => ({
-    ranked: g.products.mail.filter((m) => m.lost).slice(0, 10).map((m) => ({ label: m.name, value: m.lost / m.sent, text: share(m.lost, m.sent, 0), sub: `${count(m.lost)} of ${count(m.sent)}` })),
-    caption: g.products.mail.length ? "Bounced or blocked, of all emails sent. Above 5% mail services start to distrust the sender." : "No email was sent in this window.",
+    ranked: g.products.mail.filter((m) => m.lost).slice(0, 10).map((m) => ({ label: m.name, host: m.domain, ...(m.lost / m.sent > LOST ? { tone: "bad" as const } : {}), value: m.lost / m.sent, text: share(m.lost, m.sent, 0), sub: `${count(m.lost)} of ${count(m.sent)}` })),
+    rankedLimit: LOST,
+    caption: g.products.mail.length ? "Bounced or blocked, of all emails sent. The line is 5%: past it, mail services start to distrust the sender." : "No email was sent in this window.",
   }),
 };
 
 /* ---------------------------------------------------------- did it work */
 
 const priceText = (g: GrowthBoards, s: GrowthSeason) =>
-  s.prices.map((p) => `${p.low === p.high ? cash(g)(p.low, p.low % 1 ? 2 : 0) : `${cash(g)(p.low, 2)} to ${cash(g)(p.high, 2)}`}${p.kind === "first" ? " yearly" : " once"}`).join(", ");
-const MEASURES: Record<string, string> = { sales: "Sales", "sign-ups": "Sign-ups", installs: "Installs" };
-const moved = (c: GrowthChange) => (c.change === null ? DASH : `${c.change > 0 ? "+" : ""}${Math.round(c.change * 100)}%`);
-const sideText = (c: GrowthChange, s: GrowthChange["before"]) =>
-  c.measure === "sales" && s.visits ? `${per1000(s.events, s.visits).toFixed(1)} per 1,000 visits` : `${(s.events / (s.days || 1)).toFixed(1)} a day`;
-/** "1 to 26 sign-ups", or for sales the rate, because visits move too. */
-const fromTo = (c: GrowthChange) => (c.measure === "sales" && c.before.visits && c.after.visits
-  ? `${per1000(c.before.events, c.before.visits).toFixed(1)} to ${per1000(c.after.events, c.after.visits).toFixed(1)} sales per 1,000`
-  : `${count(c.before.events)} to ${count(c.after.events)} ${c.measure}`);
-const verdictText = (c: GrowthChange) => (c.waiting ? "Too early" : !c.sure ? "Could be chance" : `${c.verdict === "better" ? "Better" : "Worse"}${c.mixed ? ", mixed" : ""}`);
-const verdictTone = (c: GrowthChange): StatusTone | null => (c.waiting || !c.sure ? null : c.verdict === "better" ? "ok" : "bad");
-const titled = (c: GrowthChange) => `${c.venture}: ${c.title.replace(/:.*/, "").toLowerCase()}`;
+  s.prices.map((p) => `${cash(g)(p.low, p.low % 1 ? 2 : 0)}${p.kind === "first" ? " yearly" : " once"}`).join(", ");
+const toneOf = (c: GrowthChange | null): PictureTone => (!c || c.waiting ? "wait" : !c.sure ? "flat" : c.verdict === "better" ? "good" : "bad");
+const moved = (c: GrowthChange) => (c.change === null ? "" : `${c.change > 0 ? "+" : ""}${Math.round(c.change * 100)}%`);
+/** A side as one level: sales in every 1,000 visits, or so many a day. */
+const levelOf = (c: GrowthChange, s: GrowthChange["before"]) => (c.measure === "sales" && c.before.visits && c.after.visits ? per1000(s.events, s.visits) : s.events / (s.days || 1));
+const levelText = (v: number) => (v >= 10 ? count(Math.round(v)) : String(Math.round(v * 10) / 10));
+const PER: Record<GrowthChange["measure"], string> = { sales: "Sales in every 1,000 visits", "sign-ups": "Sign-ups a day", installs: "Installs a day" };
+const dayAfter = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-function best(g: GrowthBoards, verdict: "better" | "worse"): Built {
-  const rows = g.changes.changes.filter((c) => c.sure && c.verdict === verdict && c.change !== null)
-    .sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!)).slice(0, 8);
+function bar(s: GrowthStretch, k: GrowthTrack): StoryBar {
+  const c = s.change;
+  const weekly = s.lane === "release" && !!c && c.from !== c.to;
+  const label = s.lane === "price" ? s.label : weekly ? `${s.label} update${s.label === "1" ? "" : "s"}` : s.label;
+  const title = weekly ? `${label} in the week from ${dayName(s.from)}:` : `${label}, ${dayName(s.from)}:`;
+  const tone = toneOf(c);
+  if (!c) return { from: s.from, to: s.to, label, tone, title, note: s.from === k.days[0]?.day ? "already running when these days start." : "there is no full week on each side to compare.", verdict: "" };
+  const before = levelOf(c, c.before);
+  const after = levelOf(c, c.after);
+  const unit = c.measure === "sales" ? "sales in every 1,000 visits" : `${c.measure} a day`;
+  /* The server compares from the day after a release, and from the day itself
+     for a price and for a week of releases. */
+  const start = c.kind === "release" && !weekly ? dayAfter(c.from, 1) : c.from;
   return {
-    ranked: rows.map((c) => ({ label: titled(c), value: Math.abs(c.change!), text: moved(c), sub: `${dayName(c.from)} · ${fromTo(c)}${c.mixed ? " · mixed" : ""}` })),
-    caption: rows.length
-      ? `Last ${g.changes.lookBack} days. Only changes too big to be luck. ${rows.some((c) => c.mixed) ? "Mixed means a price and a release moved together." : ""}`.trim()
-      : `Nothing in the last ${g.changes.lookBack} days was clear enough to call ${verdict}.`,
+    from: s.from, to: s.to, label, tone, title, ...(weekly ? { minor: true as const } : {}), ...(moved(c) ? { move: moved(c) } : {}),
+    note: `${levelText(before)} ${unit} before, ${levelText(after)} after.`,
+    verdict: [
+      c.waiting ? `Too early to say: ${c.after.days} days so far.` : !c.sure ? "No clear change: this could be luck." : `${c.verdict === "better" ? "Helped" : "Hurt"}: ${moved(c)}.`,
+      c.sure && c.mixed ? (c.kind === "price" ? "An update came out in the same days." : "The price changed in the same days.") : "",
+    ].filter(Boolean).join(" "),
+    before: { from: dayAfter(c.from, -7), to: dayAfter(c.from, -1), value: before, text: levelText(before) },
+    after: { from: start, to: dayAfter(start, Math.max(0, c.after.days - 1)), value: after, text: levelText(after) },
   };
 }
 
 const changes: Record<string, Make> = {
-  timeline: (g) => ({
-    unit: g.currency === "USD" ? "usd" : "count", dailySplit: "By product",
-    daily: g.changes.daily.map((d) => ({
-      day: d.day, total: d.total, parts: d.parts,
-      marks: d.marks.map((m) => ({ kind: m.kind, label: `${m.venture}: ${m.title}` })),
-    })),
-    caption: "Stripe charges each day. A diamond is a price change, a dot is a release.",
+  story: (g) => ({
+    story: g.changes.tracks.map((k): StoryRow => {
+      const perVisit = k.measure === "sales" && k.days.some((d) => d.visits);
+      const lane = (id: GrowthStretch["lane"], label: string) => ({ label, bars: k.stretches.filter((s) => s.lane === id).map((s) => bar(s, k)) });
+      return {
+        name: k.venture, host: k.host, measure: perVisit || k.measure !== "sales" ? PER[k.measure] : "Sales a day",
+        days: k.days.map((d) => {
+          const value = perVisit ? (d.visits ? per1000(d.n, d.visits) : null) : d.n;
+          return { day: d.day, value, text: value === null ? "not read yet" : perVisit ? levelText(value) : count(d.n), ...(value === null ? {} : { more: perVisit ? ` per 1,000, ${count(d.n)} sales` : ` ${k.measure}` }) };
+        }),
+        lanes: [lane("price", "Price"), lane("release", "Updates")].filter((l) => l.bars.length),
+      };
+    }),
+    caption: g.changes.tracks.length
+      ? "Last 90 days. Pick a bar: the dark days are the week before it, the coloured days are the week after. Green and orange are only for changes too big to be luck."
+      : "No release or price change with a full week on each side.",
   }),
+  swing: (g) => {
+    /* A release beside a price change is left out: the price is the likelier cause. */
+    const clear = g.changes.changes.filter((c) => c.sure && c.change !== null && !(c.mixed && c.kind === "release")).sort((a, b) => b.change! - a.change!);
+    const rows = clear.length > 16 ? [...clear.slice(0, 8), ...clear.slice(-8)] : clear;
+    const host = new Map(g.changes.tracks.map((k) => [k.venture, k.host]));
+    return {
+      swing: rows.map((c) => ({
+        name: c.venture, host: host.get(c.venture) ?? null, times: 1 + c.change!, text: c.change! >= 1 ? timesText(1 + c.change!) : moved(c),
+        label: c.kind === "price" ? c.title.replace(/:.*/, "") : c.title.replace(/^(App|Release) /, "").replace(/ releases? in the week/, (m) => (m.includes("releases") ? " updates" : " update")),
+        note: `${dayName(c.from)}: ${levelText(levelOf(c, c.before))} to ${levelText(levelOf(c, c.after))} ${c.measure === "sales" ? "per 1,000" : "a day"}`,
+      })),
+      caption: rows.length ? `Last 90 days${clear.length > rows.length ? ", the 8 biggest each way" : ""}. The week after each change against the week before. Only changes too big to be luck, and no update from a week when the price changed too. Bars stop at 4 times.` : "Nothing in the last 90 days was clear enough to call.",
+    };
+  },
   saleLift: (g) => {
     const card = g.changes.scorecards[0];
     const rows = (card?.rows ?? []).filter((r) => r.visits);
@@ -316,39 +404,19 @@ const changes: Record<string, Make> = {
     return { value: `${change > 0 ? "+" : ""}${change}%`, sub: `money per visit on ${card!.venture}: ${cash(g)(on, 2)} per 1,000 visits on sale, ${cash(g)(off, 2)} at full price.` };
   },
   scorecard: (g) => {
-    const rows = g.changes.scorecards.flatMap((s) => s.rows.map((r) => ({ ...r, venture: s.venture }))).slice(0, 20);
-    const top = Math.max(...rows.map((r) => (r.visits ? r.money / r.visits : 0)));
     const many = g.changes.scorecards.length > 1;
+    const rows = g.changes.scorecards.flatMap((s) => s.rows.map((r) => ({ ...r, venture: s.venture }))).filter((r) => r.visits).slice(0, 12);
     return {
-      rowTones: rows.map((r) => (r.visits && r.money / r.visits === top ? "ok" as const : null)),
-      table: rows.map((r) => [
-        `${many ? `${r.venture}, ` : ""}${dayName(r.from)} to ${dayName(r.to)}${r.sale ? ", sale" : ""}`, priceText(g, r), count(r.days),
-        r.visits ? per1000(r.sales, r.visits).toFixed(2) : DASH, r.visits ? cash(g)(per1000(r.money, r.visits), 2) : DASH, cash(g)(r.money / r.days),
-      ]),
-      rowLines: rows.map((r) => `${priceText(g, r)}. ${r.visits ? `${cash(g)(per1000(r.money, r.visits), 2)} per 1,000 visits, ` : ""}${cash(g)(r.money / r.days)} a day for ${count(r.days)} days.`),
-      caption: rows.length ? "Found from what people paid. The green dot earned the most per visit." : "The price has not changed yet, or there are too few sales to see it.",
-    };
-  },
-  wins: (g) => best(g, "better"),
-  losses: (g) => best(g, "worse"),
-  beforeAfter: (g) => {
-    const rows = g.changes.changes.slice(0, 40);
-    return {
-      rowTones: rows.map(verdictTone),
-      table: rows.map((c) => [`${c.venture}: ${c.title}`, dayName(c.from), MEASURES[c.measure] ?? c.measure, sideText(c, c.before), sideText(c, c.after), moved(c), verdictText(c)]),
-      rowLines: rows.map((c) => `${dayName(c.from)} · ${c.measure} ${moved(c)} · ${verdictText(c).toLowerCase()}`),
-      caption: rows.length
-        ? `Last ${g.changes.lookBack} days. A product that ships more than once a week is compared week by week.`
-        : "No release or price change with a full week on each side.",
+      ranked: rows.map((r) => ({
+        label: `${many ? `${r.venture}, ` : ""}${dayName(r.from)} to ${dayName(r.to)}`, value: per1000(r.money, r.visits!), text: `${cash(g)(per1000(r.money, r.visits!))}${r.sale ? " on sale" : ""}`,
+        sub: priceText(g, r), tone: r.sale ? "sale" as const : "flat" as const,
+      })),
+      caption: rows.length ? "Blue is a sale, grey is the full price. Found from what people paid." : "The price has not changed yet, or there are too few sales to see it.",
     };
   },
 };
 
 export const GROWTH_BUILDERS: Record<string, (d: LiveInputs) => Built> = Object.fromEntries(
   Object.entries({ ...checkout, ...buyers, ...renewals, ...products, ...changes })
-    .map(([id, make]) => [`growthboards.${id}`, ({ growthBoards: g }: LiveInputs): Built => {
-      const built = g ? make(g) : null;
-      /* A live table brings its own headings: the catalogue's are example data. */
-      return built?.table ? { ...built, headers: GROWTH_WIDGETS[`growthboards.${id}`]!.headers } : built;
-    }]),
+    .map(([id, make]) => [`growthboards.${id}`, ({ growthBoards: g }: LiveInputs): Built => (g ? make(g) : null)]),
 );

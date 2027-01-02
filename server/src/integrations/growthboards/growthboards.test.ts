@@ -147,10 +147,38 @@ test("the document counts people once, money by Stripe, and rates by device and 
   assert.deepEqual(c.sales, { count: 2, money: 60, average: 30 }, "a renewal is not a checkout sale");
   assert.equal(c.onePoint, 12, "40 people x 1% x $30");
   assert.deepEqual(c.buyers.sources, [{ source: "Google", n: 1, visitors: null }]);
-  assert.equal(doc.changes.daily.at(-1)!.total, 80, "the income line has every charge");
   const shop = doc.products.rows.find((r) => r.id === "shop")!;
   assert.deepEqual([shop.sales, shop.money], [3, 80], "Shop Pro is Shop's, by its name");
   assert.equal(shop.visits, 300, "thirty finished days: not today, and not one short");
+  assert.equal(shop.trend, null, "three sales are no trend, and it has no sign-ups or app");
+});
+
+test("a business has one row of changes, each bar until the next one, on the scale of its own days", () => {
+  for (const id of ["users", "appstore"]) upsertPlugin(id, true, null);
+  const users = insertAccount("users", "Shop");
+  const yesterday = addDays(now().slice(0, 10), -1);
+  let id = 0;
+  /* Two sign-ups a day, and six from the day after the second release. */
+  const second = addDays(yesterday, -20);
+  for (const day of days(addDays(yesterday, -60), 61)) for (let i = 0; i < (day > second ? 6 : 2); i++)
+    row("activity_users", { account_id: users, product: "Shop", user_id: `u${++id}`, created_at: `${day}T09:00:00.000Z`, seen_at: now() });
+  const store = insertAccount("appstore", "store");
+  row("venture_links", { venture_id: "shop", plugin: "appstore", entity: "app1", source: "owner", created_at: now() });
+  const ship = (version: string, day: string) => row("mobile_versions", { account_id: store, app: "app1", version, store_state: "READY_FOR_SALE", created: `${day}T08:00:00Z`, seen_at: now() });
+  ship("1.0", addDays(yesterday, -40)); ship("1.1", second); ship("1.1.1", addDays(second, 1));
+  forgetGrowthBoards();
+  const doc = growthBoards(30);
+  const track = doc.changes.tracks.find((k) => k.venture === "Shop")!;
+  assert.equal(track.measure, "sign-ups");
+  assert.equal(track.days.length, 90);
+  assert.deepEqual(track.stretches.map((s) => [s.lane, s.from, s.to, s.label]), [
+    ["release", addDays(yesterday, -40), addDays(second, -1), "1.0"],
+    ["release", second, yesterday, "1.1 to 1.1.1"],
+  ], "a fix the day after belongs to the release it fixes");
+  const c = track.stretches[1]!.change!;
+  assert.deepEqual([c.before.events, c.after.events, c.change, c.verdict], [14, 42, 2, "better"]);
+  const trend = doc.products.rows.find((r) => r.id === "shop")!.trend!;
+  assert.deepEqual([trend.measure, trend.points.length, trend.points.at(-1)], ["sign-ups", 60, 6]);
 });
 
 test("OpenPanel is read once it knows who paid, and Umami until then", () => {

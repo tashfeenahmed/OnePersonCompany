@@ -339,6 +339,27 @@ function products(days: number, fx: Exchange, money: Charge[], apps: ReturnType<
       WHERE heuristic = 'headless-screen' AND last_seen >= ? GROUP BY website_id`, addDays(today(), -4));
   const umamiSites = umamiWebsites();
 
+  /* The days of both windows, oldest first, in whatever this product is judged
+     by: sales where it has enough of them, then sign-ups, then installs. */
+  const joinedOn = new Map<number, Map<string, number>>();
+  for (const r of all<{ account_id: number; day: string; n: number }>(
+    `SELECT account_id, substr(created_at,1,10) AS day, COUNT(DISTINCT COALESCE(email_hash, user_id)) AS n FROM activity_users
+      WHERE COALESCE(population, 'customer') NOT IN ('admin', 'internal') AND substr(created_at,1,10) BETWEEN ? AND ? GROUP BY account_id, day`, old.from, now.to))
+    joinedOn.set(r.account_id, (joinedOn.get(r.account_id) ?? new Map()).set(r.day, r.n));
+  const trendOf = (id: string, sells: boolean, joins: boolean, mine: number[], app: typeof apps.apps) => {
+    const perDay = new Map<string, number>();
+    const put = (day: string, n: number) => perDay.set(day, (perDay.get(day) ?? 0) + n);
+    if (sells) for (const c of money) { if (c.venture === id) put(c.day, 1); }
+    else if (joins) for (const a of mine) for (const [day, n] of joinedOn.get(a) ?? []) put(day, n);
+    else if (app.length) for (const a of app) for (const d of a.daily) put(d.day, d.ios + d.android);
+    else return null;
+    const installs = !sells && !joins;
+    return {
+      measure: sells ? "sales" as const : joins ? "sign-ups" as const : "installs" as const,
+      points: dayList(...(installs ? [appOld.from, appNow.to] as const : [old.from, now.to] as const)).map((d) => perDay.get(d) ?? 0),
+    };
+  };
+
   const rows = ventures.map((v) => {
     const keys = new Set(sitesOfVenture(v).map((s) => `${s.source}:${s.website_id}`));
     const mine = sites.filter((s) => keys.has(`${s.source}:${s.entity}`));
@@ -363,6 +384,8 @@ function products(days: number, fx: Exchange, money: Charge[], apps: ReturnType<
       installs: app.length ? installs(appNow) : null, installsBefore: app.length ? installs(appOld) : null,
       sales: sold.length, salesBefore: soldOld.length,
       money: cents(sum(sold, (c) => c.net) + (stores.byVenture.get(v.id) ?? 0)), storeMoney: cents(stores.byVenture.get(v.id) ?? 0),
+      trend: trendOf(v.id, sold.length + soldOld.length >= 30, held.length > 0, accounts.filter((a) => ownerOf(a) === v.id).map((a) => a.id), app),
+      steps: [] as { label: string; rate: number; against: number | null }[],
       weakest: null as string | null,
     };
   }).filter((r) => (r.people ?? 0) >= 20 || (r.signups ?? 0) > 0 || (r.installs ?? 0) >= 20 || r.money > 0);
@@ -376,10 +399,10 @@ function products(days: number, fx: Exchange, money: Charge[], apps: ReturnType<
   ];
   const middle = RATES.map((s) => median(rows.map(s.of).filter((x): x is number => x !== null)));
   for (const r of rows) {
+    r.steps = RATES.flatMap((s, i) => { const x = s.of(r); return x === null ? [] : [{ label: s.label, rate: x, against: middle[i] ? x / middle[i]! : null }]; });
     if ((r.people ?? 0) < 200 && (r.signups ?? 0) < 50 && (r.installs ?? 0) < 50) { r.weakest = "Too few visitors"; continue; }
-    const marks = RATES.map((s, i) => { const x = s.of(r); return x === null || !middle[i] ? null : { label: s.label, ratio: x / middle[i]! }; })
-      .filter((m) => m !== null).sort((a, b) => a.ratio - b.ratio);
-    r.weakest = marks[0] && marks[0].ratio <= 1 ? marks[0].label : null;
+    const least = r.steps.filter((s) => s.against !== null).sort((a, b) => a.against! - b.against!)[0];
+    r.weakest = least && least.against! <= 1 ? least.label : null;
   }
   rows.sort((a, b) => b.money - a.money || (b.signups ?? 0) - (a.signups ?? 0) || (b.people ?? 0) - (a.people ?? 0));
 
@@ -399,14 +422,21 @@ export type Change = {
   measure: "sales" | "sign-ups" | "installs"; before: Side; after: Side;
   change: number | null; verdict: Verdict; sure: boolean; mixed: boolean; waiting: boolean;
 };
+/** One bar of a business's row of changes: what was live, from which day to
+ *  which, and the comparison at its start where there is one. */
+export type Stretch = { lane: "price" | "release"; from: string; to: string; label: string; sale?: boolean; change: Change | null };
+export type Track = {
+  venture: string; host: string | null; measure: Change["measure"];
+  days: { day: string; n: number; visits: number | null }[]; stretches: Stretch[];
+};
 const LOOK_BACK = 90;
 const WEEK = 7;
 
-function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<typeof appsDoc>) {
+function changes(fx: Exchange, money: Charge[], apps: ReturnType<typeof appsDoc>) {
   const ventures = ventureRows();
   const start = addDays(today(), -LOOK_BACK);
   const list: Change[] = [];
-  const marks: { day: string; venture: string; kind: "price" | "release"; title: string; n: number }[] = [];
+  const tracks: Track[] = [];
   const cards: { venture: string; rows: (Season & { days: number; visits: number | null; sales: number; money: number })[] }[] = [];
   const priceWord = (s: Season) =>
     s.prices.map((p) => `${fx.display === "USD" ? "$" : ""}${p.low === p.high ? p.low : `${p.low} to ${p.high}`}${p.kind === "first" ? " yearly" : " once"}`).join(", ");
@@ -447,6 +477,10 @@ function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<t
     else if (sum([...app.values()], (n) => n) >= 30) { measure = "installs"; for (const [d, n] of app) put(d, n); }
 
     const lastDay = measure === "installs" ? shopDay : addDays(today(), -1);
+    const stretches: Stretch[] = [];
+    /* One tool for the whole picture where one covers it, so the line and
+       every comparison on it are on the same scale. */
+    const whole = measure === "sales" ? visitsOver(counted, start, addDays(lastDay, -2)) : null;
     const side = (from: string, to: string, visits: Map<string, number> | null): Side => {
       const range = dayList(from, to).filter((d) => d <= lastDay && (!visits || visits.has(d)));
       return {
@@ -457,25 +491,28 @@ function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<t
         visits: visits ? sum(range, (d) => visits.get(d)!) : 0, days: range.length,
       };
     };
-    const add = (c: Pick<Change, "kind" | "title" | "from" | "to">, before: [string, string], after: [string, string]) => {
-      if (!measure || before[0] < start) return;
-      const visits = measure === "sales" ? visitsOver(counted, before[0], after[1] < lastDay ? after[1] : lastDay) : null;
+    const add = (c: Pick<Change, "kind" | "title" | "from" | "to">, before: [string, string], after: [string, string]): Change | null => {
+      if (!measure || before[0] < start) return null;
+      const visits = measure === "sales" ? whole ?? visitsOver(counted, before[0], after[1] < lastDay ? after[1] : lastDay) : null;
       const b = side(...before, visits);
       const a = side(...after, visits);
       const r = compare(b, a);
       const waiting = a.days < WEEK;
       /* A week that is not over yet gets its figures and no verdict. */
-      list.push({ venture: v.name, ...c, measure, before: b, after: a, ...r, ...(waiting ? { verdict: "same" as const, sure: false } : {}), mixed: false, waiting });
+      if (a.days < 3 || b.days < WEEK) return null;
+      const made: Change = { venture: v.name, ...c, measure, before: b, after: a, ...r, ...(waiting ? { verdict: "same" as const, sure: false } : {}), mixed: false, waiting };
+      list.push(made);
+      return made;
     };
 
     /* Prices, for a business with enough sales to read one from them. */
     if (fresh.length >= 30) {
       const found = seasons(fresh.map((c): Sale => ({ day: c.day, kind: c.kind, amount: c.raw })));
       found.forEach((s, i) => {
-        if (!i) return;
         const title = s.sale ? `Sale on: ${priceWord(s)}` : `Full price: ${priceWord(s)}`;
-        marks.push({ day: s.from, venture: v.name, kind: "price", title, n: 1 });
-        add({ kind: "price", title, from: s.from, to: s.from }, [addDays(s.from, -WEEK), addDays(s.from, -1)], [s.from, addDays(s.from, WEEK - 1)]);
+        const change = i ? add({ kind: "price", title, from: s.from, to: s.from }, [addDays(s.from, -WEEK), addDays(s.from, -1)], [s.from, addDays(s.from, WEEK - 1)]) : null;
+        const to = i === found.length - 1 || s.to > lastDay ? lastDay : s.to;
+        if (to >= start && found.length > 1) stretches.push({ lane: "price", from: s.from > start ? s.from : start, to, label: s.sale ? "Sale" : "Full price", sale: s.sale, change });
       });
       if (found.length > 1) {
         const last = found.at(-1)!.to;
@@ -502,23 +539,35 @@ function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<t
     /* A business that ships more than once a week cannot be judged release by
        release, because each one's "after" is the next one's "before". Its
        weeks are compared instead. */
-    for (const day of new Set(out.map((r) => r.day))) {
-      const same = out.filter((r) => r.day === day);
-      marks.push({ day, venture: v.name, kind: "release", title: same.length === 1 ? same[0]!.title : `${same.length} releases`, n: same.length });
-    }
     if (out.length > LOOK_BACK / WEEK) {
       for (let to = addDays(today(), -1); addDays(to, -2 * WEEK + 1) >= start; to = addDays(to, -WEEK)) {
         const from = addDays(to, -WEEK + 1);
         const n = out.filter((r) => r.day >= from && r.day <= to).length;
-        if (n) add({ kind: "release", title: `${n} release${n === 1 ? "" : "s"} in the week`, from, to }, [addDays(from, -WEEK), addDays(from, -1)], [from, to]);
+        if (n) stretches.push({ lane: "release", from, to, label: String(n), change: add({ kind: "release", title: `${n} release${n === 1 ? "" : "s"} in the week`, from, to }, [addDays(from, -WEEK), addDays(from, -1)], [from, to]) });
       }
     } else {
       let last = "";
+      let open: Stretch | null = null;
       for (const r of out) {
-        if (last && daysBetween(last, r.day) <= 2) { last = r.day; continue; }
+        const name = r.title.replace(/^app /, "");
+        /* A fix a day or two later belongs to the release it fixes. */
+        if (open && daysBetween(last, r.day) <= 2) { last = r.day; if (!open.label.endsWith(name)) open.label = `${open.label.split(" to ")[0]} to ${name}`; continue; }
         last = r.day;
-        add({ kind: "release", title: r.title.startsWith("app ") ? `App ${r.title.slice(4)}` : `Release ${r.title}`, from: r.day, to: r.day }, [addDays(r.day, -WEEK), addDays(r.day, -1)], [addDays(r.day, 1), addDays(r.day, WEEK)]);
+        if (open) open.to = addDays(r.day, -1) < lastDay ? addDays(r.day, -1) : lastDay;
+        open = {
+          lane: "release", from: r.day, to: lastDay, label: name,
+          change: add({ kind: "release", title: r.title.startsWith("app ") ? `App ${name}` : `Release ${name}`, from: r.day, to: r.day }, [addDays(r.day, -WEEK), addDays(r.day, -1)], [addDays(r.day, 1), addDays(r.day, WEEK)]),
+        };
+        if (r.day <= lastDay) stretches.push(open);
       }
+    }
+    if (measure && stretches.some((s) => s.change)) {
+      const visits = measure === "sales" ? whole ?? [...counted].sort((a, b) => b.days.size - a.days.size)[0]?.days ?? null : null;
+      tracks.push({
+        venture: v.name, host: v.host ?? null, measure,
+        days: dayList(start, lastDay).map((day) => ({ day, n: perDay.get(day)?.n ?? 0, visits: visits?.get(day) ?? null })),
+        stretches: stretches.sort((a, b) => a.from.localeCompare(b.from)),
+      });
     }
   }
   /* A price change inside another change's two weeks may be the real cause. The
@@ -529,24 +578,9 @@ function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<t
       && o.from <= addDays(c.to, WEEK) && o.from >= addDays(c.from, -WEEK));
   list.sort((a, b) => b.from.localeCompare(a.from));
 
-  const w = span(days);
-  const income = new Map(dayList(w.from, w.to).map((d) => [d, new Map<string, number>()]));
-  const names = new Map(ventures.map((v) => [v.id, v.name]));
-  for (const c of money) {
-    const d = income.get(c.day);
-    const name = (c.venture && names.get(c.venture)) ?? "Other";
-    d?.set(name, (d.get(name) ?? 0) + c.amount);
-  }
-  return {
-    window: { ...w, days }, lookBack: LOOK_BACK,
-    daily: [...income].filter(([d]) => !money[0] || d >= money[0].day).map(([day, parts]) => ({
-      day, total: cents(sum([...parts.values()], (n) => n)),
-      parts: [...parts].map(([label, n]) => ({ label, value: cents(n) })),
-      marks: marks.filter((m) => m.day === day).sort((a, b) => a.kind.localeCompare(b.kind)).map(({ day: _day, ...m }) => m),
-    })),
-    changes: list.filter((c) => c.after.days >= 3 && c.before.days === WEEK),
-    scorecards: cards,
-  };
+  /* Sales first, then whoever has the most to read. */
+  const size = (k: Track) => (k.measure === "sales" ? 1e9 : 0) + sum(k.days, (d) => d.n);
+  return { lookBack: LOOK_BACK, tracks: tracks.sort((a, b) => size(b) - size(a)), changes: list, scorecards: cards };
 }
 
 /* ------------------------------------------------------------------ whole */
@@ -561,7 +595,7 @@ function build(days: number) {
     checkouts: shops().map((s) => checkout(s, days, money)),
     renewals: renewals(fx, money),
     products: products(days, fx, money, apps),
-    changes: changes(days, fx, money, apps),
+    changes: changes(fx, money, apps),
   };
 }
 export type GrowthBoards = ReturnType<typeof build>;

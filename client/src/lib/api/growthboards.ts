@@ -55,6 +55,10 @@ export type GrowthProduct = {
   tracked: number; cameBack: number | null;
   installs: number | null; installsBefore: number | null;
   sales: number; salesBefore: number; money: number; storeMoney: number;
+  /** The days of the window before and this one, in what it is judged by. */
+  trend: { measure: "sales" | "sign-ups" | "installs"; points: number[] } | null;
+  /** Each step with enough people, and that rate over the middle product's. */
+  steps: { label: string; rate: number; against: number | null }[];
   weakest: string | null;
 };
 
@@ -69,6 +73,13 @@ export type GrowthSeason = {
   days: number; visits: number | null; sales: number; money: number;
 };
 
+/** What was live, from which day to which, and the comparison at its start. */
+export type GrowthStretch = { lane: "price" | "release"; from: string; to: string; label: string; sale?: boolean; change: GrowthChange | null };
+export type GrowthTrack = {
+  venture: string; host: string | null; measure: GrowthChange["measure"];
+  days: { day: string; n: number; visits: number | null }[]; stretches: GrowthStretch[];
+};
+
 export type GrowthBoards = {
   generatedAt: string; days: number; currency: string;
   checkouts: GrowthCheckout[];
@@ -79,11 +90,7 @@ export type GrowthBoards = {
     mail: { domain: string; name: string; sent: number; lost: number; hard: number }[];
   };
   changes: {
-    window: { from: string; to: string; days: number }; lookBack: number;
-    daily: {
-      day: string; total: number; parts: { label: string; value: number }[];
-      marks: { venture: string; kind: "price" | "release"; title: string; n: number }[];
-    }[];
+    lookBack: number; tracks: GrowthTrack[];
     changes: GrowthChange[];
     scorecards: { venture: string; rows: GrowthSeason[] }[];
   };
