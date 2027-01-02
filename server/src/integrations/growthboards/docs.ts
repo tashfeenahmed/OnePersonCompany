@@ -314,7 +314,8 @@ function products(days: number, fx: Exchange, money: Charge[], apps: ReturnType<
   const appNow = { from: addDays(shopDay, -days + 1), to: shopDay };
   const appOld = { from: addDays(shopDay, -2 * days + 1), to: addDays(shopDay, -days) };
   const ventures = ventureRows();
-  const sites = trafficDocument(Math.max(days, 30)).websites;
+  /* Its days end with today, which is not finished, so one more is asked for. */
+  const sites = trafficDocument(Math.max(days, 30) + 1).websites;
   const stores = storeMoney(fx, now);
   const userVentures = linkIndex("users");
   const accounts = all<{ id: number; label: string; site: string | null; url: string | null }>(
@@ -553,7 +554,8 @@ function changes(days: number, fx: Exchange, money: Charge[], apps: ReturnType<t
 function build(days: number) {
   const fx = exchange();
   const money = charges(fx, "2000-01-01");
-  const apps = appsDoc(Math.max(LOOK_BACK + 2 * WEEK, days * 2));
+  /* Two windows, ending at the last day the stores reported. */
+  const apps = appsDoc(Math.max(LOOK_BACK, days * 2) + 2 * WEEK);
   return {
     generatedAt: new Date().toISOString(), days, currency: fx.display,
     checkouts: shops().map((s) => checkout(s, days, money)),

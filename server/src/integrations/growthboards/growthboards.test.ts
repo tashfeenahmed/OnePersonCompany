@@ -122,6 +122,7 @@ test("the document counts people once, money by Stripe, and rates by device and 
   row("web_events", { account_id: site, website_id: "w1", event_name: "paid-page", occurrences: 40, participants: 38, window_days: 30, seen_at: now() });
   setConfig("webanalytics", "checkout", "shop = pay-opened, paid-page");
   const yesterday = addDays(now().slice(0, 10), -1);
+  for (const day of days(addDays(yesterday, -30), 32)) row("umami_days", { account_id: site, website_id: "w1", day, pageviews: 20, sessions: 10 });
   const before = addDays(yesterday, -1);
   const put = (event: string, day: string, id: string, device: string) => row("checkout_visits", { website_id: "w1", event, day, session_id: id, country: "IE", device });
   for (let i = 0; i < 40; i++) put("pay-opened", yesterday, `s${i}`, i < 30 ? "mobile" : "laptop");
@@ -149,6 +150,7 @@ test("the document counts people once, money by Stripe, and rates by device and 
   assert.equal(doc.changes.daily.at(-1)!.total, 80, "the income line has every charge");
   const shop = doc.products.rows.find((r) => r.id === "shop")!;
   assert.deepEqual([shop.sales, shop.money], [3, 80], "Shop Pro is Shop's, by its name");
+  assert.equal(shop.visits, 300, "thirty finished days: not today, and not one short");
 });
 
 test("OpenPanel is read once it knows who paid, and Umami until then", () => {
