@@ -22,10 +22,11 @@ import { setupRoutes } from "./routes/setup.ts";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { allowedBrowserOrigin, BIND_HOST, COLLECT_MINUTES, HTTPS_PORT, LOAD_RETAIN_DAYS, PORT, RETAIN_DAYS } from "./config.ts";
+import { allowedBrowserOrigin, BIND_HOST, COLLECT_MINUTES, DATA_DIR, HTTPS_PORT, LOAD_RETAIN_DAYS, PORT, RETAIN_DAYS } from "./config.ts";
 import { createServer as createTlsServer } from "node:https";
 import { certificate } from "./tls.ts";
-import { ventureRows } from "./db.ts";
+import { db, ventureRows } from "./db.ts";
+import { repairMovedFiles } from "./tools/moved-files.ts";
 /* The collector schedule and the health checks, both owned by the deploy area
    — see integrations/deploy/manifest.ts for why they are one area. */
 import { startRecentStripeCharges } from "./providers/stripe-recent.ts";
@@ -372,6 +373,18 @@ app.onError((err, c) => {
   console.error("[api]", err);
   return c.json({ error: err.message }, 500);
 });
+
+/* ---------------------------------------------------------- moved files */
+
+/* Before anything reads a picture or a paper: a data folder restored on
+   another machine keeps its files and loses its paths. A repair that fails
+   costs some previews and must never cost the start. */
+try {
+  const n = repairMovedFiles(db, DATA_DIR);
+  if (n) console.log(`[data] the data folder moved: ${n} file ${n === 1 ? "path" : "paths"} corrected`);
+} catch (err) {
+  console.error("[data] could not correct the file paths:", err);
+}
 
 /* ------------------------------------------------------------- schedule */
 

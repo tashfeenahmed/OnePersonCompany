@@ -92,3 +92,33 @@ test("capture preserves a good image after failure, retries it, and versions ref
   assert.deepEqual(report.schedule, {checkEveryMinutes:60,refreshEveryDays:7,retryFailed:true,running:false});
   setConfig("capture", "chromium", "");
 });
+
+test("a site that keeps failing is asked less and less often, and a good picture resets it", () => {
+  const id = "v-backoff-test", ts = now();
+  db.prepare(`INSERT INTO ventures (id, slug, name, website, stage, color, color_source, position, created_at, updated_at) VALUES (?, ?, ?, ?, 'launched', '#123456', 'default', 0, ?, ?)`)
+    .run(id, "backoff-test", "Backoff test", "https://example.com", ts, ts);
+  const venture = ventureRowById(id)!;
+  const fail = (hoursAgo: number) =>
+    db.prepare("INSERT INTO venture_shots (venture_id, ts, error) VALUES (?, ?, 'refused')").run(id, new Date(Date.now() - hoursAgo * 3_600_000).toISOString());
+  const last = (hoursAgo: number) =>
+    db.prepare("UPDATE venture_shots SET ts = ? WHERE venture_id = ?").run(new Date(Date.now() - hoursAgo * 3_600_000).toISOString(), id);
+
+  fail(0);
+  assert.equal(captureDue(venture), true, "the first failure is retried on the next pass");
+  fail(0);
+  assert.equal(captureDue(venture), false);
+  last(1.9);
+  assert.equal(captureDue(venture), true, "two failures wait two hours");
+  for (let i = 0; i < 40; i++) fail(0);
+  last(24 * 6);
+  assert.equal(captureDue(venture), false);
+  last(24 * 7);
+  assert.equal(captureDue(venture), true, "never longer than the weekly refresh");
+
+  const picture = resolve(DATA_DIR, "backoff.png");
+  writeFileSync(picture, png());
+  db.prepare("INSERT INTO venture_shots (venture_id, ts, path) VALUES (?, ?, ?)").run(id, now(), picture);
+  assert.equal(captureDue(venture), false);
+  fail(0);
+  assert.equal(captureDue(venture), true, "the count starts again after a good picture");
+});

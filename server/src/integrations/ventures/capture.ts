@@ -575,12 +575,30 @@ captureRoutes.post("/:ventureKey/rebrand", async (c) => {
 
 /* ------------------------------------------------------------ the schedule */
 
-/** Failed attempts and missing files are retried on the next hourly pass,
- * even when the previous successful picture is less than a week old. */
+/**
+ * How long a failing site is left alone: the first retry is on the next hourly
+ * pass, then 2, 4, 8 hours and so on up to the weekly refresh. A site that
+ * refuses a headless browser on purpose refuses it every time, and asking
+ * every hour is a row and a visit an hour for as long as the box runs.
+ */
+function retryWaitHours(ventureId: string, sinceId: number): number {
+  const { n } = db
+    .prepare("SELECT COUNT(*) AS n FROM venture_shots WHERE venture_id = ? AND id > ? AND error IS NOT NULL")
+    .get(ventureId, sinceId) as { n: number };
+  return n <= 1 ? 0 : Math.min(2 ** (n - 1), REFRESH_DAYS * 24);
+}
+
+/** Missing files are due at once. Failed attempts are retried even when the
+ * last good picture is less than a week old, with a growing wait between. */
 export function captureDue(v: Pick<VentureRow, "id" | "website">, ok = lastShot(v.id, true), last = lastShot(v.id)): boolean {
   if (!v.website) return false;
+  if (last?.error && (!ok || last.id > ok.id)) {
+    /* Half an hour of slack, because the pass itself is hourly: without it a
+       two-hour wait that is a few seconds short becomes three. */
+    const hours = (Date.now() - Date.parse(last.ts)) / 3_600_000;
+    return !(hours + 0.5 < retryWaitHours(v.id, ok?.id ?? 0));
+  }
   if (!ok?.path || !existsSync(ok.path)) return true;
-  if (last?.error && last.id > ok.id) return true;
   const age = ageDays(ok.ts);
   return age === null || age >= REFRESH_DAYS;
 }

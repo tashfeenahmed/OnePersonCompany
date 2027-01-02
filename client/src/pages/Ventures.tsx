@@ -57,7 +57,7 @@ export function Ventures() {
   const linksFor = (id: string) =>
     map ? map.edges.filter((e) => e.venture === id).length : null;
   const pictureFor = (slug: string) =>
-    shots?.ventures.find((v) => v.slug === slug)?.picture ?? null;
+    shots?.ventures.find((v) => v.slug === slug && v.picture?.onDisk)?.picture ?? null;
   /*
     The strip appears on EVERY card or on none. Showing it only where a picture
     exists makes a grid of ragged cards out of a fact about the capture table,
