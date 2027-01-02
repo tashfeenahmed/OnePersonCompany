@@ -291,7 +291,9 @@ function RefCard({ refItem, ventures, onChanged }: { refItem: Asset; ventures: V
           {ventures.map((v) => <SelectOption key={v.id} value={v.id}>{v.name}</SelectOption>)}
         </SelectField>
         <span role="status" className="type-meta text-muted-foreground min-w-0 flex-1 truncate">{saved ? "saved" : `used ${refItem.usedCount} time${refItem.usedCount === 1 ? "" : "s"}`}</span>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => void publishingApi.removeAsset(refItem.id).then(onChanged).catch(err => setProblem(err instanceof Error ? err.message : String(err)))}>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => {
+          if (confirm(`Remove ${refItem.name ? `“${refItem.name}”` : "this picture"}? The file goes with it.`)) void publishingApi.removeAsset(refItem.id).then(onChanged).catch(err => setProblem(err instanceof Error ? err.message : String(err)));
+        }}>
           Remove
         </Button>
       </div>
@@ -527,7 +529,9 @@ function BrandCard({ venture, row, logos, onSaved }: { venture: Venture; row: Re
                     type="button"
                     title="Remove this logo"
                     aria-label={`Remove ${l.name ?? "this logo"}`}
-                    onClick={() => void publishingApi.removeAsset(l.id).then(onSaved).catch(err => { setState("error"); setMessage(err instanceof Error ? err.message : String(err)); })}
+                    onClick={() => {
+                      if (confirm(`Remove ${l.name ? `“${l.name}”` : "this logo"}? The file goes with it.`)) void publishingApi.removeAsset(l.id).then(onSaved).catch(err => { setState("error"); setMessage(err instanceof Error ? err.message : String(err)); });
+                    }}
                     className="bg-control-hover text-foreground hover:bg-bad-bg hover:text-bad-ink focus-visible:ring-ring absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full outline-none before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2"
                   >
                     <X className="size-3" strokeWidth={2} aria-hidden />

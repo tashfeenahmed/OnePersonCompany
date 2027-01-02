@@ -32,11 +32,23 @@ export function certificateNames(): string[] {
   return [...new Set(["DNS:localhost", ...(host ? [`DNS:${host}`, ...(host.includes(".") ? [] : [`DNS:${host}.local`])] : []), "IP:127.0.0.1", ...ips])].sort();
 }
 
+/**
+ * Does this certificate NAME its curve?
+ *
+ * The openssl that ships with macOS writes the curve out as numbers unless it
+ * is told otherwise. Node reads that and every browser refuses it, so the door
+ * looked open from here and was shut for everybody. The name is this object
+ * identifier, and a certificate without it is made again.
+ */
+const PRIME256V1 = Buffer.from("06082a8648ce3d030107", "hex");
+export const namesItsCurve = (cert: X509Certificate): boolean => cert.raw.includes(PRIME256V1);
+
 function current(names: string[]): boolean {
   if (!existsSync(KEY) || !existsSync(CERT)) return false;
   try {
     const cert = new X509Certificate(readFileSync(CERT));
     if (Date.parse(cert.validTo) - Date.now() < RENEW_BEFORE_MS) return false;
+    if (!namesItsCurve(cert)) return false;
     const have = (cert.subjectAltName ?? "").split(",").map(n => n.trim().replace(/^IP Address:/, "IP:")).sort();
     return names.every(n => have.includes(n));
   } catch { return false; }
@@ -49,7 +61,7 @@ export function certificate(): { key: Buffer; cert: Buffer } | null {
   if (!current(names)) {
     try {
       mkdirSync(DIR, { recursive: true, mode: 0o700 });
-      execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", String(DAYS),
+      execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-pkeyopt", "ec_param_enc:named_curve", "-nodes", "-days", String(DAYS),
         "-keyout", KEY, "-out", CERT, "-subj", "/CN=One Person Company", "-addext", `subjectAltName=${names.join(",")}`,
         "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "extendedKeyUsage=serverAuth"], { stdio: "pipe" });
       chmodSync(KEY, 0o600);

@@ -113,6 +113,7 @@ export function OutcomesTab() {
                   });
               }}
               onRemove={() => {
+                if (!confirm("Remove this outcome? Its readings go with it.")) return;
                 setBusy(o.id);
                 setFailure(null);
                 outcomesApi

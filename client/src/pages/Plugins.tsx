@@ -25,6 +25,9 @@ export function Plugins() {
   // local store. One map either way, so the grid does not have to care.
   const server = useApi(() => api.plugins(), []);
 
+  /* Until the list is here nobody knows, and "0 connected" would be a claim. */
+  const checking = !server.data && !server.error;
+
   /* One row per server-backed plugin, so the grid can say both "connected"
      and "connected, but one of its two accounts is refusing" — which are
      different facts. */
@@ -99,7 +102,7 @@ export function Plugins() {
             </p>
           </>
         }
-        meta={<span>{on} of {total} connected</span>}
+        meta={<span>{checking ? "Checking" : `${on} of ${total} connected`}</span>}
         actions={
           <>
             <div className="relative">
@@ -139,7 +142,7 @@ export function Plugins() {
               c.id === "all"
                 ? total
                 : c.id === "connected"
-                  ? on
+                  ? (checking ? undefined : on)
                   : PLUGINS.filter((p) => p.cat === c.id).length,
           }))}
           activeKey={cat}
@@ -188,8 +191,8 @@ export function Plugins() {
                             names the vault entry it would write, and green is
                             kept for what the server answered itself. */}
                         <div className="type-meta text-muted-foreground mt-auto flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                          <Badge variant={connected[p.id] && (row || !server.data) ? "ok" : "muted"}>
-                            {connected[p.id] ? "Connected" : p.fields.length ? "Set up" : "No key needed"}
+                          <Badge variant={connected[p.id] && (row || !server.data) && !checking ? "ok" : "muted"}>
+                            {checking ? "Checking" : connected[p.id] ? "Connected" : p.fields.length ? "Set up" : "No key needed"}
                           </Badge>
                           {!!failing && <Badge variant="destructive">{failing} failing</Badge>}
                           {!!row?.accounts.length && (
