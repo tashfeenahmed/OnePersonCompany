@@ -115,6 +115,8 @@ export function PluginDetail() {
   // Is this one actually wired to the API, or still catalog-only? The server
   // answers that; the page does not assume it.
   const server = useApi(() => api.plugin(id ?? ""), [id]);
+  /* The neighbours in the margin: their dots are the server's answer too. */
+  const everyPlugin = useApi(() => api.plugins(), []);
   /*
     COLLECTABLE OR MERELY CONFIGURABLE — either one means the API backs this
     plugin, and only the second is true of the four that COMPLETE rather than
@@ -189,6 +191,7 @@ export function PluginDetail() {
   const connected = live
     ? (server.data?.connected ?? false)
     : (state.plugins[plugin.id] ?? plugin.connected);
+  const checking = !server.data && !server.error;
   const category = CATEGORIES.find((c) => c.id === plugin.cat)?.label;
   const accountCount = live ? (server.data?.accounts.length ?? 0) : 0;
   /* Looked up as a COMPONENT rather than called as a function: every one of
@@ -248,7 +251,7 @@ export function PluginDetail() {
         meta={
           <>
             <Badge variant={connected ? "ok" : "muted"}>
-              {connected ? "Connected" : plugin.fields.length ? "Not connected" : "No key needed"}
+              {checking ? "Checking" : connected ? "Connected" : plugin.fields.length ? "Not connected" : "No key needed"}
             </Badge>
             {category && <span>{category}</span>}
             {live && !!accountCount && (
@@ -516,7 +519,8 @@ export function PluginDetail() {
               <SectionHeading level="h3" className="mb-1">Also in {category}</SectionHeading>
               <div className="-mx-2 flex flex-col">
                 {PLUGINS.filter((p) => p.cat === plugin.cat && p.id !== plugin.id).map((p) => {
-                  const on = state.plugins[p.id] ?? p.connected;
+                  const row = everyPlugin.data?.plugins.find((r) => r.id === p.id);
+                  const on = row ? row.connected : (state.plugins[p.id] ?? p.connected);
                   return (
                     <Link
                       key={p.id}
