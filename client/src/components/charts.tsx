@@ -24,6 +24,7 @@ import { useStore } from "@/lib/store";
 import type {
   ChartSeries,
   DailyBar,
+  FunnelRow,
   DonutSlice,
   DumbbellRow,
   FeedItem,
@@ -500,7 +501,8 @@ export function Chart({
   const primValues = prim.points.map((p) => p.value);
   const low = primValues.reduce((best, v, i) => (v < primValues[best]! ? i : best), 0);
   const mean = primValues.reduce((n, v) => n + v, 0) / primValues.length;
-  const per = perWord(grain(primStamps));
+  /* A rate is not so much a day: 8.5% is 8.5% of that day's people. */
+  const per = unit === "percent" ? "" : perWord(grain(primStamps));
   /*
     WHICH END OF THE MEAN LINE IS CLEAR OF THE OTHER TWO LABELS. Each label's
     footprint is estimated from its text — six and a bit pixels a character
@@ -1072,6 +1074,48 @@ export function Bars({
   );
 }
 
+/* ----------------------------------------------------------------- funnel */
+
+/**
+ * STEPS IN ORDER, each bar the share of the step ABOVE it that went on.
+ *
+ * Drawn against the step above and not against the first one: three hundred
+ * thousand visitors beside a thousand buyers would be one full bar and three
+ * slivers, and the question is where people stop, which is between two
+ * neighbours. The step to work on is named, in words.
+ */
+export function Funnel({ rows, caption }: { rows: FunnelRow[]; caption?: string }) {
+  /* Most visitors of any site press nothing, so the first loss is always the
+     largest and says little. The one named is among people who showed interest. */
+  const from = rows.length > 3 ? 2 : 1;
+  const least = rows.length > from + 1 ? rows.slice(from).reduce((a, b) => (b.kept < a.kept ? b : a)) : null;
+  return (
+    <div className="mt-1">
+      <ol className="flex flex-col gap-3.5">
+        {rows.map((r) => (
+          <li key={r.label}>
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="min-w-0 truncate font-medium">{r.label}</span>
+              <span className="type-section shrink-0 tabular-nums">{r.text}</span>
+            </div>
+            <div className="bg-muted mt-1.5 h-2.5 overflow-hidden rounded-[3px]">
+              <div
+                className="h-full rounded-[3px]"
+                style={{ width: `${Math.max(0.5, Math.min(1, r.kept) * 100)}%`, background: seriesColour(0), opacity: r === least ? 1 : 0.8 }}
+              />
+            </div>
+            <div className="text-muted-foreground mt-1 text-[12px] leading-snug tabular-nums">
+              {r.note}
+              {r === least && <span className="text-foreground font-medium"> The step to work on.</span>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {caption && <p className="text-muted-foreground mt-3 text-[12px] leading-snug">{caption}</p>}
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ daily */
 
 /** Enough distinct hues for six named parts; "Other" is always the border grey. */
@@ -1149,6 +1193,7 @@ export function DailyBars({
     return vals;
   });
 
+  const hasMarks = days.some((d) => d.marks?.length);
   const max = Math.max(...days.map((d) => d.total), 0) || 1;
   const peak = days.reduce((bi, d, i) => (d.total > days[bi]!.total ? i : bi), 0);
   const H = 132;
@@ -1209,11 +1254,15 @@ export function DailyBars({
                 x: box.left - hostBox.left + box.width / 2,
                 y: box.top - hostBox.top,
                 title: `${d.label ?? dateLong(d.day)} · ${reading(d.total, unit)}`,
-                rows: parts.length ? (
+                rows: parts.length || d.marks?.length ? (
                   <>
                     {parts.map((p) => (
                       <TipRow key={p.label} label={p.label} value={reading(p.v, unit)} />
                     ))}
+                    {d.marks?.slice(0, 6).map((m, k) => (
+                      <TipRow key={`mark-${k}`} label={m.label} value={m.kind === "price" ? "Price" : "Release"} />
+                    ))}
+                    {(d.marks?.length ?? 0) > 6 && <TipRow label="And more" value={`${d.marks!.length - 6}`} />}
                   </>
                 ) : null,
               });
@@ -1243,6 +1292,24 @@ export function DailyBars({
           </div>
         ))}
       </div>
+      {hasMarks && (
+        /* What changed, under the day it changed: a diamond for a price, a
+           dot for a release. Two shapes, so colour is never the only sign. */
+        <div aria-hidden className="mt-1.5 flex h-2.5 gap-[clamp(1px,0.3%,3px)]">
+          {days.map((d) => {
+            const price = d.marks?.some((m) => m.kind === "price");
+            return (
+              <span key={d.day} className="flex min-w-0 flex-1 items-center justify-center">
+                {price ? (
+                  <i className="size-[7px] shrink-0 rotate-45" style={{ background: "var(--chart-line-2)" }} />
+                ) : d.marks?.length ? (
+                  <i className="bg-muted-foreground size-1 shrink-0 rounded-full" />
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
+      )}
       {days.length > 0 && days.every((d) => d.tick) ? (
         /* Buckets with names (months) are few enough to label every one. */
         <div className="text-muted-foreground mt-1 flex gap-[3px] text-[11px]">

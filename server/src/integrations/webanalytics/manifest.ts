@@ -221,6 +221,16 @@ export const manifest: IntegrationManifest = {
           ph: "my-venture = signup-cta-clicked, signup-page-viewed, checkout-clicked",
           check: checkVentureLists,
         },
+        checkout: {
+          label: "Checkout steps",
+          hint:
+            "One line per business: `venture-slug = first-event, next-event, paid-event`, in the order a buyer meets " +
+            "them, the paid step last. The Checkout and Who buys boards follow these. Name events the buyer's own " +
+            "browser sends: one sent by your server carries the server's country and device. Leave it empty and the " +
+            "steps are recognised by their names.",
+          ph: "my-venture = upgrade-clicked, checkout-started, purchase-confirmed",
+          check: checkVentureLists,
+        },
         revenue: {
           label: "Site-reported revenue",
           hint:

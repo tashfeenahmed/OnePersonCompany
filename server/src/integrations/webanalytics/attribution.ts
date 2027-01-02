@@ -43,7 +43,7 @@ import { adDaysSince, campaignVentures, eventsOf, siteWindows, utmOf, type UtmRo
 import { adCreatives, adSets } from "./store.ts";
 import { conversionEvents, revenueSources, unitFor } from "./settings.ts";
 import { isoDay, dayStart } from "../analytics/umami.ts";
-import { chosenSites, linkedSites, sitesOfVenture } from "../analytics/traffic.ts";
+import { chosenSites, linkedSites, replacedSitesOf, sitesOfVenture } from "../analytics/traffic.ts";
 
 /* ------------------------------------------------------------------ hosts */
 
@@ -309,6 +309,19 @@ export function conversionSteps(venture: VentureRow): VentureConversions {
       windows.set(w.website_id, w);
 
   const steps: ConversionStep[] = [];
+  /* A NAME THE NEW TOOL DOES NOT KNOW MAY STILL BE THE OLD ONE'S. A site that
+     moved from Umami to OpenPanel sends to both, under each tool's own event
+     names, and the owner's list was written for one of them. An event missing
+     here is looked for there, and its step names the website it came from. */
+  const before = replacedSitesOf(venture);
+  const elsewhere = (event: string) => {
+    for (const s of before) {
+      const row = eventsOf(s.website_id, CONVERSION_WINDOW_DAYS).find((r) => r.event_name === event);
+      if (row) return row;
+    }
+    return null;
+  };
+  const taken = new Set<string>();
   for (const websiteId of websites) {
     const rows = eventsOf(websiteId, CONVERSION_WINDOW_DAYS);
     for (const r of rows)
@@ -324,7 +337,17 @@ export function conversionSteps(venture: VentureRow): VentureConversions {
         missing: null,
       });
     for (const event of wanted)
-      if (!rows.some((r) => r.event_name === event))
+      if (!rows.some((r) => r.event_name === event)) {
+        const other = elsewhere(event);
+        if (other) {
+          if (!taken.has(event))
+            steps.push({
+              event, websiteId: other.website_id, named: true, participants: other.participants, participantsError: other.participants_error,
+              occurrences: other.occurrences, startDay: other.start_day, endDay: other.end_day, missing: null,
+            });
+          taken.add(event);
+          continue;
+        }
         steps.push({
           event,
           websiteId,
@@ -336,6 +359,7 @@ export function conversionSteps(venture: VentureRow): VentureConversions {
           endDay: null,
           missing: `No “${event}” row was collected for this site over ${CONVERSION_WINDOW_DAYS} complete days.`,
         });
+      }
   }
 
   return {

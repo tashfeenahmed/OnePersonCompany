@@ -18,8 +18,7 @@ import {
   cancellationOf,
   invoiceAttribution,
   pickAttribution,
-  sessionAttribution,
-} from "./stripe.ts";
+  sessionAttribution, isLeaving } from "./stripe.ts";
 
 const prices = new Map<string, string>([["price_life", "Lifetime Licence"]]);
 
@@ -208,4 +207,11 @@ test("no details, nulls and empty strings all read as absent", () => {
 test("a long comment is capped, never dropped", () => {
   const out = cancellationOf({ cancellation_details: { comment: "x".repeat(CANCELLATION_COMMENT_MAX + 50) } });
   assert.equal(out.comment!.length, CANCELLATION_COMMENT_MAX);
+});
+
+test("a customer is leaving by the flag or by the date", () => {
+  assert.equal(isLeaving({ cancel_at_period_end: true, cancel_at: null }), true);
+  assert.equal(isLeaving({ cancel_at_period_end: false, cancel_at: 1_800_000_000 }), true, "Stripe's newer billing mode");
+  assert.equal(isLeaving({ cancel_at_period_end: false, cancel_at: null }), false);
+  assert.equal(isLeaving({}), false);
 });

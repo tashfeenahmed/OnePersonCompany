@@ -28,6 +28,7 @@ export function widgetExample(widget: Widget): Partial<Widget> {
     case "profile": return { ...base, figures: [{ label: "Example total", value: "100" }], series };
     case "proportion": return { ...base, value: "100", parts };
     case "waterfall": return { ...base, steps: [{ label: "Added", value: 30, text: "30" }, { label: "Removed", value: -10, text: "10" }, { label: "Net", value: 20, text: "20", total: true }] };
+    case "funnel": return { ...base, funnel: [{ label: "Visited", text: "1,000", kept: 1, note: "Everyone" }, { label: "Paid", text: "50", kept: 0.05, note: "5% went on" }] };
     case "feed": return { ...base, feed: [{ title: "Example update", text: "An illustrative item for this widget." }] };
     case "gallery": return { ...base, gallery: [{ image: null, value: "100", unit: "example", title: "Example item" }] };
   }

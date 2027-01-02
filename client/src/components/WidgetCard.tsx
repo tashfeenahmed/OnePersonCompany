@@ -19,6 +19,7 @@ import {
   Bars,
   Chart,
   DailyBars,
+  Funnel,
   Donut,
   Dumbbell,
   Feed,
@@ -102,6 +103,7 @@ function inputsOf(live: LiveData, points: LiveInputs["points"], extra: Pick<Live
     devInsights: live.devInsights,
     tiktok: live.tiktok,
     webAnalytics: live.webAnalytics,
+    growthBoards: live.growthBoards,
     window: live.window,
     ...extra,
   };
@@ -683,6 +685,10 @@ export function WidgetCard({
 
         {!empty && def.kind === "sitetiles" && def.sites && (
           <SiteTiles sites={def.sites} caption={def.caption} />
+        )}
+
+        {!empty && def.kind === "funnel" && (
+          <Funnel rows={def.funnel ?? []} caption={def.caption} />
         )}
 
         {!empty && def.kind === "daily" && def.daily && (

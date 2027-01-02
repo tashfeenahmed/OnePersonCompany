@@ -13,6 +13,7 @@ import type { ServerFleetData } from "../lib/serverWidgets.ts";
 
 import type { AppEntry, AppsDoc } from "../lib/api/apps.ts";
 import { BOARD_TEMPLATES } from "./boardTemplates.ts";
+import { GROWTH_PRESETS, GROWTH_WIDGETS } from "./growthCatalog.ts";
 
 export type WidgetKind =
   | "metric"
@@ -29,6 +30,8 @@ export type WidgetKind =
   | "profile"
   | "proportion"
   | "waterfall"
+  /** Steps in order, each bar the share of the step above that went on. */
+  | "funnel"
   | "feed"
   | "domain-search"
   /** A section title across the board, no card around it — the line that
@@ -277,6 +280,8 @@ export type DailyBar = {
    *  under the bar itself when every bar has one. */
   label?: string;
   tick?: string;
+  /** What changed that day, drawn under the bar: a price or a release. */
+  marks?: { kind: "price" | "release"; label: string }[];
   /** `host` is a hostname for the venture favicon in the legend. */
   parts?: { label: string; value: number; mark?: string | null; host?: string | null; app?: Pick<AppEntry, "icon" | "name" | "ventureId"> }[];
 };
@@ -365,6 +370,9 @@ export type WaterfallStep = {
   total?: boolean;
 };
 
+
+/** One step of a `funnel`. `kept` is the share of the step above it, 0 to 1. */
+export type FunnelRow = { label: string; text: string; kept: number; note: string };
 
 export type WidgetSource = {
   name: string;
@@ -695,6 +703,8 @@ export type Widget = {
      * reported and never instead of it.
      */
     webAnalytics?: boolean;
+    /** /api/growthboards: the five growth boards in one document. */
+    growthBoards?: boolean;
   };
   /**
    * A WORD ABOUT WHAT KIND OF NUMBER THIS IS, worn as a small mono pill after
@@ -734,6 +744,8 @@ export type Widget = {
   appsDoc?: AppsDoc;
   /** sitetiles — one small card per website (Search board). */
   sites?: SiteTile[];
+  /** funnel — the steps, first to last. */
+  funnel?: FunnelRow[];
   /** daily — one entry per day: the total and, for the split tab, its parts. */
   daily?: DailyBar[];
   /** daily — the split tab's name: "By model", "By source". */
@@ -1323,9 +1335,11 @@ export const SOURCES: Record<string, WidgetSource> = {
     tint: "#3d6fa8",
     connected: true,
   },
+  growthboards: { name: "Growth", icon: null, mono: "Gr", tint: "#2f7d5b", connected: true },
 };
 
 export const WIDGETS: Record<string, Widget> = {
+  ...GROWTH_WIDGETS,
   "insights.pace": { src: "insights", name: "At this pace", kind: "profile", presentation: "workdash", span: 12, live: { insights: true }, insightView: "pace", window: "now" },
   "insights.dormant": { src: "insights", name: "Dormant ventures", kind: "profile", presentation: "workdash", span: 6, live: { insights: true }, insightView: "dormant", window: "now" },
   "insights.infrastructure": { src: "insights", name: "Infrastructure changes", kind: "feed", presentation: "workdash", span: 12, live: { insights: true }, insightView: "infrastructure", window: "now" },
@@ -5753,7 +5767,7 @@ export type PresetWidget =
 
 export const presetWidgetType = (w: PresetWidget) => (typeof w === "string" ? w : w.type);
 
-type DashboardPreset = { id: string; label: string; note: string; widgets: PresetWidget[] };
+export type DashboardPreset = { id: string; label: string; note: string; widgets: PresetWidget[] };
 
 /** The presets offered when a new dashboard is created: blank, then the
  *  owner's live boards (data/boardTemplates.ts, exported from the running
@@ -6272,6 +6286,7 @@ const HAND_PRESETS: DashboardPreset[] = [
   },
 ];
 
+HAND_PRESETS.push(...GROWTH_PRESETS);
 const liveIds = new Set(BOARD_TEMPLATES.map((t) => t.id));
 export const DASHBOARD_PRESETS: DashboardPreset[] = [
   HAND_PRESETS[0]!,

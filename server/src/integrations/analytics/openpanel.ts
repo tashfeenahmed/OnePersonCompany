@@ -501,6 +501,51 @@ export async function eventCounts(
   });
 }
 
+/** One event as it was sent. `visitor` is the person, or the device when they
+ *  have no name, and null for an event a server sent on its own. */
+export type EventRow = {
+  at: number; name: string; visitor: string | null; country: string | null; device: string | null;
+  path: string | null; query: string | null; referrer: string | null;
+};
+const EVENT_PAGE = 1000;
+const EVENT_PAGES = 20;
+const hostIn = (url: string | null) => (url ? url.replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0] || null : null);
+
+/** Every event of one name, or of one person, between two days. `ask` counts
+ *  the requests, so a caller can stop after as many as it can afford. */
+export async function eventRows(
+  s: Session,
+  project: string,
+  by: { event: string } | { profileId: string },
+  startDay: string,
+  endDay: string,
+  ask: <T>(work: () => Promise<T>) => Promise<T> = (work) => work(),
+): Promise<EventRow[]> {
+  const filter = Object.entries(by).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join("");
+  const fields = ["device", "referrer", "properties"].map((f) => `&includes=${f}`).join("");
+  const out: EventRow[] = [];
+  for (let page = 1; page <= EVENT_PAGES; page++) {
+    const doc = await ask(() => get(
+      s,
+      `/export/events?projectId=${encodeURIComponent(project)}${filter}&start=${startDay}&end=${endDay}` +
+        `&limit=${EVENT_PAGE}&page=${page}${fields}`,
+    ));
+    const rows = rowsOf(doc);
+    for (const r of rows) {
+      const at = Date.parse(String(r.createdAt ?? ""));
+      if (!Number.isFinite(at)) continue;
+      const props = (r.properties ?? {}) as Record<string, unknown>;
+      const tag = str(props["__query.utm_source"]) ?? str((props.__query as { utm_source?: unknown } | undefined)?.utm_source);
+      out.push({
+        at, name: str(r.name) ?? "", visitor: str(r.profileId) ?? str(r.deviceId), country: str(r.country), device: str(r.device),
+        path: str(r.path), query: tag ? `utm_source=${encodeURIComponent(tag)}` : null, referrer: hostIn(str(r.referrer)),
+      });
+    }
+    if (rows.length < EVENT_PAGE) break;
+  }
+  return out;
+}
+
 /** What sessions do after they start, as a flow of steps. */
 export async function userFlow(s: Session, project: string, startDay: string, endDay: string): Promise<Flow> {
   const doc = (await get(
