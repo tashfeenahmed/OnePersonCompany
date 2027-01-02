@@ -253,7 +253,14 @@ test("collector blocks share a lock and reuse successful fresh readings", async 
   const second = refreshForWorkflow(new AbortController().signal);
   await new Promise(r=>setImmediate(r));
   assert.equal(calls,1); release();
-  assert.deepEqual(await first,{refreshed:1,reused:0,failed:0});
-  assert.deepEqual(await second,{refreshed:0,reused:1,failed:0}); assert.equal(calls,1);
+  assert.deepEqual(await first,{counts:{refreshed:1,reused:0,failed:0},failed:[]});
+  assert.deepEqual(await second,{counts:{refreshed:0,reused:1,failed:0},failed:[]}); assert.equal(calls,1);
+  // A failure is named, and a source the owner switched off is left alone.
+  registerCollectors({[plugin]:async()=>{ calls++; return {ok:false}; }});
+  db.prepare("DELETE FROM runs WHERE plugin_id=?").run(plugin);
+  assert.deepEqual((await refreshForWorkflow(new AbortController().signal)).failed,[plugin]); assert.equal(calls,2);
+  setConfig(plugin,"collect_interval_minutes","0");
+  assert.deepEqual((await refreshForWorkflow(new AbortController().signal)).failed,[]); assert.equal(calls,2);
+  setConfig(plugin,"collect_interval_minutes","");
   registerCollectors({});
 });

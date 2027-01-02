@@ -120,7 +120,7 @@ export const PLUGINS: Plugin[] = [
     name: "Stripe",
     icon: "stripe",
     cat: "revenue",
-    connected: true,
+    connected: false,
     secret: "stripe-key",
     desc: "MRR, churn, net revenue and the payout balance.",
     help: [
@@ -173,7 +173,7 @@ export const PLUGINS: Plugin[] = [
     name: "App Store Connect",
     icon: "appstore",
     cat: "revenue",
-    connected: true,
+    connected: false,
     /* The stem, not the entry: with four fields the entry name is
        `<stem>-<field>`, so the private key lands under `asc-key.p8`. */
     secret: "asc",
@@ -210,7 +210,7 @@ export const PLUGINS: Plugin[] = [
     name: "Google Play",
     icon: "googleplay",
     cat: "revenue",
-    connected: true,
+    connected: false,
     /* Stem again: `play-key.json` and `play-developer-id`. */
     secret: "play",
     desc: "Installs, ratings, what buyers were charged and what Google paid.",
@@ -248,7 +248,7 @@ export const PLUGINS: Plugin[] = [
     name: "Google Search Console",
     icon: "googlesearchconsole",
     cat: "seo",
-    connected: true,
+    connected: false,
     secret: "gsc-key.json",
     desc: "Impressions, clicks and query positions for all verified sites.",
     help: [
@@ -276,7 +276,7 @@ export const PLUGINS: Plugin[] = [
     name: "Bing Webmaster Tools",
     icon: "microsoftbing",
     cat: "seo",
-    connected: true,
+    connected: false,
     secret: "bing-key",
     desc: "Bing's own traffic and index, plus the only free source of keyword volume.",
     /* The backlink half of the old description came off: probed on 2026-09-04,
@@ -307,7 +307,7 @@ export const PLUGINS: Plugin[] = [
     name: "Cloudflare",
     icon: "cloudflare",
     cat: "seo",
-    connected: true,
+    connected: false,
     secret: "cf-token",
     desc: "Zones, DNS records, delegation drift and per-zone request volume.",
     help: [
@@ -551,7 +551,7 @@ export const PLUGINS: Plugin[] = [
     name: "Meta",
     icon: "meta",
     cat: "social",
-    connected: true,
+    connected: false,
     secret: "meta-token",
     desc: "Facebook Page followers, and the ad account’s spend, reach and leads.",
     help: [
@@ -591,7 +591,7 @@ export const PLUGINS: Plugin[] = [
     name: "Instagram",
     icon: "instagram",
     cat: "social",
-    connected: true,
+    connected: false,
     secret: "meta-token",
     /* CONNECTED, AND THERE IS NOTHING TO READ — which is a third state and not
        either of the two this flag can hold. The credential is real: it is the
@@ -733,7 +733,7 @@ export const PLUGINS: Plugin[] = [
     name: "Hetzner Cloud",
     icon: "hetzner",
     cat: "infra",
-    connected: true,
+    connected: false,
     secret: "hetzner-token",
     desc: "Server inventory and the monthly bill, per project.",
     help: [
@@ -761,7 +761,7 @@ export const PLUGINS: Plugin[] = [
     mono: "D",
     tint: "#3B7BD8",
     cat: "infra",
-    connected: true,
+    connected: false,
     secret: "dynadot-key",
     desc: "Domain portfolio, renewal dates and yearly registrar spend.",
     help: [
@@ -795,7 +795,7 @@ export const PLUGINS: Plugin[] = [
     name: "Spaceship",
     icon: "spaceship",
     cat: "infra",
-    connected: true,
+    connected: false,
     secret: "spaceship-key",
     desc: "The second registrar: domains that never moved to Dynadot.",
     help: "Spaceship → Account → API manager. The key and the secret are issued as a pair, and both go in.",
@@ -823,7 +823,7 @@ export const PLUGINS: Plugin[] = [
     name: "GitHub",
     icon: "github",
     cat: "infra",
-    connected: true,
+    connected: false,
     secret: "github-token",
     desc: "Stars and forks, and with a token, who is looking at the repos.",
     help: [
@@ -849,7 +849,7 @@ export const PLUGINS: Plugin[] = [
     name: "npm",
     icon: "npm",
     cat: "infra",
-    connected: true,
+    connected: false,
     secret: null,
     desc: "Weekly download counts for the packages you publish. No key needed.",
     help: [
@@ -1116,7 +1116,7 @@ export const PLUGINS: Plugin[] = [
     name: "OpenAI",
     icon: "openai",
     cat: "ai",
-    connected: true,
+    connected: false,
     secret: "openai-admin-key",
     desc: "Organization spend by project, day by day.",
     help: [
@@ -1149,7 +1149,7 @@ export const PLUGINS: Plugin[] = [
     name: "OpenRouter",
     icon: "openrouter",
     cat: "ai",
-    connected: true,
+    connected: false,
     secret: "openrouter-key",
     desc: "Credit balance and per-model usage for routed inference.",
     help: [
@@ -1179,7 +1179,7 @@ export const PLUGINS: Plugin[] = [
     name: "Replicate",
     icon: "replicate",
     cat: "ai",
-    connected: true,
+    connected: false,
     secret: "replicate-token",
     desc: "Image and video model runs for the media workers.",
     help: [
@@ -1354,7 +1354,7 @@ export const PLUGINS: Plugin[] = [
     mono: "F",
     tint: "#7C5CE6",
     cat: "ai",
-    connected: true,
+    connected: false,
     /* The STEM, not an entry: two fields, so the vault holds
        `freellmapi-base-url` and `freellmapi-key`. */
     secret: "freellmapi",
@@ -1480,7 +1480,7 @@ export const PLUGINS: Plugin[] = [
     name: "Gmail",
     icon: "gmail",
     cat: "comms",
-    connected: true,
+    connected: false,
     /* The stem, not an entry: with three fields the entry names are
        `<stem>-<field>`, so the vault holds `gmail-client-id`,
        `gmail-client-secret` and `gmail-refresh-token`. */
@@ -1522,7 +1522,7 @@ export const PLUGINS: Plugin[] = [
     name: "Resend",
     icon: "resend",
     cat: "comms",
-    connected: true,
+    connected: false,
     secret: "resend-key",
     desc: "Every sending domain: verification, DNS, and what became of the mail.",
     /*
@@ -1563,7 +1563,7 @@ export const PLUGINS: Plugin[] = [
     name: "Telegram",
     icon: "telegram",
     cat: "comms",
-    connected: true,
+    connected: false,
     secret: "telegram-token",
     desc: "Talk to the agent from your phone, and get alerts there.",
     help: [
@@ -1624,7 +1624,7 @@ export const PLUGINS: Plugin[] = [
     name: "Pexels",
     icon: "pexels",
     cat: "media",
-    connected: true,
+    connected: false,
     secret: "pexels-key",
     desc: "Stock footage and stills for the short-form pipeline.",
     help: [

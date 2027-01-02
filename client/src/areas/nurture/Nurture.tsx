@@ -457,6 +457,7 @@ function Identities({ doc, onChanged }: { doc: NurtureDoc; onChanged: () => void
                   variant="ghost"
                   className="hover:bg-bad-bg hover:text-bad-ink"
                   onClick={async () => {
+                    if (!confirm("Remove this sender? It cannot be used for new messages.")) return;
                     setError(null);
                     try {
                       await nurtureApi.deleteIdentity(i.id);
@@ -600,7 +601,7 @@ function Style() {
                     <span className="type-body min-w-0 flex-1 max-sm:basis-full">{r.rule}</span>
                     <Tag tone={r.byOwner ? "ok" : "muted"}>{r.byOwner ? "Yours" : `Learned from ${r.evidence.length} edits`}</Tag>
                   </div>
-                  <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink -mr-1.5" aria-label={`Remove the rule: ${r.rule}`} title="Remove this rule" onClick={async () => { await nurtureApi.removeRule(r.id); doc.reload(); }}>
+                  <Button size="icon-sm" variant="ghost" className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink -mr-1.5" aria-label={`Remove the rule: ${r.rule}`} title="Remove this rule" onClick={async () => { if (!confirm(`Remove this rule?\n\n${r.rule}`)) return; await nurtureApi.removeRule(r.id); doc.reload(); }}>
                     <Trash2 />
                   </Button>
                 </li>

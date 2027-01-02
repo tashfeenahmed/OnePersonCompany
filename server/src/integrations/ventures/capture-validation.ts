@@ -1,6 +1,14 @@
 import { SHOT_FLOOR } from "../../tools/chrome.ts";
 import { decodePng } from "../../tools/png.ts";
 
+/** How much of the picture is one single colour, 0 to 1. */
+export const oneColourShare = (bytes: Buffer): number => decodePng(bytes).stats?.dominantShare ?? 0;
+
+/** Above this a picture is worth a second look: a loading screen frozen by the
+ * virtual clock is a valid image of almost nothing. Plain sites land here too,
+ * so it is a reason to look again and never a failure. */
+export const MOSTLY_ONE_COLOUR = 0.9;
+
 /** Validate the DOM from the same browser run as the PNG. A browser error
  * screen is a valid image, but must never replace the last good website shot. */
 export function captureError(html: string, bytes: Buffer): string | null {

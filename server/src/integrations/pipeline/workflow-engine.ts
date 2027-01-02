@@ -32,10 +32,10 @@ export function workflowStages(registered: Stage[]): Stage[] {
 export function installWorkflowEngine() {
   registerWorkflowExecutor("agent", runAgentBlock);
   registerWorkflowExecutor("collect", async (_b, ctx) => {
-    const counts = await refreshForWorkflow(ctx.signal);
+    const { counts, failed } = await refreshForWorkflow(ctx.signal);
     return { outcome: counts.failed ? "failed" : "completed", counts,
       note: `${counts.refreshed} sources refreshed; ${counts.reused} recent sources reused; ${counts.failed} failed.`,
-      ...(counts.failed ? { error: "Some connected sources could not be refreshed; analysis will identify missing data." } : {}) };
+      ...(counts.failed ? { error: `Could not refresh: ${failed.join(", ")}. The reports say where their data is missing.` } : {}) };
   });
   registerWorkflowExecutor("alerts", async (_b, ctx) => { await evaluateAll(ctx.signal); return { outcome: "completed", note: "Alert rules evaluated against the collected data." }; });
   registerWorkflowExecutor("triage", async () => {

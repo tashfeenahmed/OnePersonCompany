@@ -911,7 +911,9 @@ function CampaignCard({ campaign: c, onChanged }: { campaign: Campaign; onChange
           size="icon-sm"
           aria-label="Forget this campaign"
           title="Forget the plan. The drafts it made are kept."
-          onClick={() => void publishingApi.removeCampaign(c.id).then(onChanged)}
+          onClick={() => {
+            if (confirm("Forget this campaign plan? The drafts it made are kept.")) void publishingApi.removeCampaign(c.id).then(onChanged);
+          }}
           className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink"
         >
           <Trash2 />
@@ -1080,7 +1082,9 @@ function AssetCard({ asset: a, onChanged }: { asset: Asset; onChanged: () => voi
         size="icon-sm"
         aria-label={`Delete ${a.name ?? "asset"}`}
         title="Delete asset"
-        onClick={() => void publishingApi.removeAsset(a.id).then(onChanged)}
+        onClick={() => {
+          if (confirm(`Delete ${a.name ? `“${a.name}”` : "this asset"}? The file goes with it.`)) void publishingApi.removeAsset(a.id).then(onChanged);
+        }}
         className="text-muted-foreground hover:bg-bad-bg hover:text-bad-ink"
       >
         <Trash2 />

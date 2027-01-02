@@ -28,7 +28,7 @@
  * website" are four different answers and the page has to be able to tell them
  * apart, which a nullable path on the ventures table could not.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
 import { Hono } from "hono";
 import { DATA_DIR } from "../../config.ts";
@@ -57,7 +57,7 @@ import {
 } from "../../tools/chrome.ts";
 import { trimPngFile } from "../../tools/png.ts";
 import { captureRendered, RENDER_RETRY_MS } from "./capture-browser.ts";
-import { captureError } from "./capture-validation.ts";
+import { captureError, MOSTLY_ONE_COLOUR, oneColourShare } from "./capture-validation.ts";
 import { assignRoles, type ColourCount } from "../../ventures/enrich.ts";
 
 /* The browser lives in tools/chrome.ts now. These two are re-exported because
@@ -233,6 +233,15 @@ async function takePicture(v: VentureRow): Promise<CaptureResult> {
     if (error || !bytes) {
       discard();
       return fail(error ?? "The browser wrote no image.", browser.path);
+    }
+    if (oneColourShare(bytes) > MOSTLY_ONE_COLOUR) {
+      const slow = `${file}.slow`;
+      const again = await captureRendered(browser.path, v.website, slow);
+      const second = again.ok && existsSync(slow) ? readFileSync(slow) : null;
+      if (second && oneColourShare(second) < oneColourShare(bytes)) {
+        renameSync(slow, file);
+        bytes = second;
+      } else try { unlinkSync(slow); } catch { /* No second image was written. */ }
     }
     const size = imageDimensions(bytes)!;
     db.prepare(

@@ -909,12 +909,13 @@ function Accounts({
                   typed ? "Verified and stored" : "Renamed",
                 )
               }
-              onRemove={() =>
+              onRemove={() => {
+                if (!confirm(`Remove “${a.label}”? Its saved key is deleted, and its figures go at the next update.`)) return;
                 run(
                   () => api.removeAccount(plugin.id, a.id),
                   `${a.label} removed`,
-                )
-              }
+                );
+              }}
             />
           ))}
         </div>

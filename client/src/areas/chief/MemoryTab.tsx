@@ -150,7 +150,9 @@ export function MemoryTab() {
               note={n}
               busy={busy !== null}
               onSave={(t) => run(`edit-${n.id}`, memoryApi.edit(n.id, { text: t }))}
-              onDelete={() => run(`del-${n.id}`, memoryApi.remove(n.id))}
+              onDelete={() => {
+                if (confirm("Delete this memory? It cannot be brought back.")) run(`del-${n.id}`, memoryApi.remove(n.id));
+              }}
             />
           ))}
         </Panel>

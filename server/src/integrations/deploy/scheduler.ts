@@ -94,15 +94,18 @@ export async function refreshForWorkflow(signal: AbortSignal) {
   signal.throwIfAborted();
   inFlight = true;
   const counts = { refreshed: 0, reused: 0, failed: 0 };
+  const failed: string[] = [];
   try {
-    for (const plugin of allPlugins().filter(p => p.connected === 1 && registry[p.id])) {
+    /* A source the owner switched off stays off at night as well: null is "off",
+       whatever default is passed. */
+    for (const plugin of allPlugins().filter(p => p.connected === 1 && registry[p.id] && intervalMinutes(p.id, 1) !== null)) {
       signal.throwIfAborted();
       const last = db.prepare("SELECT finished_at FROM runs WHERE plugin_id=? AND ok=1 ORDER BY finished_at DESC LIMIT 1").get(plugin.id) as { finished_at: string } | undefined;
       if (last && Date.parse(last.finished_at) > Date.now() - 15 * 60_000) { counts.reused++; continue; }
-      try { const out = await registry[plugin.id]!(); if (out.ok) counts.refreshed++; else counts.failed++; }
-      catch { counts.failed++; }
+      try { const out = await registry[plugin.id]!(); if (out.ok) counts.refreshed++; else { counts.failed++; failed.push(plugin.id); } }
+      catch { counts.failed++; failed.push(plugin.id); }
     }
-    signal.throwIfAborted(); return counts;
+    signal.throwIfAborted(); return { counts, failed };
   } finally { inFlight = false; }
 }
 
